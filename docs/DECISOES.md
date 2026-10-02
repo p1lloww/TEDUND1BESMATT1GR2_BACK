@@ -76,7 +76,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Não é substituição de decisão do grupo:** a mudança vem do demandante e prevalece sobre o texto do cenário. O cenário original permanece como está, e esta decisão o complementa.
 - **Consequência para o Kanban:** a gestão de tarefas pode usar GitHub Projects com issues criadas em lote via `gh`. Os devs precisam aceitar o convite de colaborador.
 - **Documento:** RNF023 reescrito (ver histórico).
-- **Situação:** fechada. Número do grupo (2) já aplicado no RNF023. Pendente apenas criar os repositórios.
+- **Situação:** fechada. Repositórios `TEDUND1BESMATT1GR2_BACK` e `TEDUND1BESMATT1GR2_FRONT` criados como privados na conta `p1lloww`, com `fcatv` e os 4 devs como colaboradores nos dois.
 
 ## D13 — Gestão de tarefas no GitHub Projects
 - **Decisão:** Kanban em um GitHub Project de usuário (conta do Scrum Master) que agrega os dois repositórios. Issues de back-end, modelagem e documentação ficam no repo BACK; issues de front-end e design ficam no repo FRONT; issues que cruzam os dois lados (C4, Requisitos, Distribuição de Tarefas, Formulário) ficam no BACK.
@@ -171,6 +171,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 
 ## Histórico de mudanças
 - **02/10/2026 — Documento de Requisitos v1.1:** aplicadas as alterações da D15 e da D19 (RF009, RF012, RF015, RF016, RF017 e RN004 ajustados; RF048, RF049, RN026, RN027 e RN028 novos; itens 12 e 13 na Seção 6). Arquivo renomeado para `Documento_de_Requisitos_SCEA_v1_1.md`.
+- **02/10/2026 — D12 concluída no operacional (GES-01):** BACK e FRONT mantidos privados na conta `p1lloww`, com acesso concedido ao professor `fcatv` e aos 4 devs nos dois repositórios.
 - **02/10/2026 — D15 concluída:** e-mail de login copiado para o Usuário e atualizado na mesma transação quando o e-mail do docente muda; e-mail já usado por outra conta recusa a edição. Sugestão anterior (não atualizar o login) substituída.
 - **02/10/2026 — D15 complementada, D17 ajustada, D18 e D19 novas:** redefinição de senha pelo administrador entra no escopo; criação de conta síncrona a partir do cadastro do docente; docente inativado não faz login; admin inicial sem docente; perfil Colaborador atribuído manualmente. D17 sem estimativa em pontos. D18 inverte a dependência Espaços/Solicitações; D19 torna o coordenador opcional no cadastro.
 - **01/10/2026 — D15 fechada:** adotada a opção 1 (senha inicial temporária gerada automaticamente, troca obrigatória no primeiro acesso). Card IDA-07 desbloqueado. Login = e-mail de contato (decidido no mesmo dia); redefinição de senha e local do e-mail de login seguem como pontos a confirmar.
