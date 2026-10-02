@@ -1,10 +1,10 @@
 # Decisões e Premissas — Sistema de Controle de Espaços Acadêmicos (SCEA, TED, 1ª unidade)
 
-Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As decisões abaixo já estão refletidas no **Documento de Requisitos SCEA v1.0** (IDs RF, RNF e RN citados em cada item; a Seção 6 do documento lista as premissas).
+Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As decisões abaixo já estão refletidas no **Documento de Requisitos SCEA v1.1** (v1.0 até 02/10/2026) (IDs RF, RNF e RN citados em cada item; a Seção 6 do documento lista as premissas), exceto onde indicado.
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 01/10/2026 (D12 a D14)
+Última atualização: 02/10/2026 (D15 concluída, D17 ajustada, D18 e D19 novas; Documento de Requisitos v1.1)
 
 ---
 
@@ -82,6 +82,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Decisão:** Kanban em um GitHub Project de usuário (conta do Scrum Master) que agrega os dois repositórios. Issues de back-end, modelagem e documentação ficam no repo BACK; issues de front-end e design ficam no repo FRONT; issues que cruzam os dois lados (C4, Requisitos, Distribuição de Tarefas, Formulário) ficam no BACK.
 - **Sprints:** campo "Sprint" no próprio Project (não milestones, que são por repositório). Issues criadas em lote via `gh`.
 - **Acesso:** devs e professor (fcatv) são colaboradores nos dois repos e no Project.
+- **Complementada por:** D17 (distribuição dinâmica de responsáveis).
 - **Situação:** fechada.
 
 ## D14 — Escopo e prazo da 1ª unidade
@@ -90,15 +91,90 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Observação:** a lista de entregáveis do formulário cita só documentos; o código é entregue pelos repositórios BACK e FRONT (RNF023). Se surgir dúvida sobre o que é avaliado em código, perguntar ao professor pelo classroom.
 - **Situação:** fechada como premissa do grupo.
 
+## D15 — Credenciais de acesso do docente
+- **Origem:** lacuna identificada ao montar o backlog em 01/10/2026. O RF001 exige login e senha, e o RF015 e o RF019 descrevem o cadastro do docente e a atribuição de perfis, mas nem o cenário, nem o Documento de Requisitos (nem a Seção 6) diziam **como o docente recebe suas credenciais**.
+- **Opções avaliadas:** (1) senha inicial temporária definida pelo administrador, com troca obrigatória no primeiro acesso; (2) senha definida pelo administrador e repassada fora do sistema, sem troca obrigatória; (3) convite ou redefinição por e-mail (maior escopo; exige envio de e-mail, que o cenário não pede).
+- **Decisão (01/10/2026, Robson):** opção 1. Ao cadastrar o docente, o administrador dispara a criação da conta e o sistema **gera automaticamente** uma senha inicial temporária. O docente é obrigado a trocar a senha no primeiro acesso, antes de usar qualquer outra funcionalidade.
+- **Consequências de implementação:**
+  - a senha temporária é exibida ao administrador **uma única vez**, na tela, para que ele a repasse ao docente fora do sistema (não há envio de e-mail no escopo); no banco fica apenas o hash BCrypt (RNF009), nunca o texto puro;
+  - a conta tem um indicador de "troca de senha obrigatória" (ex.: `deveTrocarSenha`), que o login devolve ao front e o back **faz valer em todos os endpoints** (RNF010): enquanto estiver ativo, só a troca de senha é permitida;
+  - a troca de senha é uma operação de autenticação e entra no log de auditoria (RF021), sem registrar a senha em si;
+  - o front precisa da tela de troca obrigatória no primeiro acesso (IDA-06) e de exibir a senha gerada ao administrador no cadastro do docente (EST-08).
+- **Login (decidido em 01/10/2026, Robson):** o login é o **e-mail de contato** do docente (RF015). O e-mail precisa ser único entre as contas, sem diferenciar maiúsculas de minúsculas.
+- **Complementos (02/10/2026, Robson):**
+  - **Redefinição de senha:** entra no escopo. O administrador pode gerar uma nova senha temporária para o docente (mesmo mecanismo do cadastro: exibida uma vez, troca obrigatória no próximo acesso). Card IDA-09.
+  - **Criação da conta:** o cadastro do docente (Estrutura Acadêmica) chama a API pública do módulo Identidade e Acesso na mesma transação, e a resposta do cadastro devolve a senha temporária. A dependência no código vai só de Estrutura Acadêmica para Identidade e Acesso.
+  - **Docente inativado:** a inativação do docente bloqueia o login da conta correspondente.
+  - **Admin inicial:** o administrador criado no seed não tem docente vinculado (id do docente vazio).
+  - **Perfil Colaborador (deduzido de D04 e RF019, aceito pelo Robson):** atribuído manualmente pelo administrador; não é dado automaticamente ao definir o coordenador do CA. O escopo do colaborador (RN015) é o CA do docente vinculado à conta.
+- **E-mail de login (02/10/2026, Robson):** o e-mail de contato é do Docente (Estrutura Acadêmica, RF015), que é o único que o altera. O Usuário (Identidade e Acesso) guarda uma cópia como login, criada junto com a conta, e se liga ao docente **pelo id, nunca pelo e-mail**. Ao editar o e-mail do docente, o cadastro chama a API pública de Identidade e Acesso na mesma transação para atualizar o login; se o novo e-mail já for login de outra conta, a edição inteira é recusada e nada muda. A senha não muda. Na 2ª unidade (microsserviços), a chamada vira evento "e-mail do docente alterado" com padrão outbox, mantendo a regra. Verificação do novo e-mail por link fica fora do escopo (exige envio de e-mail).
+- **Pontos antes em aberto dentro da D15 (resolvidos em 02/10/2026):**
+  - ~~**Onde mora o e-mail de login (D16):** o e-mail está no Docente (Estrutura Acadêmica) e o login está no Usuário (Identidade e Acesso). Sugestão: o Usuário guarda o próprio login, copiado do e-mail do docente na criação da conta; editar o e-mail do docente depois não altera o login automaticamente (alteração de login fica fora do escopo). Confirmar.~~ Substituído pelo item "E-mail de login" acima: a cópia existe, mas é atualizada junto com o e-mail do docente.
+  - ~~**Esqueci a senha / redefinição:** o cenário não pede. Sugestão mínima: o administrador pode gerar uma nova senha temporária para o docente (mesmo mecanismo). Decidir se entra no escopo.~~ Resolvido em 02/10/2026 (ver Complementos).
+- ~~**Impacto nos documentos (propostas, ainda não aplicadas):** Documento de Requisitos (ajustar RF015 e RF019, acrescentar requisito e regra de negócio para a senha temporária e a troca obrigatória, e um item na Seção 6) e Diagrama de Classes (atributo de troca obrigatória na entidade Usuário). A conferência final é o card DOC-11.~~ Aplicado no Documento de Requisitos v1.1 em 02/10/2026 (ver **Documento** abaixo); o atributo de troca obrigatória no Diagrama de Classes fica no DOC-02.
+- **Documento:** RF015, RF016, RF017, RF048, RF049, RN026, RN027, RN028; Seção 6, item 12 (v1.1).
+- **Ideia futura (não é requisito, fora do escopo da 1ª unidade):** enviar as credenciais do docente por e-mail. A solução atual não impede isso: a geração da senha fica no módulo Identidade e Acesso, e o envio entraria como um consumidor do evento de conta criada (compatível com o padrão de eventos da D16). Se virar requisito, preferir link de definição de senha com token de uso único e prazo, em vez de enviar a senha.
+- **Perguntar ao professor?** Não. A solução fica dentro do escopo do cenário (nenhum requisito do demandante é alterado, só uma lacuna preenchida), então basta registrar como premissa.
+- **Situação:** **fechada** em 01/10/2026; complementada e concluída em 02/10/2026 (sem pontos em aberto). O card IDA-07 deixa de ser bloqueado.
+
+## D16 — Fronteiras dos módulos do monolito (preparação para microsserviços)
+- **Origem:** revisão dos módulos candidatos ao montar o backlog, pensando na quebra em microsserviços da 2ª unidade.
+- **Decisão:** cinco módulos, cada um dono dos seus dados e acessível pelos outros apenas por uma API pública (sem acesso direto a classes ou tabelas internas de outro módulo):
+  1. **Estrutura Acadêmica:** IES, Pró-reitoria, Centro Acadêmico, Curso e **Docente** (o docente fica aqui por ter vínculo com o CA).
+  2. **Identidade e Acesso:** Usuário, Perfil e autenticação. O Usuário referencia o docente pelo id, sem acessar as tabelas de Estrutura Acadêmica.
+  3. **Espaços:** espaço acadêmico, laboratório de informática, computadores e software instalado.
+  4. **Solicitações:** reserva de espaço, solicitação de software, ciclos de status e cálculo de disponibilidade (D01).
+  5. **Auditoria (transversal):** recebe eventos publicados pelos outros módulos e guarda os logs. Os módulos publicam o evento e não conhecem o armazenamento.
+- **Relatórios:** ficam no módulo dono dos dados, e não em um módulo "relatórios" que leria tudo. Relatórios do administrador (RF023, RF024) em Estrutura Acadêmica; relatórios do colaborador e do usuário (RF037, RF047) em Solicitações, consultando Espaços pela API pública.
+- **Substitui:** a lista de módulos candidatos ("Estrutura acadêmica; Identidade e acesso; Espaços; Solicitações; Auditoria e relatórios") das instruções do projeto. A diferença é Docente em Estrutura Acadêmica e a separação de "Auditoria e relatórios".
+- **Consequência:** o Diagrama de Classes e o C4 nível 3 do back-end seguem estes módulos. O teste de limites de módulo (QUA-03) verifica a regra de acesso apenas por API pública.
+- **Situação:** registrada em 01/10/2026 a pedido do Robson. Se o grupo discordar, registrar a mudança no histórico.
+
+## D17 — Distribuição dinâmica de tarefas por sprint
+- **Origem:** definição do Scrum Master em 01/10/2026, para que o time escolha as tarefas de cada sprint em vez de receber uma divisão fixa.
+- **Conflito a observar:** o cenário diz que o Scrum Master distribui e controla as atividades. A escolha pelos devs é compatível desde que o Scrum Master valide e feche a distribuição de cada sprint.
+- **Decisão:** os cards são criados **sem responsável**. No planning de cada sprint (conduzido pelo Scrum Master), cada dev se atribui aos cards que se compromete a entregar, e o Scrum Master valida e fecha a distribuição.
+- **Acordo de planning:**
+  - antes da sprint, os cards têm Sprint planejada e nenhum responsável; ~~a capacidade em pontos de cada dev é definida antes;~~ (substituído em 02/10/2026, ver ajuste abaixo)
+  - 1 assignee por card; trocas durante a sprint são comentadas na issue e o assignee é atualizado. **O assignee final é quem entregou** e alimenta o artefato 4;
+  - cards do caminho crítico são escolhidos primeiro;
+  - o Scrum Master confere o equilíbrio ~~de pontos~~ da carga e se todo mundo tem ao menos um bloco coeso de trabalho por sprint; card sem dono não entra em "A fazer";
+  - o que não fechar na sprint volta ao backlog e é reatribuído no próximo planning;
+  - limite de 2 cards "Em andamento" por pessoa.
+- **Implementação no Project (D13):** o responsável é o campo nativo Assignees. O campo "Sugestão" (texto) guarda a afinidade inicial de cada card e **nunca** preenche assignee; fica oculto nas views de impressão. Campos "Caminho crítico" e "Estimativa" (numérico) apoiam o planning. Views: Planning da Sprint, Sem responsável, Carga por pessoa e Distribuição (impressão).
+- **Ajuste (02/10/2026, Robson):** sem estimativa em pontos. O backlog só separa o que deve ser feito em cada sprint; o equilíbrio é avaliado pela quantidade e pelo tamanho percebido dos cards de cada pessoa. O campo "Estimativa" não é criado; as demais partes da implementação valem.
+- **Funções macro do formulário:** não são predefinidas. São derivadas, ao final, dos cards efetivamente atribuídos a cada integrante, por módulo, camada e entregável, e devem bater com os prints do artefato 4. Textos como "todo mundo fez tudo" continuam inaceitáveis.
+- **Situação:** fechada.
+
+## D18 — Espaços não depende de Solicitações
+- **Origem:** dry-run do backlog em 01/10/2026. A inativação com alerta de reservas futuras (ESP-05, D10) e a consulta de espaços com períodos reservados (ESP-06, RF038) precisam de dados de Solicitações, enquanto Solicitações já usa a API pública de Espaços (ESP-04). Isso criaria um ciclo entre módulos, contrário à D16.
+- **Decisão (02/10/2026, Robson):** o módulo Espaços define a porta `ReservasDoEspacoConsulta` e o módulo Solicitações a implementa (inversão de dependência). No código, a dependência vai só de Solicitações para Espaços. O teste de limites de módulo (QUA-03) verifica a ausência de ciclo.
+- **Situação:** fechada.
+
+## D19 — Coordenador de CA e de curso definido depois do docente
+- **Origem:** dry-run do backlog em 01/10/2026. O CA exige um coordenador (RF009, RN004), o coordenador é um docente e o docente exige um CA (RN006): não há como cadastrar o primeiro CA com coordenador. O mesmo vale para o coordenador do curso (RF012).
+- **Decisão (02/10/2026, Robson):** o coordenador é opcional no cadastro do CA e do curso e é definido depois que o docente existir, com no máximo um coordenador vigente (RN004).
+- **Documento:** RF009, RF012, RN004; Seção 6, item 13 (v1.1).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
 - O Documento de Requisitos cita itens numerados do cenário original (3.1, 10.1, 12.1). Conferir no cenário original, pois a numeração se perdeu na extração do .docx.
+- As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).
 
 ## Pendências com o professor
-- Nenhuma. Todas as decisões (D01 a D14) estão fechadas. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
+- Nenhuma por enquanto. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
+
+## Pendências internas do grupo
+- ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
 
 ## Histórico de mudanças
+- **02/10/2026 — Documento de Requisitos v1.1:** aplicadas as alterações da D15 e da D19 (RF009, RF012, RF015, RF016, RF017 e RN004 ajustados; RF048, RF049, RN026, RN027 e RN028 novos; itens 12 e 13 na Seção 6). Arquivo renomeado para `Documento_de_Requisitos_SCEA_v1_1.md`.
+- **02/10/2026 — D15 concluída:** e-mail de login copiado para o Usuário e atualizado na mesma transação quando o e-mail do docente muda; e-mail já usado por outra conta recusa a edição. Sugestão anterior (não atualizar o login) substituída.
+- **02/10/2026 — D15 complementada, D17 ajustada, D18 e D19 novas:** redefinição de senha pelo administrador entra no escopo; criação de conta síncrona a partir do cadastro do docente; docente inativado não faz login; admin inicial sem docente; perfil Colaborador atribuído manualmente. D17 sem estimativa em pontos. D18 inverte a dependência Espaços/Solicitações; D19 torna o coordenador opcional no cadastro.
+- **01/10/2026 — D15 fechada:** adotada a opção 1 (senha inicial temporária gerada automaticamente, troca obrigatória no primeiro acesso). Card IDA-07 desbloqueado. Login = e-mail de contato (decidido no mesmo dia); redefinição de senha e local do e-mail de login seguem como pontos a confirmar.
+- **01/10/2026 — D15, D16 e D17 novas:** D15 aberta (credenciais do docente); D16 define as fronteiras dos módulos (Docente em Estrutura Acadêmica, relatórios no módulo dono dos dados, Auditoria transversal por eventos); D17 define a distribuição dinâmica de tarefas por sprint. D13 marcada como complementada pela D17.
 - **01/10/2026 — D13 e D14 novas:** GitHub Projects como Kanban; escopo (sistema completo) e prazo (16/10/2026) da 1ª unidade. Número do grupo (2) aplicado no RNF023 e na D12.
 - **30/09/2026 — D12 nova:** repositórios passam a ser privados no GitHub do grupo, com o professor (fcatv) como colaborador. RNF023 do Documento de Requisitos reescrito de acordo; cenário original não alterado.
 - **30/09/2026 — D03 substituída:** a versão anterior previa vínculo opcional entre solicitação de software e de espaço, e inclusão do software na lista do laboratório já na aprovação. Passou a seguir o documento: solicitações independentes e inclusão na lista só após a conclusão da instalação.
