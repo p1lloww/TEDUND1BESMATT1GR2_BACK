@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 02/10/2026 (D15 concluída, D17 ajustada, D18 e D19 novas; Documento de Requisitos v1.1)
+Última atualização: 04/10/2026 (D20 nova: código em inglês; D21 nova: IDs em UUID)
 
 ---
 
@@ -157,6 +157,21 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF009, RF012, RN004; Seção 6, item 13 (v1.1).
 - **Situação:** fechada.
 
+## D20 — Código do back-end em inglês
+- **Origem:** criação do esqueleto do monolito (GES-03) em 04/10/2026. Os pacotes tinham nascido em português (`estrutura`, `controle`, `servico`...), e era preciso fixar um padrão antes de os módulos receberem código.
+- **Decisão (04/10/2026, Robson):** todo o código do back-end fica em inglês: pacotes, classes, métodos, variáveis, Javadoc e comentários, tabelas e colunas. Ficam em português (pt-BR) as mensagens mostradas ao usuário (erros e validações, GES-06), a documentação em `docs/` e as issues.
+- **Nomes dos módulos (D16):** `academic` (Estrutura Acadêmica), `identity` (Identidade e Acesso), `spaces` (Espaços), `requests` (Solicitações), `audit` (Auditoria) e `shared` (núcleo compartilhado). Camadas (RNF027): `controller`, `service`, `persistence`, mais `api` para a API pública do módulo.
+- **Glossário:** a correspondência entre os termos do Documento de Requisitos e os nomes no código fica no `docs/GUIA_DO_SISTEMA.md`. Nomes em português citados em decisões anteriores (`deveTrocarSenha` na D15, `ReservasDoEspacoConsulta` na D18) valem pelo equivalente do glossário.
+- **Situação:** fechada.
+
+## D21 — Identificadores das entidades em UUID
+- **Origem:** definição do contrato `AccountsApi` (GES-03) em 04/10/2026, primeiro ponto do código em que um módulo passa o identificador de uma entidade a outro.
+- **Opções avaliadas:** (1) `Long` com `bigserial`/`IDENTITY` no PostgreSQL (mais simples, sequencial); (2) `UUID`.
+- **Decisão (04/10/2026, Robson):** opção 2. Todos os identificadores de entidade são `java.util.UUID` no código e `uuid` no PostgreSQL, gerados pela aplicação (no JPA, `@GeneratedValue(strategy = GenerationType.UUID)`, a configurar no GES-05).
+- **Motivo:** o identificador não depende da sequência de um banco, o que combina com a preparação para microsserviços (D16): um módulo pode referenciar entidades de outro sem chave estrangeira entre módulos e sem colisão se os bancos forem separados. Também não expõe na API a quantidade de registros nem permite adivinhar IDs vizinhos.
+- **Custo aceito:** índices um pouco maiores e URLs menos legíveis, irrelevantes no volume do SCEA.
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -170,6 +185,8 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
 
 ## Histórico de mudanças
+- **04/10/2026 — D21 nova:** identificadores das entidades em UUID (código e banco), em vez de `Long`/`bigserial`.
+- **04/10/2026 — D20 nova:** código do back-end em inglês (pacotes, classes, Javadoc, banco); mensagens ao usuário e documentação seguem em pt-BR. Glossário PT → EN no `docs/GUIA_DO_SISTEMA.md`.
 - **02/10/2026 — Documento de Requisitos v1.1:** aplicadas as alterações da D15 e da D19 (RF009, RF012, RF015, RF016, RF017 e RN004 ajustados; RF048, RF049, RN026, RN027 e RN028 novos; itens 12 e 13 na Seção 6). Arquivo renomeado para `Documento_de_Requisitos_SCEA_v1_1.md`.
 - **02/10/2026 — D15 concluída:** e-mail de login copiado para o Usuário e atualizado na mesma transação quando o e-mail do docente muda; e-mail já usado por outra conta recusa a edição. Sugestão anterior (não atualizar o login) substituída.
 - **02/10/2026 — D15 complementada, D17 ajustada, D18 e D19 novas:** redefinição de senha pelo administrador entra no escopo; criação de conta síncrona a partir do cadastro do docente; docente inativado não faz login; admin inicial sem docente; perfil Colaborador atribuído manualmente. D17 sem estimativa em pontos. D18 inverte a dependência Espaços/Solicitações; D19 torna o coordenador opcional no cadastro.

@@ -1,1 +1,84 @@
 # TEDUND1BESMATT1GR2_BACK
+
+Back-end do **SCEA — Sistema de Controle de Espaços Acadêmicos** (TED de Arquitetura de Software, UCSal, grupo 2). O front-end Angular fica no repositório `TEDUND1BESMATT1GR2_FRONT`.
+
+| | |
+|---|---|
+| Linguagem | Java 21 |
+| Framework | Spring Boot 4.1 (Spring MVC, Bean Validation) |
+| Build | Maven (wrapper incluso: `./mvnw`) |
+| Banco | PostgreSQL (entra no GES-05; hoje a aplicação sobe sem banco) |
+| Comunicação | REST/JSON (RNF021) |
+
+## Documentação
+
+Leia antes de codar:
+
+- [Documento de Requisitos](docs/Documento_de_Requisitos_SCEA_v1_1.md): RF, RNF e RN. Os IDs são citados nas issues e no código.
+- [Decisões](docs/DECISOES.md): decisões D01 em diante sobre ambiguidades do cenário, arquitetura e processo.
+- [Guia do Sistema](docs/GUIA_DO_SISTEMA.md): o sistema explicado para quem vai programar nele (módulos, camadas, chamada × evento, glossário PT → EN).
+
+## Como rodar
+
+Pré-requisito: JDK 21 ou superior. Maven não precisa estar instalado (use o wrapper).
+
+```bash
+./mvnw verify            # compila e roda os testes
+./mvnw spring-boot:run   # sobe a aplicação em http://localhost:8080
+```
+
+No Windows, use `mvnw.cmd` no lugar de `./mvnw`. Pela IDE, rode a classe `br.edu.ucsal.as.scea.SceaApplication`.
+
+Ainda não há endpoints: um `404` em `http://localhost:8080/` é o esperado neste momento.
+
+## Mapa do código
+
+O back-end é um **monolito modular** (D16): uma única aplicação dividida em módulos com fronteiras claras, para que cada um possa virar um microsserviço na 2ª unidade.
+
+```
+src/main/java/br/edu/ucsal/as/scea/
+├── SceaApplication.java
+├── academic/      Estrutura Acadêmica: IES, Pró-reitoria, CA, Curso, Docente
+├── identity/      Identidade e Acesso: conta, perfis, autenticação
+├── spaces/        Espaços: espaços, laboratórios, computadores, softwares instalados
+├── requests/      Solicitações: reservas, solicitações de software, disponibilidade
+├── audit/         Auditoria: escuta os eventos e guarda os logs
+└── shared/        Contratos usados por todos (sem regra de negócio)
+    └── audit/     AuditEvent e OperationType (RF021)
+```
+
+Cada módulo de negócio tem as mesmas camadas (RNF027):
+
+| Pacote | Conteúdo | Visível para outros módulos? |
+|---|---|---|
+| `api` | Interfaces e DTOs (records) da API pública do módulo | **Sim**, é a única porta de entrada |
+| `controller` | Endpoints REST | Não |
+| `service` | Regras de negócio, validações e implementações da `api` | Não |
+| `persistence` | Entidades JPA e repositórios | Não |
+
+Dependências permitidas entre módulos:
+
+```
+academic ──▶ identity    criar e atualizar a conta do docente (D15)
+requests ──▶ spaces      consultar o espaço
+todos    ──▶ shared      contrato do evento de auditoria
+```
+
+Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para avisar que algo aconteceu sem depender de outro módulo, publique um evento. A auditoria funciona assim. Detalhes nas seções 3 a 8 do [Guia do Sistema](docs/GUIA_DO_SISTEMA.md).
+
+## Padrões de código
+
+- **Código em inglês** (D20): pacotes, classes, métodos, Javadoc, tabelas e colunas. Mensagens ao usuário, `docs/` e issues em português. Use o glossário do guia para traduzir os termos.
+- **IDs em `UUID`** (D21), gerados pela aplicação.
+- **Injeção pelo construtor**, com campos `final` e sem `@Autowired` (com um único construtor, o Spring injeta sozinho).
+- **Implementações da `api` sem `public`**: a classe `XxxApiImpl` fica no `service` como package-private. Outros módulos só enxergam a interface.
+- **DTOs como `record`**, com entrada e saída separadas (ex.: `CreateAccountCommand` → `CreatedAccount`).
+- **Regra de negócio e validação só no back-end** (RNF022), na camada `service`.
+- **Dados sensíveis fora dos logs**: senhas e hashes nunca aparecem em `toString`, logs ou eventos de auditoria (RNF009, RN026).
+- **Cite os requisitos e as decisões** no Javadoc quando a regra vier deles (ex.: `(RF015, D15)`).
+
+## Fluxo de trabalho
+
+- Tarefas no GitHub Project **SCEA - TED GR2**. Título das issues: `[CÓD] título`.
+- A `main` é protegida: crie uma branch (`feat/CÓD-descricao`, `fix/...`, `docs/...`), abra um PR com `Closes #N` e peça 1 aprovação.
+- Rode `./mvnw verify` antes de abrir o PR.
