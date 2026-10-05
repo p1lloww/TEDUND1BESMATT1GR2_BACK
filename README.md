@@ -75,6 +75,7 @@ Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para 
 - **DTOs como `record`**, com entrada e saída separadas (ex.: `CreateAccountCommand` → `CreatedAccount`).
 - **Regra de negócio e validação só no back-end** (RNF022), na camada `service`.
 - **Dados sensíveis fora dos logs**: senhas e hashes nunca aparecem em `toString`, logs ou eventos de auditoria (RNF009, RN026).
+- **Padrão de API** (GES-06): DTOs com Bean Validation, erros no formato `ApiError` com mensagens em português, sanitização automática e Swagger em `/swagger-ui.html`. Detalhes em [docs/PADRAO_API.md](docs/PADRAO_API.md).
 - **Cite os requisitos e as decisões** no Javadoc quando a regra vier deles (ex.: `(RF015, D15)`).
 
 ## Fluxo de trabalho
