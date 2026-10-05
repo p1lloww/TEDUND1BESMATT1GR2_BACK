@@ -190,5 +190,9 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | justificativa | `justification` |
 | log de auditoria, evento de auditoria, tipo de operação | `AuditLog`, `AuditEvent`, `OperationType` |
 | API de contas | `AccountsApi` |
+| resposta de erro da API, erro de campo (GES-06) | `ApiError`, `FieldMessage` |
+| tratador global de erros | `GlobalExceptionHandler` |
+| exceção de negócio, regra de negócio violada, conflito, recurso não encontrado | `BusinessException`, `BusinessRuleException`, `ConflictException`, `ResourceNotFoundException` |
+| sanitização de texto, campo sem sanitização | `TextSanitizer`, `@NoSanitization` |
 
 Termo novo no código: acrescente aqui no mesmo PR.
