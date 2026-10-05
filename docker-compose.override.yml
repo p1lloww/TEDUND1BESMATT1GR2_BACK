@@ -1,0 +1,14 @@
+# Local development only (D22): merged automatically by "docker compose up".
+# Publishes the database on 127.0.0.1 so the back-end running in the IDE can reach it.
+# An internal network cannot publish ports, so the database also joins the "dev" network here.
+# To run without this file (as in delivery): docker compose -f docker-compose.yml up
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - dev
+
+networks:
+  dev: {}
