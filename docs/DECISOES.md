@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 04/10/2026 (D20 nova: código em inglês; D21 nova: IDs em UUID)
+Última atualização: 05/10/2026 (D22 nova: acesso ao banco em desenvolvimento)
 
 ---
 
@@ -172,6 +172,14 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Custo aceito:** índices um pouco maiores e URLs menos legíveis, irrelevantes no volume do SCEA.
 - **Situação:** fechada.
 
+## D22 — Acesso ao banco em desenvolvimento
+- **Origem:** GES-04 (05/10/2026). O banco fica só na rede interna do Docker Compose, sem porta publicada (D09, RNF012), mas o back-end em desenvolvimento roda na IDE, fora do Docker, e assim não alcança o banco.
+- **Opções avaliadas:** (1) arquivo `docker-compose.override.yml`, só para desenvolvimento, que publica a porta do banco apenas em `127.0.0.1`; (2) colocar o back-end também no compose, com Dockerfile, sem porta do banco em nenhum modo.
+- **Decisão (05/10/2026, Robson):** opção 1. O `docker-compose.yml` segue sem `ports`; o override, mesclado automaticamente pelo `docker compose up`, publica `127.0.0.1:5432` e liga o banco a uma rede comum (`dev`), já que rede `internal` não publica portas. A entrega e a verificação do QUA-02 usam só o arquivo base: `docker compose -f docker-compose.yml up`.
+- **Motivo:** mantém o fluxo de desenvolvimento dos quatro devs (IDE, hot reload, debug, cliente de banco) sem abrir o banco para a rede, já que a porta escuta só na própria máquina.
+- **Custo aceito:** existe um modo em que o banco tem porta local; precisa estar documentado no README (QUA-05) e não pode ser o modo da demonstração. A opção 2 pode entrar depois, em card próprio, para a demonstração.
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -185,6 +193,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
 
 ## Histórico de mudanças
+- **05/10/2026 — D22 nova:** em desenvolvimento, `docker-compose.override.yml` publica o banco só em `127.0.0.1`; o `docker-compose.yml` base segue sem porta (GES-04).
 - **04/10/2026 — D21 nova:** identificadores das entidades em UUID (código e banco), em vez de `Long`/`bigserial`.
 - **04/10/2026 — D20 nova:** código do back-end em inglês (pacotes, classes, Javadoc, banco); mensagens ao usuário e documentação seguem em pt-BR. Glossário PT → EN no `docs/GUIA_DO_SISTEMA.md`.
 - **02/10/2026 — Documento de Requisitos v1.1:** aplicadas as alterações da D15 e da D19 (RF009, RF012, RF015, RF016, RF017 e RN004 ajustados; RF048, RF049, RN026, RN027 e RN028 novos; itens 12 e 13 na Seção 6). Arquivo renomeado para `Documento_de_Requisitos_SCEA_v1_1.md`.

@@ -1,0 +1,38 @@
+# Local infrastructure for SCEA (GES-04, D09, RNF012, RNF020).
+# Values come from .env (template in .env.example).
+# The database lives only on the internal network, with no published port:
+# only the back-end can reach it. For local development, see docker-compose.override.yml.
+
+name: scea
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      # Superuser: used only by the image on initialization and for maintenance, never by the application.
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Back-end's dedicated credential, created by docker/postgres/init.
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # "z" relabels the folder for containers on SELinux hosts (e.g. Fedora); ignored elsewhere.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro,z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+    # No "ports": the database is not reachable from outside the internal network.
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  db-data:
