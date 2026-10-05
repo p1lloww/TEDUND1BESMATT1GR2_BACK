@@ -12,13 +12,9 @@ class TextSanitizerTest {
     }
 
     @Test
-    void removesHtmlTags() {
-        assertThat(TextSanitizer.sanitize("<b>Ana</b>")).isEqualTo("Ana");
-        assertThat(TextSanitizer.sanitize("<script>alert(1)</script>")).isEqualTo("alert(1)");
-    }
-
-    @Test
-    void keepsCommonCharactersThatAreNotTags() {
+    void keepsTextBetweenAngleBrackets() {
+        assertThat(TextSanitizer.sanitize("Lab 2 <Bloco B>")).isEqualTo("Lab 2 <Bloco B>");
+        assertThat(TextSanitizer.sanitize("Capacidade < 30 e > 20 alunos")).isEqualTo("Capacidade < 30 e > 20 alunos");
         assertThat(TextSanitizer.sanitize("P&D 3 < 5")).isEqualTo("P&D 3 < 5");
     }
 

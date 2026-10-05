@@ -97,7 +97,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void bodyTextIsSanitizedExceptMarkedFields() throws Exception {
         mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"  <b>Ana</b> \", \"password\": \" <s3nh@> \"}"))
+                        .content("{\"name\": \"  Ana\\u0000 \", \"password\": \" <s3nh@> \"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Ana"))
                 .andExpect(jsonPath("$.password").value(" <s3nh@> "));
@@ -105,7 +105,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void queryParameterIsSanitized() throws Exception {
-        mvc.perform(get("/test/search").param("term", "  <i>lab</i> "))
+        mvc.perform(get("/test/search").param("term", "  lab\u0000 "))
                 .andExpect(status().isOk())
                 .andExpect(content().string("lab"));
     }

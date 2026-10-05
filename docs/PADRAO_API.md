@@ -73,7 +73,7 @@ O primeiro argumento (opcional) é o campo do DTO, para o front destacar o campo
 ## 4. Sanitização de entradas
 
 Feita automaticamente em todo `String` que chega pela API (corpo JSON, `@RequestParam`, `@PathVariable`):
-remove espaços nas pontas, tags HTML e caracteres de controle invisíveis, e transforma texto vazio em `null`.
+remove espaços nas pontas e caracteres de controle invisíveis, e transforma texto vazio em `null`.
 
 - Campos que precisam chegar exatamente como digitados (ex.: **senha**) levam `@NoSanitization`:
 
@@ -82,6 +82,8 @@ public record ChangePasswordRequest(@NoSanitization @NotBlank @Size(min = 8) Str
 ```
 
 - A sanitização é uma camada a mais. Ela não dispensa a validação dos DTOs nem as consultas parametrizadas.
+- Tags HTML **não** são removidas: isso apagaria texto legítimo (`Lab 2 <Bloco B>`, `capacidade < 30`) sem impedir XSS de verdade.
+  O XSS é evitado na **saída**: o Angular escapa os valores interpolados (`{{ }}`). No front, não usar `innerHTML` nem `bypassSecurityTrust*` com dados vindos da API.
 
 ## 5. Consultas parametrizadas (sem SQL concatenado)
 
