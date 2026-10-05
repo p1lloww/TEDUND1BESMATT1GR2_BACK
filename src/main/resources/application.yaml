@@ -24,3 +24,26 @@ spring:
       - classpath:db/migration/spaces
       - classpath:db/migration/requests
       - classpath:db/migration/audit
+
+  jackson:
+    time-zone: America/Bahia
+    deserialization:
+      # Unknown JSON fields are refused (400) instead of silently ignored (GES-06).
+      fail-on-unknown-properties: true
+
+  web:
+    # Validation messages always in Portuguese, whatever the browser language (GES-06, RNF003).
+    locale: pt_BR
+    locale-resolver: fixed
+
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+
+# OpenAPI/Swagger (GES-06, RNF028): on in development, turned off by the prod profile.
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha

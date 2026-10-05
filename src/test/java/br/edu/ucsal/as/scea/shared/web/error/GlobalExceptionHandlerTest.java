@@ -1,0 +1,203 @@
+package br.edu.ucsal.as.scea.shared.web.error;
+
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.web.sanitization.NoSanitization;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Tests the API standard (GES-06) through a controller that exists only in this test.
+ */
+// Classes nested in tests are skipped by Spring Boot's component scan, hence the @Import.
+@WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
+@Import(GlobalExceptionHandlerTest.TestController.class)
+class GlobalExceptionHandlerTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    // ---------------------------------------------------------------- validation
+
+    @Test
+    void requiredAndInvalidFieldsReturn400WithPortugueseMessages() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"   \", \"email\": \"not-an-email\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Requisição inválida"))
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INVALID_FIELDS))
+                .andExpect(jsonPath("$.path").value("/test"))
+                .andExpect(jsonPath("$.fields[*].field").value(contains("email", "name")))
+                .andExpect(jsonPath("$.fields[?(@.field == 'name')].message").value(hasItem("Campo obrigatório.")))
+                .andExpect(jsonPath("$.fields[?(@.field == 'email')].message").value(hasItem("E-mail inválido.")));
+    }
+
+    @Test
+    void maxSizeUsesDefaultMessage() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Nome muito comprido\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("name"))
+                .andExpect(jsonPath("$.fields[0].message").value("Deve ter entre 0 e 10 caracteres."));
+    }
+
+    @Test
+    void unknownJsonFieldIsRefused() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Ana\", \"admin\": true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.UNKNOWN_FIELDS))
+                .andExpect(jsonPath("$.fields[0].field").value("admin"));
+    }
+
+    @Test
+    void malformedJsonReturns400() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON).content("{\"name\": "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INVALID_BODY));
+    }
+
+    @Test
+    void missingRequiredParameterReturns400() throws Exception {
+        mvc.perform(get("/test/search"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("term"))
+                .andExpect(jsonPath("$.fields[0].message").value("Parâmetro obrigatório."));
+    }
+
+    // ---------------------------------------------------------------- sanitization
+
+    @Test
+    void bodyTextIsSanitizedExceptMarkedFields() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"  Ana\\u0000 \", \"password\": \" <s3nh@> \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Ana"))
+                .andExpect(jsonPath("$.password").value(" <s3nh@> "));
+    }
+
+    @Test
+    void queryParameterIsSanitized() throws Exception {
+        mvc.perform(get("/test/search").param("term", "  lab\u0000 "))
+                .andExpect(status().isOk())
+                .andExpect(content().string("lab"));
+    }
+
+    // ---------------------------------------------------------------- business exceptions
+
+    @Test
+    void resourceNotFoundReturns404() throws Exception {
+        mvc.perform(get("/test/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("IES não encontrada."));
+    }
+
+    @Test
+    void businessRuleReturns422WithField() throws Exception {
+        mvc.perform(get("/test/rule"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error").value("Regra de negócio violada"))
+                .andExpect(jsonPath("$.message").value("A IES informada está inativa."))
+                .andExpect(jsonPath("$.fields[0].field").value("institutionId"));
+    }
+
+    @Test
+    void conflictReturns409() throws Exception {
+        mvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Já existe uma IES com esta sigla."));
+    }
+
+    // ---------------------------------------------------------------- HTTP and unexpected errors
+
+    @Test
+    void unexpectedErrorReturns500WithoutLeakingDetails() throws Exception {
+        mvc.perform(get("/test/error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INTERNAL_ERROR))
+                .andExpect(content().string(not(containsString("internal secret"))));
+    }
+
+    @Test
+    void unsupportedMethodReturns405() throws Exception {
+        mvc.perform(put("/test/search"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.error").value("Método não permitido"));
+    }
+
+    @Test
+    void unsupportedContentTypeReturns415() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.TEXT_PLAIN).content("name=Ana"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
+    // ---------------------------------------------------------------- test controller
+
+    public record TestInput(
+            @NotBlank @Size(max = 10) String name,
+            @Email String email,
+            @NoSanitization String password) {
+    }
+
+    @RestController
+    @RequestMapping("/test")
+    public static class TestController {
+
+        @PostMapping
+        public TestInput echo(@Valid @RequestBody TestInput input) {
+            return input;
+        }
+
+        @GetMapping("/search")
+        public String search(@RequestParam String term) {
+            return term;
+        }
+
+        @GetMapping("/not-found")
+        public void notFound() {
+            throw new ResourceNotFoundException("IES não encontrada.");
+        }
+
+        @GetMapping("/rule")
+        public void rule() {
+            throw new BusinessRuleException("institutionId", "A IES informada está inativa.");
+        }
+
+        @GetMapping("/conflict")
+        public void conflict() {
+            throw new ConflictException("acronym", "Já existe uma IES com esta sigla.");
+        }
+
+        @GetMapping("/error")
+        public void error() {
+            throw new IllegalStateException("internal secret");
+        }
+    }
+}
