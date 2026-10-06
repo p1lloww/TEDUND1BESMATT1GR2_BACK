@@ -165,6 +165,8 @@ docker compose exec db psql -U scea_admin -d scea -c "\dt scea.*"
 
 A porta publicada no computador é `127.0.0.1:${DB_PORT:-5432}`. Se a 5432 estiver ocupada por outro PostgreSQL, defina `DB_PORT=5433` no seu `.env`; o `application.yaml` usa a mesma variável. O `.env` não é versionado.
 
+O host do banco vem de `DB_HOST`, com padrão `localhost` (back-end rodando na IDE). Quando o back-end rodar em container (GES-09, D23), o compose define `DB_HOST=db`, o nome do serviço do banco na rede interna.
+
 ## 9. Checklist de um PR com migration
 
 - [ ] O arquivo está na pasta do módulo e o nome segue `V<data>__<módulo>_<descrição>.sql`.

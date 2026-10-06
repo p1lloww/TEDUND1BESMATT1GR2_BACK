@@ -14,7 +14,7 @@ CREATE TABLE audit_log (
                            new_values       jsonb,
                            CONSTRAINT pk_audit_log PRIMARY KEY (id),
                            CONSTRAINT ck_audit_log_operation_type
-                               CHECK (operation_type IN ('AUTHENTICATION', 'CREATE', 'UPDATE', 'INACTIVATE', 'APPROVE', 'REJECT'))
+                               CHECK (operation_type IN ('AUTHENTICATION', 'CREATE', 'UPDATE', 'DEACTIVATE', 'APPROVE', 'REJECT'))
 );
 CREATE INDEX ix_audit_log_occurred_at ON audit_log (occurred_at);
 CREATE INDEX ix_audit_log_actor_account_id ON audit_log (actor_account_id);
