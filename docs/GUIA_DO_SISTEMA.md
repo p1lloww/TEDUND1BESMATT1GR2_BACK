@@ -188,6 +188,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |
 | Pendente / Aprovada / Reprovada / Cancelada / Finalizada / Instalada (D11) | `PENDING` / `APPROVED` / `REJECTED` / `CANCELED` / `FINISHED` / `INSTALLED` |
+| solicitação (base comum), item da solicitação de software | `Request`, `SoftwareRequestItem` |
 | ativo / inativo | `ACTIVE` / `INACTIVE` |
 | justificativa | `justification` |
 | log de auditoria, evento de auditoria, tipo de operação | `AuditLog`, `AuditEvent`, `OperationType` |
