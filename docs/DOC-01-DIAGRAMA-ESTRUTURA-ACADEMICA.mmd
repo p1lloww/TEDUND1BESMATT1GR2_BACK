@@ -1,10 +1,19 @@
----
-config:
-  flowchart:
-    curve: linear
----
 classDiagram
 direction TB
+
+class AcademicStructureService {
+  <<service>>
+  +updateInstitution(UUID institutionId) void
+  +appointRector(UUID institutionId) void
+  +addProRectory(UUID institutionId) void
+  +updateAcademicCenter(UUID academicCenterId) void
+  +assignAcademicCenterCoordinator(UUID academicCenterId, UUID lecturerId) void
+  +updateCourse(UUID courseId) void
+  +assignCourseCoordinator(UUID courseId, UUID lecturerId) void
+  +addShift(UUID courseId, Shift shift) void
+  +updateLecturer(UUID lecturerId) void
+  +deactivateLecturer(UUID lecturerId, String reason, UUID administratorId) void
+}
 
 class Institution {
   <<entity>>
@@ -15,10 +24,6 @@ class Institution {
   -String centralPhone
   -LocalDate registrationDate
   -RegistrationStatus status
-  +updateData() void
-  +appointRector() void
-  +addProRectory() void
-  +deactivate() void
 }
 
 class RectorAppointment {
@@ -28,7 +33,6 @@ class RectorAppointment {
   -LocalDate startDate
   -LocalDate endDate
   -boolean active
-  +endAppointment() void
 }
 
 class ProRectory {
@@ -36,8 +40,6 @@ class ProRectory {
   -UUID id
   -String name
   -String proRectorName
-  +updateData() void
-  +appointProRector() void
 }
 
 class AcademicCenter {
@@ -48,9 +50,6 @@ class AcademicCenter {
   -String centralPhone
   -LocalDate registrationDate
   -RegistrationStatus status
-  +updateData() void
-  +assignCoordinator() void
-  +deactivate() void
 }
 
 class Course {
@@ -60,16 +59,13 @@ class Course {
   -String description
   -LocalDate registrationDate
   -RegistrationStatus status
-  +updateData() void
-  +assignCoordinator() void
-  +addShift() void
-  +deactivate() void
 }
 
 class Shift {
-  <<entity>>
-  -UUID id
-  -String name
+  <<enumeration>>
+  MORNING
+  AFTERNOON
+  EVENING
 }
 
 class Lecturer {
@@ -81,8 +77,6 @@ class Lecturer {
   -String phone
   -LocalDate registrationDate
   -RegistrationStatus status
-  +updateData() void
-  +deactivate(String reason) void
 }
 
 class LecturerHistory {
@@ -90,7 +84,8 @@ class LecturerHistory {
   -UUID id
   -LocalDateTime changeDate
   -String reason
-  -String responsibleAdministrator
+  -UUID responsibleAdministratorId
+  -RegistrationStatus newStatus
 }
 
 class RegistrationStatus {
@@ -99,6 +94,8 @@ class RegistrationStatus {
   INACTIVE
 }
 
+AcademicStructureService ..> Institution : manages
+
 Institution "1" *-- "0..*" RectorAppointment : rectorAppointments
 Institution "1" *-- "0..*" ProRectory : proRectories
 Institution "1" -- "0..*" AcademicCenter : academicCenters
@@ -106,5 +103,5 @@ AcademicCenter "1" -- "0..*" Course : courses
 AcademicCenter "1" -- "0..*" Lecturer : lecturers
 AcademicCenter "0..1" -- "0..1" Lecturer : coordinator
 Course "0..*" -- "0..1" Lecturer : coordinator
-Course "0..*" -- "1..*" Shift : shifts
+Course "0..*" --> "1..*" Shift : shifts
 Lecturer "1" *-- "0..*" LecturerHistory : history
