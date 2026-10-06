@@ -1,0 +1,110 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+classDiagram
+direction TB
+
+class Institution {
+  <<entity>>
+  -UUID id
+  -String acronym
+  -String name
+  -String centralEmail
+  -String centralPhone
+  -LocalDate registrationDate
+  -RegistrationStatus status
+  +updateData() void
+  +appointRector() void
+  +addProRectory() void
+  +deactivate() void
+}
+
+class RectorAppointment {
+  <<entity>>
+  -UUID id
+  -String rectorName
+  -LocalDate startDate
+  -LocalDate endDate
+  -boolean active
+  +endAppointment() void
+}
+
+class ProRectory {
+  <<entity>>
+  -UUID id
+  -String name
+  -String proRectorName
+  +updateData() void
+  +appointProRector() void
+}
+
+class AcademicCenter {
+  <<entity>>
+  -UUID id
+  -String name
+  -String centralEmail
+  -String centralPhone
+  -LocalDate registrationDate
+  -RegistrationStatus status
+  +updateData() void
+  +assignCoordinator() void
+  +deactivate() void
+}
+
+class Course {
+  <<entity>>
+  -UUID id
+  -String acronym
+  -String description
+  -LocalDate registrationDate
+  -RegistrationStatus status
+  +updateData() void
+  +assignCoordinator() void
+  +addShift() void
+  +deactivate() void
+}
+
+class Shift {
+  <<entity>>
+  -UUID id
+  -String name
+}
+
+class Lecturer {
+  <<entity>>
+  -UUID id
+  -String registrationNumber
+  -String name
+  -String email
+  -String phone
+  -LocalDate registrationDate
+  -RegistrationStatus status
+  +updateData() void
+  +deactivate(String reason) void
+}
+
+class LecturerHistory {
+  <<entity>>
+  -UUID id
+  -LocalDateTime changeDate
+  -String reason
+  -String responsibleAdministrator
+}
+
+class RegistrationStatus {
+  <<enumeration>>
+  ACTIVE
+  INACTIVE
+}
+
+Institution "1" *-- "0..*" RectorAppointment : rectorAppointments
+Institution "1" *-- "0..*" ProRectory : proRectories
+Institution "1" -- "0..*" AcademicCenter : academicCenters
+AcademicCenter "1" -- "0..*" Course : courses
+AcademicCenter "1" -- "0..*" Lecturer : lecturers
+AcademicCenter "0..1" -- "0..1" Lecturer : coordinator
+Course "0..*" -- "0..1" Lecturer : coordinator
+Course "0..*" -- "1..*" Shift : shifts
+Lecturer "1" *-- "0..*" LecturerHistory : history
