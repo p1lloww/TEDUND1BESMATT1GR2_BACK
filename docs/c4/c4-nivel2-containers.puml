@@ -1,0 +1,66 @@
+@startuml c4-nivel2-containers
+' C4 nível 2 (Contêineres) do SCEA. Card DOC-07.
+' Fonte da verdade: Documento de Requisitos v1.1 (RNF007 a RNF014, RNF018 a RNF022)
+' e docs/DECISOES.md (D09, D16, D22, D23).
+!include <C4/C4_Container>
+!include c4-comum.puml
+
+LAYOUT_TOP_DOWN()
+
+title <b>[Diagrama de Contêineres]</b> SCEA — Sistema de Controle de Espaços Acadêmicos\n<size:12>Nível 2 do modelo C4: aplicações e banco de dados que compõem o sistema e como se comunicam</size>
+
+Person(admin, "Administrador", "Estrutura acadêmica, docentes, perfis, auditoria e relatórios.")
+Person(colab, "Colaborador", "Espaços do CA, análise de solicitações e relatórios.")
+Person(usuario, "Usuário", "Solicitações de espaço e de software e relatório próprio.")
+
+System_Boundary(scea, "SCEA — Sistema de Controle de Espaços Acadêmicos") {
+
+  Container(spa, "Front-End Application", "Angular (SPA no navegador)", "Única aplicação que interage com o usuário. Mostra menus e telas conforme os perfis e envia o token em cada chamada. Só apresenta e coleta dados: nenhuma regra de negócio.")
+
+  Container(proxy, "Proxy Reverso", "Nginx", "Única porta de entrada do sistema. Termina o HTTPS, entrega os arquivos do Front-End e encaminha /api/** ao Back-End.", $tags="borda")
+
+  Boundary(redes, "Redes internas do Docker Compose (internal: true)", $tags="rede") {
+    Container(api, "Back-End Application", "Java 21, Spring Boot, Spring Security", "API REST com todas as regras de negócio e validações. Monolito modular em 5 módulos (D16). Autentica e autoriza cada requisição com JWT, gera os relatórios e registra a auditoria.")
+    ContainerDb(db, "Banco de Dados", "PostgreSQL 17", "Estrutura acadêmica, docentes, contas, perfis e credenciais, espaços, solicitações, históricos e log de auditoria.")
+  }
+}
+
+Rel(admin, spa, "Usa", "navegador")
+Rel(colab, spa, "Usa", "navegador")
+Rel(usuario, spa, "Usa", "navegador")
+
+Rel_U(proxy, spa, "Entrega o build (HTML, JS, CSS) ao navegador", "HTTPS 443")
+Rel(spa, proxy, "Chama a API em /api/**", "REST/JSON, HTTPS, JWT Bearer")
+Rel(proxy, api, "Encaminha /api/**", "HTTP, rede app", $tags="interno")
+Rel(api, db, "Lê e grava", "JDBC/JPA, credencial dedicada, rede internal", $tags="interno")
+
+note right of spa
+  <b>Front-End só apresenta (RNF018, RNF021, RNF022)</b>
+  Angular é a única aplicação que fala com o usuário.
+  Conversa com o Back-End só por API REST com JSON.
+  Regras de negócio e validações ficam no Back-End.
+end note
+
+note right of proxy
+  <b>HTTPS (RNF013, D23)</b>
+  Publica só a 443; a 80 apenas redireciona para HTTPS.
+  Certificado local, terminado no proxy.
+end note
+
+note right of api
+  <b>Só aceita o Front-End (RNF011, RNF019, D09)</b>
+  1. Sem porta publicada: só o proxy alcança (rede app).
+  2. CORS restrito à origem do Front-End.
+  3. JWT válido obrigatório; expira (RNF014).
+  4. Spring Security valida o perfil em cada endpoint (RNF007, RNF010).
+end note
+
+note right of db
+  <b>Só o Back-End acessa (RNF012, RNF020, D09, D22)</b>
+  Sem porta publicada; rede internal compartilhada só com o Back-End.
+  Usuário de banco dedicado da aplicação.
+  Usuários, perfis e senhas (BCrypt) persistidos aqui (RNF008, RNF009).
+end note
+
+SHOW_LEGEND()
+@enduml
