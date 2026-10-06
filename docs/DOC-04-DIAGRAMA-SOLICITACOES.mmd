@@ -1,8 +1,3 @@
----
-config:
-  flowchart:
-    curve: linear
----
 classDiagram
 direction TB
 
@@ -14,8 +9,6 @@ class Request {
   -UUID academicCenterId
   -LocalDateTime requestedAt
   -String rejectionReason
-  +edit() void
-  +cancel() void
 }
 
 class Reservation {
@@ -26,24 +19,12 @@ class Reservation {
   -LocalTime endTime
   -ReservationStatus status = PENDING
   -LocalDateTime releasedAt
-  +validatePeriod() boolean
-  +validateAvailability() boolean
-  +hasScheduleConflict() boolean
-  +isPending() boolean
-  +approve() void
-  +reject(String reason) void
-  +confirmRelease(UUID requesterId) void
 }
 
 class SoftwareRequest {
   <<entity>>
   -UUID computerLabId
   -SoftwareRequestStatus status = PENDING
-  +validateComputerLab() boolean
-  +isPending() boolean
-  +approve() void
-  +reject(String reason) void
-  +markInstalled() void
 }
 
 class RequestedSoftware {
@@ -53,7 +34,57 @@ class RequestedSoftware {
   -String downloadUrl
   -SoftwareType type
   -String purpose
-  +updateData() void
+}
+
+class ReservationService {
+  <<service>>
+  +createReservation(UUID requesterId, UUID spaceId) void
+  +editReservation(UUID reservationId) void
+  +cancelReservation(UUID reservationId) void
+  +validatePeriod(UUID reservationId) boolean
+  +validateAvailability(UUID reservationId) boolean
+  +approveReservation(UUID reservationId) void
+  +rejectReservation(UUID reservationId, String reason) void
+  +confirmRelease(UUID reservationId, UUID requesterId) void
+}
+
+class SoftwareRequestService {
+  <<service>>
+  +createSoftwareRequest(UUID requesterId, UUID computerLabId) void
+  +editSoftwareRequest(UUID requestId) void
+  +cancelSoftwareRequest(UUID requestId) void
+  +approveSoftwareRequest(UUID requestId) void
+  +rejectSoftwareRequest(UUID requestId, String reason) void
+  +markInstalled(UUID requestId) void
+}
+
+class RequestQueryService {
+  <<service>>
+  +listPendingReservations(UUID academicCenterId) List~Reservation~
+  +listPendingSoftwareRequests(UUID academicCenterId) List~SoftwareRequest~
+  +listUserRequests(UUID requesterId) List~Request~
+  +listActiveSpaces(LocalDate date, LocalTime startTime, LocalTime endTime) List~SpaceAvailability~
+  +generateCollaboratorReport(LocalDate startDate, LocalDate endDate) void
+  +generateUserReport(UUID requesterId, LocalDate startDate, LocalDate endDate) void
+}
+
+class SpaceReservationsQuery {
+  <<api>>
+  +hasFutureReservations(UUID spaceId) boolean
+  +listReservedPeriods(UUID spaceId, LocalDate date) List~String~
+}
+
+class SpaceReservationsQueryImpl {
+  <<service>>
+  +hasFutureReservations(UUID spaceId) boolean
+  +listReservedPeriods(UUID spaceId, LocalDate date) List~String~
+}
+
+class SpacesApi {
+  <<api>>
+  +isActiveSpace(UUID spaceId) boolean
+  +isActiveComputerLab(UUID computerLabId) boolean
+  +registerInstalledSoftware(UUID computerLabId, String name, String downloadUrl, SoftwareType type, String purpose) void
 }
 
 class SpaceAvailability {
@@ -65,16 +96,6 @@ class SpaceAvailability {
   +List~String~ resources
   +List~String~ reservedPeriods
   +boolean available
-}
-
-class RequestQueryService {
-  <<service>>
-  +listPendingReservations(UUID academicCenterId) List~Reservation~
-  +listPendingSoftwareRequests(UUID academicCenterId) List~SoftwareRequest~
-  +listUserRequests(UUID requesterId) List~Request~
-  +listActiveSpaces(LocalDate date, LocalTime startTime, LocalTime endTime) List~SpaceAvailability~
-  +generateCollaboratorReport(LocalDate startDate, LocalDate endDate) void
-  +generateUserReport(UUID requesterId, LocalDate startDate, LocalDate endDate) void
 }
 
 class ReservationStatus {
@@ -95,21 +116,16 @@ class SoftwareRequestStatus {
   INSTALLED
 }
 
-class SoftwareType {
-  <<enumeration>>
-  PROPRIETARY
-  FREE_SOFTWARE
-}
-
-class SpaceType {
-  <<enumeration>>
-  LABORATORY
-  CLASSROOM
-  AUDITORIUM
-}
-
 Request <|-- Reservation
 Request <|-- SoftwareRequest
 SoftwareRequest "1" *-- "1..*" RequestedSoftware : software
+
+ReservationService ..> Reservation : manages
+ReservationService ..> SpacesApi : validates space
+SoftwareRequestService ..> SoftwareRequest : manages
+SoftwareRequestService ..> SpacesApi : registers installation
 RequestQueryService ..> Request : queries
 RequestQueryService ..> SpaceAvailability : returns
+
+SpaceReservationsQuery <|.. SpaceReservationsQueryImpl : implements
+SpaceReservationsQueryImpl ..> Reservation : queries
