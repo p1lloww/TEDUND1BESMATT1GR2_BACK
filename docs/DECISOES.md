@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 05/10/2026 (D22 nova: acesso ao banco em desenvolvimento)
+Última atualização: 06/10/2026 (D24 nova: métodos nas entidades do Diagrama de Classes)
 
 ---
 
@@ -180,6 +180,16 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Custo aceito:** existe um modo em que o banco tem porta local; precisa estar documentado no README (QUA-05) e não pode ser o modo da demonstração. A opção 2 pode entrar depois, em card próprio, para a demonstração.
 - **Situação:** fechada.
 
+## D24 — Métodos nas entidades do Diagrama de Classes
+- **Origem:** revisão dos diagramas DOC-01, DOC-03 e DOC-04 em 06/10/2026. O critério das issues dizia "`<<entity>>` sem métodos", mas os diagramas punham nas entidades métodos que não funcionariam ali, como a verificação de conflito de horário, que precisa das outras reservas.
+- **Opções avaliadas:** (1) entidades sem métodos, com toda a regra no service (modelo anêmico); (2) a entidade cuida do próprio estado e o service cuida do que depende de outros registros ou módulos.
+- **Decisão (06/10/2026, Robson):** opção 2.
+  - **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe. Exemplos: `approve()`, `reject(justification)`, `cancel()` e `confirmRelease()` com o ciclo da D11; `deactivate(reason)`; `overlaps(...)`, que compara a própria reserva com um período.
+  - **No service:** o que precisa de outros registros, mesmo do mesmo módulo, ou de outro módulo. Exemplos: o conflito de horário (RN019) com controle de concorrência (RNF025), "o espaço existe e está ativo?" (RN018, RN025), criar a conta do docente (D15), publicar o `AuditEvent`.
+- **Motivo:** a regra que só depende da entidade fica junto dos dados e não pode ser contornada (não há como aprovar uma reserva cancelada mudando o status direto). Não contraria o RNF022, porque a entidade também está no back-end.
+- **Consequência:** critério de aceite das issues DOC-01 a DOC-04 ajustado; diagramas DOC-01, DOC-03 e DOC-04 refeitos com essa regra.
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -193,6 +203,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
 
 ## Histórico de mudanças
+- **06/10/2026 — D24 nova:** entidades têm métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service (DOC-01 a DOC-04).
 - **05/10/2026 — D22 nova:** em desenvolvimento, `docker-compose.override.yml` publica o banco só em `127.0.0.1`; o `docker-compose.yml` base segue sem porta (GES-04).
 - **04/10/2026 — D21 nova:** identificadores das entidades em UUID (código e banco), em vez de `Long`/`bigserial`.
 - **04/10/2026 — D20 nova:** código do back-end em inglês (pacotes, classes, Javadoc, banco); mensagens ao usuário e documentação seguem em pt-BR. Glossário PT → EN no `docs/GUIA_DO_SISTEMA.md`.
