@@ -1,0 +1,106 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+classDiagram
+direction TB
+
+class Space {
+  <<entity>>
+  -UUID id
+  -UUID academicCenterId
+  -String acronym
+  -String name
+  -SpaceType type
+  -String description
+  -int maximumCapacity
+  -String location
+  -LocalDate registrationDate
+  -SpaceStatus status = AVAILABLE
+  +updateData() void
+  +deactivate(String reason) void
+  +isAvailable(LocalDate date, LocalTime startTime, LocalTime endTime) boolean
+}
+
+class ComputerLab {
+  <<entity>>
+  +addComputerType() void
+  +updateComputerTypes() void
+  +installSoftware() void
+}
+
+class ComputerType {
+  <<entity>>
+  -UUID id
+  -String name
+}
+
+class InstalledSoftware {
+  <<entity>>
+  -UUID id
+  -String name
+  -String downloadUrl
+  -SoftwareType type
+  -String purpose
+  -List~String~ subjects
+  +updateData() void
+}
+
+class SpaceType {
+  <<enumeration>>
+  LABORATORY
+  CLASSROOM
+  AUDITORIUM
+}
+
+class SpaceStatus {
+  <<enumeration>>
+  AVAILABLE
+  INACTIVE
+}
+
+class SoftwareType {
+  <<enumeration>>
+  PROPRIETARY
+  FREE_SOFTWARE
+}
+
+class AuditEvent {
+  <<record>>
+  +UUID userId
+  +Instant occurredAt
+  +OperationType operationType
+  +String entityType
+  +UUID entityId
+  +Map~String,String~ oldValues
+  +Map~String,String~ newValues
+}
+
+class AuditLog {
+  <<entity>>
+  -UUID id
+  -UUID userId
+  -Instant occurredAt
+  -OperationType operationType
+  -String entityType
+  -UUID entityId
+  -Map~String,String~ oldValues
+  -Map~String,String~ newValues
+}
+
+class OperationType {
+  <<enumeration>>
+  AUTHENTICATION
+  CREATE
+  UPDATE
+  DEACTIVATE
+  APPROVE
+  REJECT
+}
+
+Space <|-- ComputerLab
+ComputerLab "0..*" o-- "1..*" ComputerType : computerTypes
+ComputerLab "1" *-- "0..*" InstalledSoftware : installedSoftware
+Space ..> AuditEvent : publishes
+AuditEvent "1" --> "1" AuditLog : creates
