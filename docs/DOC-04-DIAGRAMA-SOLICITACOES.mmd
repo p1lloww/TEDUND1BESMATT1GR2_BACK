@@ -1,0 +1,115 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+classDiagram
+direction TB
+
+class Request {
+  <<abstract>>
+  -UUID id
+  -UUID requesterId
+  -String requesterName
+  -UUID academicCenterId
+  -LocalDateTime requestedAt
+  -String rejectionReason
+  +edit() void
+  +cancel() void
+}
+
+class Reservation {
+  <<entity>>
+  -UUID spaceId
+  -LocalDate useDate
+  -LocalTime startTime
+  -LocalTime endTime
+  -ReservationStatus status = PENDING
+  -LocalDateTime releasedAt
+  +validatePeriod() boolean
+  +validateAvailability() boolean
+  +hasScheduleConflict() boolean
+  +isPending() boolean
+  +approve() void
+  +reject(String reason) void
+  +confirmRelease(UUID requesterId) void
+}
+
+class SoftwareRequest {
+  <<entity>>
+  -UUID computerLabId
+  -SoftwareRequestStatus status = PENDING
+  +validateComputerLab() boolean
+  +isPending() boolean
+  +approve() void
+  +reject(String reason) void
+  +markInstalled() void
+}
+
+class RequestedSoftware {
+  <<entity>>
+  -UUID id
+  -String name
+  -String downloadUrl
+  -SoftwareType type
+  -String purpose
+  +updateData() void
+}
+
+class SpaceAvailability {
+  <<record>>
+  +UUID spaceId
+  +SpaceType type
+  +int maximumCapacity
+  +String location
+  +List~String~ resources
+  +List~String~ reservedPeriods
+  +boolean available
+}
+
+class RequestQueryService {
+  <<service>>
+  +listPendingReservations(UUID academicCenterId) List~Reservation~
+  +listPendingSoftwareRequests(UUID academicCenterId) List~SoftwareRequest~
+  +listUserRequests(UUID requesterId) List~Request~
+  +listActiveSpaces(LocalDate date, LocalTime startTime, LocalTime endTime) List~SpaceAvailability~
+  +generateCollaboratorReport(LocalDate startDate, LocalDate endDate) void
+  +generateUserReport(UUID requesterId, LocalDate startDate, LocalDate endDate) void
+}
+
+class ReservationStatus {
+  <<enumeration>>
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELED
+  FINALIZED
+}
+
+class SoftwareRequestStatus {
+  <<enumeration>>
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELED
+  INSTALLED
+}
+
+class SoftwareType {
+  <<enumeration>>
+  PROPRIETARY
+  FREE_SOFTWARE
+}
+
+class SpaceType {
+  <<enumeration>>
+  LABORATORY
+  CLASSROOM
+  AUDITORIUM
+}
+
+Request <|-- Reservation
+Request <|-- SoftwareRequest
+SoftwareRequest "1" *-- "1..*" RequestedSoftware : software
+RequestQueryService ..> Request : queries
+RequestQueryService ..> SpaceAvailability : returns
