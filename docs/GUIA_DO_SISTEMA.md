@@ -1,6 +1,6 @@
 # Guia do Sistema — SCEA
 
-Explicação do SCEA para quem vai programar nele: o que o sistema faz, como o back-end está organizado e por quê. Não substitui o [Documento de Requisitos](Documento_de_Requisitos_SCEA_v1_1.md) nem as [Decisões](DECISOES.md), que continuam sendo a fonte da verdade; este guia ajuda a entendê-los.
+Explicação do SCEA para quem vai programar nele: o que o sistema faz, como o back-end está organizado e por quê. Não substitui o [Documento de Requisitos](Documento_de_Requisitos_SCEA_v1_2.md) nem as [Decisões](DECISOES.md), que continuam sendo a fonte da verdade; este guia ajuda a entendê-los.
 
 ---
 
@@ -37,7 +37,7 @@ Para software é parecido: a Ana pede a instalação do Python no Lab 3 (link, t
 
 Os perfis se acumulam: o coordenador tem **Usuário + Colaborador** (D04).
 
-**Quem usa o sistema no dia a dia são os próprios docentes.** Para pedir um espaço, o docente precisa entrar no sistema, ou seja, precisa de login e senha. Como não existe autocadastro (não pode qualquer pessoa se cadastrar como professor), a **D15** define que, ao cadastrar o docente, o administrador recebe uma **senha temporária** gerada pelo sistema, que é mostrada uma única vez. O login é o e-mail do docente, e a troca da senha é obrigatória no primeiro acesso.
+**Quem usa o sistema no dia a dia são os próprios docentes.** Para pedir um espaço, o docente precisa entrar no sistema, ou seja, precisa de login e senha. Como não existe autocadastro (não pode qualquer pessoa se cadastrar como professor), a conta nasce quando o administrador cadastra o docente. Pela **D25** (que substituiu a senha temporária da D15), a conta nasce **sem senha** e o docente recebe por e-mail um **convite** com um link para definir a própria senha. Ninguém além dele conhece a senha, nem o administrador. O login é o e-mail do docente (D15), e o mesmo mecanismo de link serve para o "esqueci minha senha".
 
 **Docente e Usuário são coisas diferentes, de propósito:**
 
@@ -53,7 +53,7 @@ O back-end é um **monolito modular**: uma única aplicação, dividida em módu
 | Módulo | Pacote | Pergunta que responde | É dono de | Quem usa |
 |---|---|---|---|---|
 | Estrutura Acadêmica | `academic` | Quem é quem na universidade? | IES, Pró-reitoria, CA, Curso, **Docente** | Administrador |
-| Identidade e Acesso | `identity` | Quem pode entrar e fazer o quê? | Usuário (conta), Perfil, autenticação | Todos (login); Administrador (perfis, senhas) |
+| Identidade e Acesso | `identity` | Quem pode entrar e fazer o quê? | Usuário (conta), Perfil, autenticação | Todos (login, definir e redefinir a senha); Administrador (perfis, reenvio de convite) |
 | Espaços | `spaces` | Que lugares existem? | Espaço, laboratório, computadores, softwares instalados | Colaborador |
 | Solicitações | `requests` | Quem pediu o quê, e foi aprovado? | Reservas, solicitações de software, disponibilidade (D01) | Usuário (pede), Colaborador (analisa) |
 | Auditoria | `audit` | O que aconteceu, quando e por quem? | Logs de auditoria | Administrador (consulta) |
@@ -112,13 +112,13 @@ A API pública de um módulo é uma **interface**: ela diz *o que* o módulo ofe
 ```java
 // identity/api/AccountsApi.java — o contrato (vitrine)
 public interface AccountsApi {
-    CreatedAccount createAccount(Long professorId, String email);
+    CreatedAccount createForProfessor(CreateAccountCommand command);
 }
 
 // identity/service/AccountsApiImpl.java — a implementação (interna)
 @Service
 class AccountsApiImpl implements AccountsApi {
-    // gera a senha temporária, calcula o hash, grava a UserAccount...
+    // grava a UserAccount sem senha, gera o token do convite e agenda o e-mail...
 }
 
 // academic/service/ProfessorService.java — quem usa
@@ -135,14 +135,14 @@ Por que não chamar a classe concreta direto:
 2. **Troca sem impacto:** na 2ª unidade, `identity` vira microsserviço. Basta criar outra implementação de `AccountsApi` que chama o serviço por HTTP; o `ProfessorService` não muda uma linha.
 3. **Teste isolado:** para testar `ProfessorService`, dá para usar uma `AccountsApi` falsa, sem banco e sem `identity`.
 
-**O mínimo necessário cruza a fronteira.** `createAccount` recebe só o **id do docente** (a ligação, D15) e o **e-mail** (vira o login). O nome não entra (é dado da Estrutura, e a Identidade não precisa dele), nem o perfil (todo docente começa como Usuário, D04). Volta a **senha temporária** e o **id da conta**.
+**O mínimo necessário cruza a fronteira.** `createForProfessor` recebe só o **id do docente** (a ligação, D15) e o **e-mail** (vira o login e recebe o convite). O nome não entra (é dado da Estrutura, e a Identidade não precisa dele), nem o perfil (todo docente começa como Usuário, D04). Volta só o **id da conta**: a senha nunca sai do módulo Identidade (D25).
 
 ## 7. Chamada direta × evento
 
 | Situação | Mecanismo | Exemplo no SCEA |
 |---|---|---|
 | Preciso da resposta, ou o outro pode **vetar** a operação | **chamada pela API pública** (síncrona, mesma transação) | criar conta; trocar o login quando o e-mail do docente muda (se o e-mail já for de outra conta, a edição inteira é recusada) |
-| Só quero **avisar** que algo aconteceu | **evento** | auditoria; no futuro, e-mail de boas-vindas |
+| Só quero **avisar** que algo aconteceu | **evento** | auditoria; envio do e-mail de convite depois do commit (D25) |
 
 **Evento** é um aviso no mural: o módulo publica "aconteceu X" e quem tiver interesse escuta. Quem publica não sabe quem escuta e não espera resposta. No monolito, o "mural" é o próprio Spring (`ApplicationEventPublisher` para publicar e `@EventListener` para escutar), tudo em memória. Fila e broker (RabbitMQ, Kafka) só entram quando os módulos forem processos separados.
 
@@ -157,13 +157,18 @@ Por que não chamar a classe concreta direto:
 2. Angular ──POST /professors (JSON)──▶ academic.controller.ProfessorController
 3. ProfessorService valida e grava o Professor                → id 42
 4. ProfessorService chama accountsApi.createAccount(42, "ana@ucsal.br")
-5. identity cria a UserAccount: login = e-mail, perfil Usuário,
-   senha temporária, troca obrigatória                         → senha "X7k#p2"
+5. identity cria a UserAccount: login = e-mail, perfil Usuário, sem senha,
+   e grava o hash de um token de convite (48 h, uso único)
 6. academic publica um AuditEvent (inclusão de docente)
-7. Resposta ao Angular: docente cadastrado + senha temporária (exibida uma vez)
+7. Commit da transação
+8. identity envia o e-mail "Defina sua senha: https://.../definir-senha?token=..."
+9. Resposta ao Angular: docente cadastrado, convite enviado
+10. Ana abre o link → Angular → POST /auth/password (token + nova senha)
+    → identity confere o token (existe? expirou? já usado?), grava o BCrypt
+      e invalida o token
 ```
 
-Os passos 3 a 5 acontecem **na mesma transação**: se a conta não puder ser criada (por exemplo, e-mail já usado), o docente também não é gravado.
+Os passos 3 a 6 acontecem **na mesma transação**: se a conta não puder ser criada (por exemplo, e-mail já usado), o docente também não é gravado. O e-mail (passo 8) só sai **depois do commit** (`@TransactionalEventListener(phase = AFTER_COMMIT)`): assim nunca chega convite de um cadastro que foi desfeito, e uma falha no envio não desfaz o cadastro, porque o administrador pode reenviar o convite (RN029).
 
 ## 9. Glossário PT → EN (D20)
 
@@ -182,7 +187,8 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | API pública da Estrutura Acadêmica, resumo do docente | `AcademicApi`, `ProfessorSummary` |
 | Usuário (conta de acesso), Perfil | `UserAccount`, `Role` |
 | Administrador / Colaborador / Usuário (perfis) | `ADMIN` / `COLLABORATOR` / `USER` |
-| troca de senha obrigatória (`deveTrocarSenha`, D15) | `mustChangePassword` |
+| ~~troca de senha obrigatória (`deveTrocarSenha`, D15)~~ (removida pela D25) | ~~`mustChangePassword`~~ |
+| token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
 | API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
 | tipo de espaço: laboratório / sala / auditório (RN011) | `LABORATORY` / `ROOM` / `AUDITORIUM` |
