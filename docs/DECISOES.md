@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 07/10/2026 (D25 nova: convite e redefinição de senha por e-mail; D15 parcialmente substituída)
+Última atualização: 07/10/2026 (D26 nova: usuário restrito aos espaços da própria IES; D25 nova: convite e redefinição de senha por e-mail)
 
 ---
 
@@ -227,6 +227,15 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** Documento de Requisitos v1.2: RF015, RF016, RF048, RF049 e RN026 reescritos; RF050, RN029 e RNF029 novos; Seção 6, item 12.
 - **Situação:** fechada.
 
+## D26 — Usuário consulta e solicita só espaços da própria IES
+- **Origem:** conversa sobre o alcance do sistema em 07/10/2026 (Robson). O cenário cadastra várias IES na mesma instalação (UCSAL, UCB, PUC-Rio, PUC-SP), e o RF038 permitia ao usuário consultar "os espaços acadêmicos ativos" sem limitar por IES: lido ao pé da letra, um docente da UCSAL poderia reservar um laboratório da PUC-Rio.
+- **Opções avaliadas:** (1) restringir à IES do docente; (2) deixar aberto, como o texto permite.
+- **Decisão (07/10/2026, Robson):** opção 1. O usuário só consulta (RF038), solicita reserva (RF039, RF040) e solicita instalação de software (RF044, RF045) em espaços cuja IES é a mesma do CA ao qual o seu docente está vinculado. O back-end aplica a regra: filtra a consulta e recusa a solicitação de espaço de outra IES, independentemente do que o front mostra (RNF010, RNF022). Conta sem docente vinculado (o admin inicial, D15) não registra solicitações.
+- **Como o back descobre a IES:** o espaço pertence a um CA (Espaços) e o docente pertence a um CA (Estrutura Acadêmica); a API pública de Estrutura Acadêmica informa a IES de um CA. Espaços e Solicitações já dependem de Estrutura Acadêmica (CA ativo, dados do solicitante), sem ciclo (D16).
+- **O que não muda:** o Administrador continua com acesso a todas as IES (administração central, como no cenário), e o Colaborador continua restrito ao próprio CA (RN015).
+- **Documento:** RF038 ajustado; RN030 novo; Seção 6, item 14 (v1.2).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -241,6 +250,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11) e, no Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.
 
 ## Histórico de mudanças
+- **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).
 - **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.
 - **06/10/2026 — D24 nova:** entidades têm métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service (DOC-01 a DOC-04).
 - **06/10/2026 — D23 nova:** proxy reverso Nginx como única porta de entrada (HTTPS, serve o Angular, encaminha `/api` ao back-end); redes `edge`, `app` e `internal` no compose (DOC-07, GES-09).

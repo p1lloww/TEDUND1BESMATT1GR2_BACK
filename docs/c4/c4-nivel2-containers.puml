@@ -9,9 +9,9 @@ LAYOUT_TOP_DOWN()
 
 title <b>[Diagrama de Contêineres]</b> SCEA — Sistema de Controle de Espaços Acadêmicos\n<size:12>Nível 2 do modelo C4: aplicações e banco de dados que compõem o sistema e como se comunicam</size>
 
-Person(admin, "Administrador", "Estrutura acadêmica, docentes, perfis, auditoria e relatórios.")
+Person(admin, "Administrador", "Todas as IES: estrutura acadêmica, docentes, perfis, auditoria e relatórios.")
 Person(colab, "Colaborador", "Espaços do CA, análise de solicitações e relatórios.")
-Person(usuario, "Usuário", "Solicitações de espaço e de software e relatório próprio.")
+Person(usuario, "Usuário", "Solicitações de espaço e de software na própria IES e relatório próprio.")
 
 System_Boundary(scea, "SCEA — Sistema de Controle de Espaços Acadêmicos") {
 

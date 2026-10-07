@@ -71,7 +71,9 @@ Uma seta de **ator → módulo** quer dizer "usa pela tela". Uma seta de **módu
 
 ```
 academic ──▶ identity    criar e atualizar a conta do docente (D15)
-requests ──▶ spaces      consultar o espaço (existe? está ativo? é laboratório?)
+requests ──▶ spaces      consultar o espaço (existe? está ativo? é laboratório? de qual CA?)
+requests ──▶ academic    dados do solicitante e IES do CA (D26)
+spaces   ──▶ academic    CA ativo e IES do CA (RN015, D26)
 todos    ──▶ shared      contrato do evento de auditoria
 audit    ──▶ shared      escuta os eventos; ninguém depende de audit
 ```
