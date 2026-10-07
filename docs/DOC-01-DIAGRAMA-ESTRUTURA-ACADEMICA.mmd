@@ -1,0 +1,219 @@
+%% DOC-01 · Diagrama de Classes: Estrutura Acadêmica e Docente (módulo academic)
+%% RF004–RF020, RF023, RF024, RN001–RN010 · D04, D15, D16, D19, D20, D21, D24
+%% Nomes conforme o glossário (GUIA_DO_SISTEMA.md) e as tabelas da migration academic (GES-05).
+%% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
+classDiagram
+direction TB
+
+namespace academic.service {
+  class InstitutionService {
+    <<service>>
+    +create(CreateInstitutionRequest request) InstitutionResponse
+    +update(UUID institutionId, UpdateInstitutionRequest request) InstitutionResponse
+    +appointRector(UUID institutionId, AppointRectorRequest request) void
+    +addProRectorate(UUID institutionId, CreateProRectorateRequest request) void
+    +appointProRector(UUID proRectorateId, AppointProRectorRequest request) void
+    +deactivate(UUID institutionId) void
+    +search(InstitutionFilter filter) List~InstitutionResponse~
+  }
+  class AcademicCenterService {
+    <<service>>
+    +create(CreateAcademicCenterRequest request) AcademicCenterResponse
+    +update(UUID centerId, UpdateAcademicCenterRequest request) AcademicCenterResponse
+    +assignCoordinator(UUID centerId, UUID professorId) void
+    +deactivate(UUID centerId) void
+    +search(AcademicCenterFilter filter) List~AcademicCenterResponse~
+  }
+  class CourseService {
+    <<service>>
+    +create(CreateCourseRequest request) CourseResponse
+    +update(UUID courseId, UpdateCourseRequest request) CourseResponse
+    +assignCoordinator(UUID courseId, UUID professorId) void
+    +deactivate(UUID courseId) void
+    +search(CourseFilter filter) List~CourseResponse~
+  }
+  class ProfessorService {
+    <<service>>
+    +create(CreateProfessorRequest request) CreatedProfessorResponse
+    +update(UUID professorId, UpdateProfessorRequest request) ProfessorResponse
+    +deactivate(UUID professorId, String reason) void
+    +statusHistory(UUID professorId) List~ProfessorStatusHistoryResponse~
+    +search(ProfessorFilter filter) List~ProfessorResponse~
+  }
+  class AcademicReportService {
+    <<service>>
+    +academicStructureReport() AcademicStructureReport
+    +professorsReport() ProfessorsReport
+  }
+  class AcademicApiImpl {
+    <<service>>
+    +findProfessor(UUID professorId) Optional~ProfessorSummary~
+    +isCenterActive(UUID centerId) boolean
+  }
+}
+
+namespace academic.api {
+  class AcademicApi {
+    <<interface>>
+    +findProfessor(UUID professorId) Optional~ProfessorSummary~
+    +isCenterActive(UUID centerId) boolean
+  }
+  class ProfessorSummary {
+    <<record>>
+    +UUID id
+    +String fullName
+    +UUID centerId
+    +boolean active
+  }
+}
+
+namespace identity.api {
+  class AccountsApi {
+    <<interface>>
+    +createForProfessor(CreateAccountCommand command) CreatedAccount
+    +updateLogin(UUID professorId, String newEmail) void
+  }
+}
+
+namespace academic.persistence {
+  class Institution {
+    <<entity>>
+    -UUID id
+    -String acronym
+    -String name
+    -String centralEmail
+    -String centralPhone
+    -LocalDate registeredAt
+    -RegistrationStatus status
+    +appointRector(String name, LocalDate startedAt) Rector
+    +deactivate() void
+    +isActive() boolean
+  }
+  class Rector {
+    <<entity>>
+    -UUID id
+    -String name
+    -LocalDate startedAt
+    -LocalDate endedAt
+    +end(LocalDate endedAt) void
+    +isCurrent() boolean
+  }
+  class ProRectorate {
+    <<entity>>
+    -UUID id
+    -String name
+    -RegistrationStatus status
+    +appointProRector(String proRectorName, LocalDate startedAt) ProRectorateAppointment
+  }
+  class ProRectorateAppointment {
+    <<entity>>
+    -UUID id
+    -String proRectorName
+    -LocalDate startedAt
+    -LocalDate endedAt
+    +end(LocalDate endedAt) void
+    +isCurrent() boolean
+  }
+  class AcademicCenter {
+    <<entity>>
+    -UUID id
+    -String name
+    -String centralEmail
+    -String centralPhone
+    -LocalDate registeredAt
+    -RegistrationStatus status
+    +assignCoordinator(Professor professor, LocalDate startedAt) CenterCoordinator
+    +deactivate() void
+    +isActive() boolean
+  }
+  class CenterCoordinator {
+    <<entity>>
+    -UUID id
+    -LocalDate startedAt
+    -LocalDate endedAt
+    +end(LocalDate endedAt) void
+    +isCurrent() boolean
+  }
+  class Course {
+    <<entity>>
+    -UUID id
+    -String acronym
+    -String description
+    -LocalDate registeredAt
+    -RegistrationStatus status
+    +assignCoordinator(Professor professor, LocalDate startedAt) CourseCoordinator
+    +deactivate() void
+    +isActive() boolean
+  }
+  class CourseCoordinator {
+    <<entity>>
+    -UUID id
+    -LocalDate startedAt
+    -LocalDate endedAt
+    +end(LocalDate endedAt) void
+    +isCurrent() boolean
+  }
+  class Shift {
+    <<entity>>
+    -UUID id
+    -String name
+    -RegistrationStatus status
+  }
+  class Professor {
+    <<entity>>
+    -UUID id
+    -String registrationNumber
+    -String fullName
+    -String email
+    -String phone
+    -LocalDate registeredAt
+    -RegistrationStatus status
+    +deactivate(String reason, UUID adminAccountId) void
+    +isActive() boolean
+  }
+  class ProfessorStatusHistory {
+    <<entity>>
+    -UUID id
+    -RegistrationStatus status
+    -String reason
+    -Instant changedAt
+    -UUID changedByAccountId
+  }
+  class RegistrationStatus {
+    <<enumeration>>
+    ACTIVE
+    INACTIVE
+  }
+}
+
+%% Composição: a parte só existe dentro do todo e é mantida por ele.
+Institution "1" *-- "0..*" Rector : rectors
+Institution "1" *-- "0..*" ProRectorate : proRectorates
+ProRectorate "1" *-- "0..*" ProRectorateAppointment : appointments
+AcademicCenter "1" *-- "0..*" CenterCoordinator : coordinators
+Course "1" *-- "0..*" CourseCoordinator : coordinators
+Professor "1" *-- "0..*" ProfessorStatusHistory : statusHistory
+
+%% Associação: vínculo obrigatório com quem existe por conta própria (RN003, RN005, RN006).
+AcademicCenter "0..*" --> "1" Institution : institution
+Course "0..*" --> "1" AcademicCenter : center
+Professor "0..*" --> "1" AcademicCenter : center
+Course "0..*" --> "1..*" Shift : shifts
+CenterCoordinator "0..*" --> "1" Professor : professor
+CourseCoordinator "0..*" --> "1" Professor : professor
+
+%% Dependências dos services.
+InstitutionService ..> Institution : mantém
+AcademicCenterService ..> AcademicCenter : mantém
+CourseService ..> Course : mantém
+ProfessorService ..> Professor : mantém
+ProfessorService ..> AccountsApi : cria a conta e atualiza o login (D15)
+AcademicReportService ..> Institution : lê
+AcademicApiImpl ..|> AcademicApi
+AcademicApiImpl ..> ProfessorSummary : devolve
+
+note for Rector "RN001 e RN002: no máximo um vigente<br>(endedAt vazio); os anteriores ficam no histórico"
+note for CenterCoordinator "RN004 e D19: opcional no cadastro, definido<br>depois que o docente existe; no máximo um vigente"
+note for Professor "RN027: e-mail único (sem diferenciar maiúsculas),<br>que é o login da conta (D15).<br>RN009: inativar exige motivo e grava o histórico"
+note for AcademicReportService "RF023 e RF024: o relatório traz o administrador<br>e a data e hora de emissão (RN010)"
+note for InstitutionService "Todos os services publicam AuditEvent (shared)<br>nas inclusões, alterações e inativações (RF021, DOC-03)"
