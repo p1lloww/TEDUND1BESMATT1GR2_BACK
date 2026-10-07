@@ -4,7 +4,9 @@ import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.web.sanitization.NoSanitization;
+import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -92,6 +96,41 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.fields[0].message").value("Parâmetro obrigatório."));
     }
 
+    @Test
+    void invalidParameterReturns400WithParameterName() throws Exception {
+        mvc.perform(get("/test/page").param("term", "laboratorio"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INVALID_FIELDS))
+                .andExpect(jsonPath("$.fields[0].field").value("term"))
+                .andExpect(jsonPath("$.fields[0].message").value("Deve ter entre 0 e 5 caracteres."));
+    }
+
+    @Test
+    void parameterOfWrongTypeReturns400() throws Exception {
+        mvc.perform(get("/test/number").param("value", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("value"))
+                .andExpect(jsonPath("$.fields[0].message").value("Valor em formato inválido."));
+    }
+
+    @Test
+    void bodyValueOfWrongTypeReturns400WithField() throws Exception {
+        mvc.perform(post("/test").contentType(MediaType.APPLICATION_JSON).content("{\"name\": [\"Ana\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INVALID_FIELDS))
+                .andExpect(jsonPath("$.fields[0].field").value("name"))
+                .andExpect(jsonPath("$.fields[0].message").value("Valor em formato inválido."));
+    }
+
+    @Test
+    void validationOutsideTheControllerReturns400() throws Exception {
+        mvc.perform(get("/test/service-validation"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.INVALID_FIELDS))
+                .andExpect(jsonPath("$.fields[0].field").value("name"))
+                .andExpect(jsonPath("$.fields[0].message").value("Campo obrigatório."));
+    }
+
     // ---------------------------------------------------------------- sanitization
 
     @Test
@@ -158,6 +197,22 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isUnsupportedMediaType());
     }
 
+    @Test
+    void unknownPathReturns404() throws Exception {
+        mvc.perform(get("/nao-existe"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Não encontrado"))
+                .andExpect(jsonPath("$.message").value("Endereço não encontrado."));
+    }
+
+    @Test
+    void springClientErrorKeepsItsStatus() throws Exception {
+        mvc.perform(get("/test/gone"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.status").value(410))
+                .andExpect(jsonPath("$.message").value("Não foi possível processar a requisição."));
+    }
+
     // ---------------------------------------------------------------- test controller
 
     public record TestInput(
@@ -170,6 +225,12 @@ class GlobalExceptionHandlerTest {
     @RequestMapping("/test")
     public static class TestController {
 
+        private final Validator validator;
+
+        public TestController(Validator validator) {
+            this.validator = validator;
+        }
+
         @PostMapping
         public TestInput echo(@Valid @RequestBody TestInput input) {
             return input;
@@ -178,6 +239,27 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/search")
         public String search(@RequestParam String term) {
             return term;
+        }
+
+        @GetMapping("/page")
+        public String page(@RequestParam @Size(max = 5) String term) {
+            return term;
+        }
+
+        @GetMapping("/number")
+        public int number(@RequestParam int value) {
+            return value;
+        }
+
+        /** Simulates a service annotated with {@code @Validated} that receives an invalid object. */
+        @GetMapping("/service-validation")
+        public void serviceValidation() {
+            throw new ConstraintViolationException(validator.validate(new TestInput("", null, null)));
+        }
+
+        @GetMapping("/gone")
+        public void gone() {
+            throw new ResponseStatusException(HttpStatus.GONE);
         }
 
         @GetMapping("/not-found")
