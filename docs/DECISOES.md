@@ -231,13 +231,14 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 
 ## Pontos a conferir
 - O Documento de Requisitos cita itens numerados do cenário original (3.1, 10.1, 12.1). Conferir no cenário original, pois a numeração se perdeu na extração do .docx.
-- As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).
+- ~~As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).~~ Atualizadas em 07/10/2026: o `CLAUDE.md` cita os repositórios do grupo, o GitHub Project e as decisões D01 a D25.
 
 ## Pendências com o professor
 - Nenhuma por enquanto. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
 
 ## Pendências internas do grupo
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
+- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11) e, no Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.
 
 ## Histórico de mudanças
 - **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.
