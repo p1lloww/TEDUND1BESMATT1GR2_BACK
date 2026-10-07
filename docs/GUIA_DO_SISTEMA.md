@@ -178,6 +178,8 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Centro Acadêmico (CA) | `AcademicCenter` |
 | Curso, turno | `Course`, `Shift` |
 | Docente, matrícula | `Professor`, `registrationNumber` |
+| nomeação de pró-reitor, coordenador do CA, coordenador do curso, histórico de situação do docente | `ProRectorateAppointment`, `CenterCoordinator`, `CourseCoordinator`, `ProfessorStatusHistory` |
+| API pública da Estrutura Acadêmica, resumo do docente | `AcademicApi`, `ProfessorSummary` |
 | Usuário (conta de acesso), Perfil | `UserAccount`, `Role` |
 | Administrador / Colaborador / Usuário (perfis) | `ADMIN` / `COLLABORATOR` / `USER` |
 | troca de senha obrigatória (`deveTrocarSenha`, D15) | `mustChangePassword` |
