@@ -26,4 +26,4 @@ Também funciona pela extensão PlantUML do VS Code ou do IntelliJ.
 
 ## Fontes
 
-Documento de Requisitos v1.1 (RNF007 a RNF014, RNF018 a RNF022) e `docs/DECISOES.md` (D04, D09, D15, D16, D22, D23).
+Documento de Requisitos v1.2 (RNF007 a RNF014, RNF018 a RNF022, RNF029) e `docs/DECISOES.md` (D04, D09, D15, D16, D22, D23, D25).

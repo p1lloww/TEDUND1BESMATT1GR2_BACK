@@ -1,6 +1,6 @@
 @startuml c4-nivel1-contexto
 ' C4 nível 1 (Contexto) do SCEA. Card DOC-07.
-' Fonte da verdade: Documento de Requisitos v1.1 (Seção 2 e Seção 3) e docs/DECISOES.md (D04, D15).
+' Fonte da verdade: Documento de Requisitos v1.2 (Seção 2 e Seção 3) e docs/DECISOES.md (D04, D15, D25).
 !include <C4/C4_Context>
 !include c4-comum.puml
 
@@ -18,11 +18,15 @@ Rel(admin, scea, "Gerencia a estrutura acadêmica, docentes e perfis; consulta a
 Rel(colab, scea, "Gerencia os espaços do CA, analisa as solicitações e emite relatórios", "navegador, HTTPS")
 Rel(usuario, scea, "Solicita espaços e software, acompanha os pedidos e confirma a liberação", "navegador, HTTPS")
 
+System_Ext(email, "Servidor de e-mail", "Servidor SMTP que entrega os e-mails do SCEA. Em desenvolvimento e na demonstração, o Mailpit local, que não envia nada para fora (RNF029).")
+Rel(scea, email, "Envia o convite e o link de redefinição de senha", "SMTP")
+Rel_U(email, usuario, "Entrega o e-mail com o link para definir a senha")
+
 note bottom of scea
   <b>Perfis acumuláveis (RF002, D04)</b>
   Um docente pode ter mais de um perfil e recebe o conjunto combinado das funcionalidades.
-  <b>Sem sistemas externos (D15)</b>
-  O SCEA não envia e-mail nem integra outros sistemas. A senha temporária é repassada pelo administrador fora do sistema.
+  <b>Senha definida pelo próprio docente (D25)</b>
+  O único sistema externo é o servidor de e-mail. O docente recebe um convite com link de uso único e define a própria senha; ninguém mais a conhece.
 end note
 
 SHOW_LEGEND()

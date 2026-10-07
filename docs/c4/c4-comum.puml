@@ -13,6 +13,7 @@ skinparam maxMessageSize 220
 !$LEGEND_BOUNDARY = "fronteira"
 UpdateElementStyle("person", $legendText="pessoa")
 UpdateElementStyle("system", $legendText="sistema de software")
+UpdateElementStyle("external_system", $legendText="sistema externo")
 UpdateElementStyle("container", $legendText="contêiner")
 UpdateElementStyle("component", $legendText="componente")
 UpdateBoundaryStyle($elementName="system", $type="sistema de software", $legendText="fronteira do sistema")
