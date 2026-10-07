@@ -184,9 +184,10 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Administrador / Colaborador / Usuário (perfis) | `ADMIN` / `COLLABORATOR` / `USER` |
 | troca de senha obrigatória (`deveTrocarSenha`, D15) | `mustChangePassword` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
+| API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
 | tipo de espaço: laboratório / sala / auditório (RN011) | `LABORATORY` / `ROOM` / `AUDITORIUM` |
 | tipo de computador, software instalado | `ComputerType`, `InstalledSoftware` |
-| tipo do software: Proprietário / Software Livre (RN014) | `PROPRIETARY` / `FREE` |
+| tipo do software: Proprietário / Software Livre (RN014) | `LicenseType`: `PROPRIETARY` / `FREE` |
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |
 | Pendente / Aprovada / Reprovada / Cancelada / Finalizada / Instalada (D11) | `PENDING` / `APPROVED` / `REJECTED` / `CANCELED` / `FINISHED` / `INSTALLED` |

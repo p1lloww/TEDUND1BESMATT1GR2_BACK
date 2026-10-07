@@ -1,0 +1,175 @@
+%% DOC-03 · Diagrama de Classes: Espaços e Auditoria (módulos spaces e audit, contrato em shared)
+%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D07, D08, D10, D16, D18, D20, D21, D24
+%% Nomes conforme o glossário (GUIA_DO_SISTEMA.md), as migrations spaces e audit (GES-05) e o código de shared.audit.
+%% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
+classDiagram
+direction TB
+
+namespace spaces.service {
+  class SpaceService {
+    <<service>>
+    +create(CreateSpaceRequest request) SpaceResponse
+    +update(UUID spaceId, UpdateSpaceRequest request) SpaceResponse
+    +reservationsAffectedByDeactivation(UUID spaceId) List~ReservedPeriod~
+    +deactivate(UUID spaceId, String reason) void
+    +setComputerType(UUID computerLabId, UUID computerTypeId) void
+    +registerSoftware(UUID computerLabId, InstalledSoftwareRequest request) void
+    +updateSoftware(UUID softwareId, InstalledSoftwareRequest request) void
+    +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
+  }
+  class SpacesApiImpl {
+    <<service>>
+    +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+  }
+}
+
+namespace spaces.api {
+  class SpacesApi {
+    <<interface>>
+    +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+  }
+  class SpaceReservationsQuery {
+    <<interface>>
+    +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
+    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+  }
+  class SpaceSummary {
+    <<record>>
+    +UUID id
+    +UUID academicCenterId
+    +SpaceType type
+    +boolean computerLab
+    +boolean active
+  }
+  class ReservedPeriod {
+    <<record>>
+    +UUID reservationId
+    +LocalDate usageDate
+    +LocalTime startTime
+    +LocalTime endTime
+  }
+  class SpaceType {
+    <<enumeration>>
+    LABORATORY
+    ROOM
+    AUDITORIUM
+  }
+  class LicenseType {
+    <<enumeration>>
+    PROPRIETARY
+    FREE
+  }
+}
+
+namespace spaces.persistence {
+  class Space {
+    <<entity>>
+    -UUID id
+    -UUID academicCenterId
+    -String acronym
+    -String name
+    -SpaceType type
+    -String description
+    -int capacity
+    -String location
+    -LocalDate registeredAt
+    -SpaceStatus status
+    -String inactivationReason
+    +deactivate(String reason) void
+    +isActive() boolean
+  }
+  class ComputerLab {
+    <<entity>>
+    +installSoftware(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) InstalledSoftware
+  }
+  class ComputerType {
+    <<entity>>
+    -UUID id
+    -String name
+    -SpaceStatus status
+  }
+  class InstalledSoftware {
+    <<entity>>
+    -UUID id
+    -String name
+    -String downloadUrl
+    -LicenseType licenseType
+    -String purpose
+    -List~String~ subjects
+    -Instant installedAt
+  }
+  class SpaceStatus {
+    <<enumeration>>
+    ACTIVE
+    INACTIVE
+  }
+}
+
+namespace shared.audit {
+  class AuditEvent {
+    <<record>>
+    +UUID userId
+    +Instant occurredAt
+    +OperationType operationType
+    +String entityType
+    +UUID entityId
+    +Map~String,String~ oldValues
+    +Map~String,String~ newValues
+  }
+  class OperationType {
+    <<enumeration>>
+    AUTHENTICATION
+    CREATE
+    UPDATE
+    DEACTIVATE
+    APPROVE
+    REJECT
+  }
+}
+
+namespace audit.service {
+  class AuditLogService {
+    <<service>>
+    +record(AuditEvent event) void
+    +search(AuditLogFilter filter) List~AuditLogResponse~
+  }
+}
+
+namespace audit.persistence {
+  class AuditLog {
+    <<entity>>
+    -UUID id
+    -Instant occurredAt
+    -UUID actorAccountId
+    -String actorLogin
+    -OperationType operationType
+    -String entityType
+    -UUID entityId
+    -Map~String,String~ previousValues
+    -Map~String,String~ newValues
+  }
+}
+
+%% Espaços
+Space <|-- ComputerLab
+ComputerLab "0..*" --> "1" ComputerType : computerType
+ComputerLab "1" *-- "0..*" InstalledSoftware : installedSoftware
+
+SpaceService ..> Space : mantém
+SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
+SpacesApiImpl ..|> SpacesApi
+SpacesApiImpl ..> SpaceSummary : devolve
+SpaceReservationsQuery ..> ReservedPeriod : devolve
+
+%% Auditoria
+SpaceService ..> AuditEvent : publica
+AuditLogService ..> AuditEvent : escuta
+AuditLogService ..> AuditLog : grava e consulta
+
+note for Space "RN012: nasce ACTIVE (disponível). A disponibilidade por<br>data e horário é calculada em Solicitações (D01).<br>RF029: inativar exige motivo; D10: o service alerta<br>sobre reservas futuras antes de inativar"
+note for ComputerLab "Só para Space do tipo LABORATORY<br>(garantido por FK composta no banco). RN014"
+note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em Solicitações (ver DOC-04). Assim a<br>dependência vai só de requests para spaces"
+note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"
+note for AuditLog "RNF016: somente inclusão; um gatilho no banco<br>bloqueia UPDATE e DELETE"
