@@ -182,6 +182,21 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Custo aceito:** existe um modo em que o banco tem porta local; precisa estar documentado no README (QUA-05) e não pode ser o modo da demonstração. A opção 2 pode entrar depois, em card próprio, para a demonstração.
 - **Situação:** fechada.
 
+## D23 — Proxy reverso Nginx como única porta de entrada
+- **Origem:** C4 nível 2 (DOC-07) em 06/10/2026. A D09 e o card GES-09 pediam HTTPS e back-end sem exposição, mas não definiam o produto do proxy nem por onde passa cada requisição.
+- **Opções avaliadas:** (1) Nginx; (2) Caddy (HTTPS automático com CA interna, configuração mínima, menos material de apoio); (3) Traefik (descobre containers por labels, mas não serve arquivos estáticos e exigiria um segundo container para o Angular).
+- **Decisão (06/10/2026, Robson):** opção 1. Um container Nginx é a única porta de entrada do sistema:
+  - publica a porta 443 e a 80, que só redireciona para HTTPS;
+  - serve o build do Angular (arquivos estáticos, com fallback para `index.html` nas rotas do SPA);
+  - encaminha `/api/**` ao back-end, que não publica porta;
+  - termina o TLS com certificado local (gerado com `mkcert` ou `openssl`).
+- **Redes do Docker Compose:** `edge` (rede comum, só o proxy, com as portas publicadas), `app` (`internal: true`, proxy ↔ back-end) e `internal` (já existente, `internal: true`, back-end ↔ banco). O proxy não enxerga o banco; o banco só enxerga o back-end.
+- **Mesma origem:** front e API saem do mesmo endereço, então o navegador não precisa de CORS para funcionar. O back-end mantém o CORS restrito à origem do front e o JWT obrigatório (RNF011) como segunda barreira.
+- **Motivo:** é o padrão mais difundido para servir Angular em Docker, com mais material para os quatro devs, e cobre RNF011, RNF013 e RNF019 em um único ponto.
+- **Custo aceito:** o certificado é configurado à mão e precisa ser confiado no navegador da demonstração. Entre o proxy e o back-end o tráfego é HTTP, dentro da rede `app`, que não é alcançável de fora; o HTTPS do RNF013 vale para todo tráfego que sai do navegador.
+- **Consequência:** C4 nível 2 (DOC-07), implementação no GES-09 e verificação no QUA-02.
+- **Situação:** fechada.
+
 ## D24 — Métodos nas entidades do Diagrama de Classes
 - **Origem:** revisão dos diagramas DOC-01, DOC-03 e DOC-04 em 06/10/2026. O critério das issues dizia "`<<entity>>` sem métodos", mas os diagramas punham nas entidades métodos que não funcionariam ali, como a verificação de conflito de horário, que precisa das outras reservas.
 - **Opções avaliadas:** (1) entidades sem métodos, com toda a regra no service (modelo anêmico); (2) a entidade cuida do próprio estado e o service cuida do que depende de outros registros ou módulos.
@@ -227,6 +242,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 ## Histórico de mudanças
 - **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.
 - **06/10/2026 — D24 nova:** entidades têm métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service (DOC-01 a DOC-04).
+- **06/10/2026 — D23 nova:** proxy reverso Nginx como única porta de entrada (HTTPS, serve o Angular, encaminha `/api` ao back-end); redes `edge`, `app` e `internal` no compose (DOC-07, GES-09).
 - **05/10/2026 — D22 nova:** em desenvolvimento, `docker-compose.override.yml` publica o banco só em `127.0.0.1`; o `docker-compose.yml` base segue sem porta (GES-04).
 - **04/10/2026 — D21 nova:** identificadores das entidades em UUID (código e banco), em vez de `Long`/`bigserial`.
 - **04/10/2026 — D20 nova:** código do back-end em inglês (pacotes, classes, Javadoc, banco); mensagens ao usuário e documentação seguem em pt-BR. Glossário PT → EN no `docs/GUIA_DO_SISTEMA.md`.

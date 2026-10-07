@@ -1,0 +1,33 @@
+@startuml c4-nivel1-contexto
+' C4 nível 1 (Contexto) do SCEA. Card DOC-07.
+' Fonte da verdade: Documento de Requisitos v1.2 (Seção 2 e Seção 3) e docs/DECISOES.md (D04, D15, D25).
+!include <C4/C4_Context>
+!include c4-comum.puml
+
+LAYOUT_TOP_DOWN()
+
+title <b>[Diagrama de Contexto]</b> SCEA — Sistema de Controle de Espaços Acadêmicos\n<size:12>Nível 1 do modelo C4: o sistema, quem o usa e com o que ele se comunica</size>
+
+Person(admin, "Administrador", "Docente com perfil de administrador. Mantém IES, Centros Acadêmicos e cursos, cadastra docentes, atribui perfis, redefine senhas, consulta a auditoria e emite relatórios.")
+Person(colab, "Colaborador", "Docente coordenador de um Centro Acadêmico. Cadastra os espaços do CA, aprova ou reprova solicitações de reserva e de instalação de software e emite relatórios.")
+Person(usuario, "Usuário", "Todo docente ativo. Consulta espaços, solicita reservas e instalação de software, acompanha os pedidos, confirma a liberação do espaço e emite relatório das suas solicitações.")
+
+System(scea, "SCEA — Sistema de Controle de Espaços Acadêmicos", "Controla a estrutura acadêmica (IES, CAs, cursos e docentes), os espaços acadêmicos e as solicitações de reserva de espaço e de instalação de software, com relatórios em PDF e auditoria das operações.")
+
+Rel(admin, scea, "Gerencia a estrutura acadêmica, docentes e perfis; consulta a auditoria e emite relatórios", "navegador, HTTPS")
+Rel(colab, scea, "Gerencia os espaços do CA, analisa as solicitações e emite relatórios", "navegador, HTTPS")
+Rel(usuario, scea, "Solicita espaços e software, acompanha os pedidos e confirma a liberação", "navegador, HTTPS")
+
+System_Ext(email, "Servidor de e-mail", "Servidor SMTP que entrega os e-mails do SCEA. Em desenvolvimento e na demonstração, o Mailpit local, que não envia nada para fora (RNF029).")
+Rel(scea, email, "Envia o convite e o link de redefinição de senha", "SMTP")
+Rel_U(email, usuario, "Entrega o e-mail com o link para definir a senha")
+
+note bottom of scea
+  <b>Perfis acumuláveis (RF002, D04)</b>
+  Um docente pode ter mais de um perfil e recebe o conjunto combinado das funcionalidades.
+  <b>Senha definida pelo próprio docente (D25)</b>
+  O único sistema externo é o servidor de e-mail. O docente recebe um convite com link de uso único e define a própria senha; ninguém mais a conhece.
+end note
+
+SHOW_LEGEND()
+@enduml
