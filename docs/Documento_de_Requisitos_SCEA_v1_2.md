@@ -1,20 +1,20 @@
-Documento de Requisitos — SCEA v1.1
+Documento de Requisitos — SCEA v1.2
 
 **Documento Acadêmico de Requisitos do Sistema**
 
 **SCEA — Sistema de Controle de Espaços Acadêmicos**
 
-*versão 1.1*
+*versão 1.2*
 
 | **Instituição** | Universidade Católica do Salvador (UCSal) |
 | --- | --- |
 | **Disciplina** | Arquitetura de Software |
 | **Projeto** | TED — Sistema de Controle de Espaços Acadêmicos (Cenário versão 03) |
-| **Versão do documento** | 1.1 |
+| **Versão do documento** | 1.2 |
 | **Data** | Outubro de 2026 |
 | **Equipe** | Robson Santos (Scrum Master), Carlos Henrique, Matheus Pombo, Caique Souza e Edson Abdon |
 
-# 1. SCEA — Sistema de Controle de Espaços Acadêmicos - versão 1.1
+# 1. SCEA — Sistema de Controle de Espaços Acadêmicos - versão 1.2
 
 Este documento tem como objetivo especificar os requisitos funcionais e não funcionais para o desenvolvimento do Sistema de Controle de Espaços Acadêmicos (SCEA), destinado a gerenciar a estrutura acadêmica de Instituições de Ensino Superior (IES), seus Centros Acadêmicos (CA), cursos e docentes, bem como o cadastro de espaços acadêmicos (laboratórios, salas e auditórios), as solicitações de reserva desses espaços e as solicitações de instalação de software em laboratórios de informática.
 
@@ -52,8 +52,13 @@ Cada perfil representa um grupo de usuários com funções específicas no siste
 
 | **Id** | **RF048** |
 | --- | --- |
-| **Descrição** | O sistema deve exigir que o usuário cuja conta possua senha temporária defina uma nova senha no primeiro acesso, bloqueando o uso de qualquer outra funcionalidade até a conclusão da troca. |
+| **Descrição** | O sistema deve permitir que o docente defina a própria senha de acesso por meio de um link enviado ao seu e-mail de contato, de uso único e com prazo de validade. A conta sem senha definida não pode se autenticar. |
 | **Prioridade** | **Alta** |
+
+| **Id** | **RF050** |
+| --- | --- |
+| **Descrição** | O sistema deve permitir que o usuário solicite a redefinição da própria senha informando o e-mail de login, recebendo no e-mail um link de redefinição. A resposta deve ser a mesma exista ou não conta para o e-mail informado. |
+| **Prioridade** | **Média** |
 
 ## 3.2 Administrador — Instituição de Ensino Superior (IES)
 
@@ -120,12 +125,12 @@ Cada perfil representa um grupo de usuários com funções específicas no siste
 
 | **Id** | **RF015** |
 | --- | --- |
-| **Descrição** | O sistema deve permitir ao administrador cadastrar um docente, informando número de registro (matrícula), nome completo, e-mail de contato, telefone de contato, CA ao qual está vinculado, data de cadastramento e status. Ao concluir o cadastro, o sistema deve criar a conta de acesso do docente, com o e-mail de contato como login e o perfil Usuário, gerando automaticamente uma senha inicial temporária, exibida uma única vez ao administrador. |
+| **Descrição** | O sistema deve permitir ao administrador cadastrar um docente, informando número de registro (matrícula), nome completo, e-mail de contato, telefone de contato, CA ao qual está vinculado, data de cadastramento e status. Ao concluir o cadastro, o sistema deve criar a conta de acesso do docente, com o e-mail de contato como login, o perfil Usuário e sem senha, e enviar ao e-mail de contato um convite com link para a definição da senha. |
 | **Prioridade** | **Alta** |
 
 | **Id** | **RF016** |
 | --- | --- |
-| **Descrição** | O sistema deve permitir ao administrador editar os dados de um docente. A alteração do e-mail de contato deve atualizar, na mesma operação, o login da conta de acesso do docente. |
+| **Descrição** | O sistema deve permitir ao administrador editar os dados de um docente. A alteração do e-mail de contato deve atualizar, na mesma operação, o login da conta de acesso do docente; se houver convite pendente, ele deve ser invalidado e um novo convite enviado ao novo e-mail. |
 | **Prioridade** | **Alta** |
 
 | **Id** | **RF017** |
@@ -145,7 +150,7 @@ Cada perfil representa um grupo de usuários com funções específicas no siste
 
 | **Id** | **RF049** |
 | --- | --- |
-| **Descrição** | O sistema deve permitir ao administrador gerar uma nova senha temporária para a conta de acesso de um docente, exibida uma única vez ao administrador, exigindo nova troca de senha no próximo acesso. |
+| **Descrição** | O sistema deve permitir ao administrador reenviar o convite de definição de senha a um docente que ainda não a definiu e enviar um link de redefinição de senha a um docente ativo, sem que o administrador tenha acesso à senha. |
 | **Prioridade** | **Média** |
 
 | **Id** | **RF020** |
@@ -250,7 +255,7 @@ Cada perfil representa um grupo de usuários com funções específicas no siste
 
 | **Id** | **RF038** |
 | --- | --- |
-| **Descrição** | O sistema deve permitir ao usuário consultar os espaços acadêmicos ativos, exibindo tipo, capacidade, localização, recursos disponíveis e os períodos já reservados. |
+| **Descrição** | O sistema deve permitir ao usuário consultar os espaços acadêmicos ativos da IES à qual pertence o seu CA, exibindo tipo, capacidade, localização, recursos disponíveis e os períodos já reservados. |
 | **Prioridade** | **Média** |
 
 | **Id** | **RF039** |
@@ -456,6 +461,11 @@ Esta seção descreve as características de qualidade e as restrições que o s
 | **Descrição** | O sistema deve disponibilizar a documentação dos endpoints da API do Back-End no padrão OpenAPI (Swagger). |
 | **Prioridade** | **Baixa** |
 
+| **Id** | **RNF029** |
+| --- | --- |
+| **Descrição** | O sistema deve enviar os e-mails de convite e de redefinição de senha por meio de servidor SMTP configurado por variáveis de ambiente, sem credenciais no código-fonte, utilizando em desenvolvimento e demonstração um servidor local que não entrega mensagens para fora. |
+| **Prioridade** | **Média** |
+
 # 5. Regras de Negócio (RN)
 
 As regras abaixo descrevem a lógica que deve ser respeitada na execução dos casos de uso, com a indicação dos requisitos funcionais relacionados.
@@ -587,8 +597,8 @@ As regras abaixo descrevem a lógica que deve ser respeitada na execução dos c
 
 | **Id** | **RN026** |
 | --- | --- |
-| **Descrição** | A senha temporária deve ser gerada pelo sistema, exibida uma única vez ao administrador e armazenada apenas na forma de hash. Enquanto a troca não for realizada, o usuário só pode acessar a funcionalidade de troca de senha. |
-| **Relacionado ao Requisito** | RF015, RF048, RF049 |
+| **Descrição** | A senha é definida apenas pelo próprio usuário, por link enviado ao seu e-mail, e nunca é exibida a outro usuário nem enviada por e-mail. O link contém um token aleatório de uso único, válido por 48 horas no convite e por 1 hora na redefinição, armazenado apenas na forma de hash. Um novo link para a mesma conta invalida os anteriores ainda não utilizados. |
+| **Relacionado ao Requisito** | RF015, RF016, RF048, RF049, RF050 |
 
 | **Id** | **RN027** |
 | --- | --- |
@@ -599,6 +609,16 @@ As regras abaixo descrevem a lógica que deve ser respeitada na execução dos c
 | --- | --- |
 | **Descrição** | Docente inativo não pode se autenticar no sistema. |
 | **Relacionado ao Requisito** | RF001, RF017 |
+
+| **Id** | **RN029** |
+| --- | --- |
+| **Descrição** | O convite é enviado somente após a conclusão do cadastro do docente. A falha no envio não desfaz o cadastro: o administrador é avisado e pode reenviar o convite. Docente inativo não recebe convite nem link de redefinição. |
+| **Relacionado ao Requisito** | RF015, RF049, RF050 |
+
+| **Id** | **RN030** |
+| --- | --- |
+| **Descrição** | O usuário somente pode consultar e solicitar (reserva de espaço e instalação de software) espaços acadêmicos pertencentes à mesma IES do CA ao qual o seu docente está vinculado. Conta sem docente vinculado não registra solicitações. |
+| **Relacionado ao Requisito** | RF038, RF039, RF040, RF044, RF045 |
 
 # 6. Pontos para Esclarecimento com o Demandante
 
@@ -617,7 +637,8 @@ Conforme orientação do cenário, a equipe identificou os pontos abaixo como am
 | **9** | Após a aprovação da instalação de software, o cenário diz que "o fluxo segue para efetuar a instalação", sem definir quem registra a conclusão. | O colaborador registra a conclusão, e o software é incluído no inventário do laboratório (RF036). |
 | **10** | O cenário não define como um docente passa a ter os perfis Usuário e Colaborador, nem se reitor e pró-reitores são usuários do sistema. | O administrador cadastra o docente (RF015) e atribui os perfis de acesso (RF019): todo docente ativo possui o perfil Usuário, e os docentes coordenadores de CA recebem também o perfil Colaborador. Reitor e pró-reitores são informações cadastrais da IES (RF005 e RF006), sem acesso ao sistema por essa condição. |
 | **11** | O cenário não define se a solicitação de instalação de software depende de uma reserva aprovada para o laboratório. | As solicitações são independentes, cada uma com seu próprio ciclo de aprovação (RN024). A solicitação de software exige apenas que o espaço seja um laboratório de informática ativo (RN025). |
-| **12** | O cenário exige autenticação por login e senha, mas não define como o docente recebe suas credenciais de acesso. | Ao cadastrar o docente, o sistema cria a conta de acesso com o e-mail de contato como login e gera uma senha temporária, exibida uma única vez ao administrador, que a repassa ao docente. O docente troca a senha no primeiro acesso. O administrador pode gerar nova senha temporária. Docente inativo não acessa o sistema. O administrador inicial é criado na instalação do sistema, sem vínculo com docente (RF015, RF016, RF017, RF048, RF049, RN026 a RN028). |
+| **12** | O cenário exige autenticação por login e senha, mas não define como o docente recebe suas credenciais de acesso. | Ao cadastrar o docente, o sistema cria a conta de acesso com o e-mail de contato como login, sem senha, e envia ao docente um convite por e-mail com link para que ele mesmo defina a senha. O administrador pode reenviar o convite ou enviar um link de redefinição, e o próprio usuário pode pedir a redefinição ("esqueci minha senha"). Ninguém além do usuário conhece a senha. Docente inativo não acessa o sistema. O administrador inicial é criado na instalação do sistema, sem vínculo com docente (RF015, RF016, RF017, RF048, RF049, RF050, RN026 a RN029, RNF029). |
 | **13** | O CA exige a identificação do coordenador, o coordenador é um docente e todo docente deve estar vinculado a um CA. Assim, o primeiro CA não poderia ser cadastrado com coordenador. O mesmo ocorre com o coordenador do curso. | O coordenador do CA e o do curso podem ser definidos após o cadastro, quando o docente coordenador já estiver cadastrado, mantendo no máximo um coordenador vigente (RF009, RF012, RN004). |
+| **14** | O cenário cadastra várias IES no mesmo sistema, mas não define se o docente de uma IES pode consultar e solicitar espaços de outra. | O usuário consulta e solicita apenas espaços da IES do seu CA. O administrador continua gerenciando todas as IES, e o colaborador, apenas o seu CA (RF038, RN015, RN030). |
 
 Página  de

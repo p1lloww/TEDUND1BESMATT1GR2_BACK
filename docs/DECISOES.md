@@ -1,10 +1,10 @@
 # Decisões e Premissas — Sistema de Controle de Espaços Acadêmicos (SCEA, TED, 1ª unidade)
 
-Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As decisões abaixo já estão refletidas no **Documento de Requisitos SCEA v1.1** (v1.0 até 02/10/2026) (IDs RF, RNF e RN citados em cada item; a Seção 6 do documento lista as premissas), exceto onde indicado.
+Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As decisões abaixo já estão refletidas no **Documento de Requisitos SCEA v1.2** (v1.0 até 02/10/2026; v1.1 até 07/10/2026) (IDs RF, RNF e RN citados em cada item; a Seção 6 do documento lista as premissas), exceto onde indicado.
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 05/10/2026 (D22 nova: acesso ao banco em desenvolvimento)
+Última atualização: 07/10/2026 (D26 nova: usuário restrito aos espaços da própria IES; D25 nova: convite e redefinição de senha por e-mail)
 
 ---
 
@@ -92,18 +92,20 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada como premissa do grupo.
 
 ## D15 — Credenciais de acesso do docente
+> **Parcialmente substituída pela D25 em 07/10/2026.** A senha temporária, a troca obrigatória no primeiro acesso e a redefinição pelo administrador deram lugar ao convite e à redefinição por e-mail. Continuam valendo: o login pelo e-mail (com a cópia no Usuário e a atualização na mesma transação), a criação da conta na mesma transação do cadastro, o bloqueio do docente inativo, o admin inicial sem docente e o perfil Colaborador manual. Os trechos substituídos estão riscados abaixo.
+
 - **Origem:** lacuna identificada ao montar o backlog em 01/10/2026. O RF001 exige login e senha, e o RF015 e o RF019 descrevem o cadastro do docente e a atribuição de perfis, mas nem o cenário, nem o Documento de Requisitos (nem a Seção 6) diziam **como o docente recebe suas credenciais**.
 - **Opções avaliadas:** (1) senha inicial temporária definida pelo administrador, com troca obrigatória no primeiro acesso; (2) senha definida pelo administrador e repassada fora do sistema, sem troca obrigatória; (3) convite ou redefinição por e-mail (maior escopo; exige envio de e-mail, que o cenário não pede).
-- **Decisão (01/10/2026, Robson):** opção 1. Ao cadastrar o docente, o administrador dispara a criação da conta e o sistema **gera automaticamente** uma senha inicial temporária. O docente é obrigado a trocar a senha no primeiro acesso, antes de usar qualquer outra funcionalidade.
-- **Consequências de implementação:**
-  - a senha temporária é exibida ao administrador **uma única vez**, na tela, para que ele a repasse ao docente fora do sistema (não há envio de e-mail no escopo); no banco fica apenas o hash BCrypt (RNF009), nunca o texto puro;
-  - a conta tem um indicador de "troca de senha obrigatória" (ex.: `deveTrocarSenha`), que o login devolve ao front e o back **faz valer em todos os endpoints** (RNF010): enquanto estiver ativo, só a troca de senha é permitida;
-  - a troca de senha é uma operação de autenticação e entra no log de auditoria (RF021), sem registrar a senha em si;
-  - o front precisa da tela de troca obrigatória no primeiro acesso (IDA-06) e de exibir a senha gerada ao administrador no cadastro do docente (EST-08).
+- ~~**Decisão (01/10/2026, Robson):** opção 1. Ao cadastrar o docente, o administrador dispara a criação da conta e o sistema **gera automaticamente** uma senha inicial temporária. O docente é obrigado a trocar a senha no primeiro acesso, antes de usar qualquer outra funcionalidade.~~ Substituída pela D25 (opção 3: convite por e-mail).
+- ~~**Consequências de implementação:**~~ Substituídas pela D25.
+  - ~~a senha temporária é exibida ao administrador **uma única vez**, na tela, para que ele a repasse ao docente fora do sistema (não há envio de e-mail no escopo); no banco fica apenas o hash BCrypt (RNF009), nunca o texto puro;~~
+  - ~~a conta tem um indicador de "troca de senha obrigatória" (ex.: `deveTrocarSenha`), que o login devolve ao front e o back **faz valer em todos os endpoints** (RNF010): enquanto estiver ativo, só a troca de senha é permitida;~~
+  - ~~a troca de senha é uma operação de autenticação e entra no log de auditoria (RF021), sem registrar a senha em si;~~
+  - ~~o front precisa da tela de troca obrigatória no primeiro acesso (IDA-06) e de exibir a senha gerada ao administrador no cadastro do docente (EST-08).~~
 - **Login (decidido em 01/10/2026, Robson):** o login é o **e-mail de contato** do docente (RF015). O e-mail precisa ser único entre as contas, sem diferenciar maiúsculas de minúsculas.
 - **Complementos (02/10/2026, Robson):**
-  - **Redefinição de senha:** entra no escopo. O administrador pode gerar uma nova senha temporária para o docente (mesmo mecanismo do cadastro: exibida uma vez, troca obrigatória no próximo acesso). Card IDA-09.
-  - **Criação da conta:** o cadastro do docente (Estrutura Acadêmica) chama a API pública do módulo Identidade e Acesso na mesma transação, e a resposta do cadastro devolve a senha temporária. A dependência no código vai só de Estrutura Acadêmica para Identidade e Acesso.
+  - ~~**Redefinição de senha:** entra no escopo. O administrador pode gerar uma nova senha temporária para o docente (mesmo mecanismo do cadastro: exibida uma vez, troca obrigatória no próximo acesso). Card IDA-09.~~ Substituída pela D25 (redefinição por e-mail, pedida pelo próprio docente ou pelo administrador).
+  - **Criação da conta:** o cadastro do docente (Estrutura Acadêmica) chama a API pública do módulo Identidade e Acesso na mesma transação~~, e a resposta do cadastro devolve a senha temporária~~ (D25: a resposta não traz senha; o convite é enviado depois do commit). A dependência no código vai só de Estrutura Acadêmica para Identidade e Acesso.
   - **Docente inativado:** a inativação do docente bloqueia o login da conta correspondente.
   - **Admin inicial:** o administrador criado no seed não tem docente vinculado (id do docente vazio).
   - **Perfil Colaborador (deduzido de D04 e RF019, aceito pelo Robson):** atribuído manualmente pelo administrador; não é dado automaticamente ao definir o coordenador do CA. O escopo do colaborador (RN015) é o CA do docente vinculado à conta.
@@ -113,9 +115,9 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
   - ~~**Esqueci a senha / redefinição:** o cenário não pede. Sugestão mínima: o administrador pode gerar uma nova senha temporária para o docente (mesmo mecanismo). Decidir se entra no escopo.~~ Resolvido em 02/10/2026 (ver Complementos).
 - ~~**Impacto nos documentos (propostas, ainda não aplicadas):** Documento de Requisitos (ajustar RF015 e RF019, acrescentar requisito e regra de negócio para a senha temporária e a troca obrigatória, e um item na Seção 6) e Diagrama de Classes (atributo de troca obrigatória na entidade Usuário). A conferência final é o card DOC-11.~~ Aplicado no Documento de Requisitos v1.1 em 02/10/2026 (ver **Documento** abaixo); o atributo de troca obrigatória no Diagrama de Classes fica no DOC-02.
 - **Documento:** RF015, RF016, RF017, RF048, RF049, RN026, RN027, RN028; Seção 6, item 12 (v1.1).
-- **Ideia futura (não é requisito, fora do escopo da 1ª unidade):** enviar as credenciais do docente por e-mail. A solução atual não impede isso: a geração da senha fica no módulo Identidade e Acesso, e o envio entraria como um consumidor do evento de conta criada (compatível com o padrão de eventos da D16). Se virar requisito, preferir link de definição de senha com token de uso único e prazo, em vez de enviar a senha.
+- **Ideia futura (adotada pela D25 em 07/10/2026, com link e token como sugerido aqui):** enviar as credenciais do docente por e-mail. A solução atual não impede isso: a geração da senha fica no módulo Identidade e Acesso, e o envio entraria como um consumidor do evento de conta criada (compatível com o padrão de eventos da D16). Se virar requisito, preferir link de definição de senha com token de uso único e prazo, em vez de enviar a senha.
 - **Perguntar ao professor?** Não. A solução fica dentro do escopo do cenário (nenhum requisito do demandante é alterado, só uma lacuna preenchida), então basta registrar como premissa.
-- **Situação:** **fechada** em 01/10/2026; complementada e concluída em 02/10/2026 (sem pontos em aberto). O card IDA-07 deixa de ser bloqueado.
+- **Situação:** **fechada** em 01/10/2026; complementada e concluída em 02/10/2026 (sem pontos em aberto). O card IDA-07 deixa de ser bloqueado. **Parcialmente substituída pela D25 em 07/10/2026.**
 
 ## D16 — Fronteiras dos módulos do monolito (preparação para microsserviços)
 - **Origem:** revisão dos módulos candidatos ao montar o backlog, pensando na quebra em microsserviços da 2ª unidade.
@@ -180,19 +182,78 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Custo aceito:** existe um modo em que o banco tem porta local; precisa estar documentado no README (QUA-05) e não pode ser o modo da demonstração. A opção 2 pode entrar depois, em card próprio, para a demonstração.
 - **Situação:** fechada.
 
+## D23 — Proxy reverso Nginx como única porta de entrada
+- **Origem:** C4 nível 2 (DOC-07) em 06/10/2026. A D09 e o card GES-09 pediam HTTPS e back-end sem exposição, mas não definiam o produto do proxy nem por onde passa cada requisição.
+- **Opções avaliadas:** (1) Nginx; (2) Caddy (HTTPS automático com CA interna, configuração mínima, menos material de apoio); (3) Traefik (descobre containers por labels, mas não serve arquivos estáticos e exigiria um segundo container para o Angular).
+- **Decisão (06/10/2026, Robson):** opção 1. Um container Nginx é a única porta de entrada do sistema:
+  - publica a porta 443 e a 80, que só redireciona para HTTPS;
+  - serve o build do Angular (arquivos estáticos, com fallback para `index.html` nas rotas do SPA);
+  - encaminha `/api/**` ao back-end, que não publica porta;
+  - termina o TLS com certificado local (gerado com `mkcert` ou `openssl`).
+- **Redes do Docker Compose:** `edge` (rede comum, só o proxy, com as portas publicadas), `app` (`internal: true`, proxy ↔ back-end) e `internal` (já existente, `internal: true`, back-end ↔ banco). O proxy não enxerga o banco; o banco só enxerga o back-end.
+- **Mesma origem:** front e API saem do mesmo endereço, então o navegador não precisa de CORS para funcionar. O back-end mantém o CORS restrito à origem do front e o JWT obrigatório (RNF011) como segunda barreira.
+- **Motivo:** é o padrão mais difundido para servir Angular em Docker, com mais material para os quatro devs, e cobre RNF011, RNF013 e RNF019 em um único ponto.
+- **Custo aceito:** o certificado é configurado à mão e precisa ser confiado no navegador da demonstração. Entre o proxy e o back-end o tráfego é HTTP, dentro da rede `app`, que não é alcançável de fora; o HTTPS do RNF013 vale para todo tráfego que sai do navegador.
+- **Consequência:** C4 nível 2 (DOC-07), implementação no GES-09 e verificação no QUA-02.
+- **Situação:** fechada.
+
+## D24 — Métodos nas entidades do Diagrama de Classes
+- **Origem:** revisão dos diagramas DOC-01, DOC-03 e DOC-04 em 06/10/2026. O critério das issues dizia "`<<entity>>` sem métodos", mas os diagramas punham nas entidades métodos que não funcionariam ali, como a verificação de conflito de horário, que precisa das outras reservas.
+- **Opções avaliadas:** (1) entidades sem métodos, com toda a regra no service (modelo anêmico); (2) a entidade cuida do próprio estado e o service cuida do que depende de outros registros ou módulos.
+- **Decisão (06/10/2026, Robson):** opção 2.
+  - **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe. Exemplos: `approve()`, `reject(justification)`, `cancel()` e `confirmRelease()` com o ciclo da D11; `deactivate(reason)`; `overlaps(...)`, que compara a própria reserva com um período.
+  - **No service:** o que precisa de outros registros, mesmo do mesmo módulo, ou de outro módulo. Exemplos: o conflito de horário (RN019) com controle de concorrência (RNF025), "o espaço existe e está ativo?" (RN018, RN025), criar a conta do docente (D15), publicar o `AuditEvent`.
+- **Motivo:** a regra que só depende da entidade fica junto dos dados e não pode ser contornada (não há como aprovar uma reserva cancelada mudando o status direto). Não contraria o RNF022, porque a entidade também está no back-end.
+- **Consequência:** critério de aceite das issues DOC-01 a DOC-04 ajustado; diagramas DOC-01, DOC-03 e DOC-04 refeitos com essa regra.
+- **Situação:** fechada.
+
+## D25 — Convite e redefinição de senha por e-mail
+- **Origem:** revisão da D15 em 07/10/2026 (Robson). Repassar a senha temporária fora do sistema não é o padrão de mercado, e o administrador fica conhecendo a senha do docente. Nenhum card da D15 tinha sido implementado; do que já estava na `main`, só o contrato `AccountsApi` (GES-03) e a tabela `identity_user_account` (GES-05) foram feitos para a D15.
+- **Opções avaliadas:** as três da D15, agora com a opção 3 detalhada: (3a) enviar a senha temporária por e-mail (descartada: a senha fica guardada em texto em caixas de e-mail); (3b) enviar um link de definição de senha com token de uso único e prazo.
+- **Decisão (07/10/2026, Robson):** opção 3b.
+  - **Cadastro do docente:** a conta nasce **sem senha**, com o perfil Usuário (D04), na mesma transação do cadastro (D15). Depois do commit, o sistema envia ao e-mail de contato um **convite** com link para o docente definir a própria senha. Conta sem senha definida não autentica, e o login devolve a mesma mensagem genérica de credencial inválida.
+  - **Token:** aleatório e de uso único, com validade de **48 horas** no convite e de **1 hora** na redefinição. No banco fica só o hash do token (SHA-256), nunca o valor. Um novo link para a mesma conta invalida os anteriores ainda não usados.
+  - **Esqueci minha senha:** o próprio usuário pede a redefinição informando o e-mail de login e recebe um link por e-mail. A resposta é sempre a mesma ("se o e-mail tiver conta, enviaremos o link"), para não revelar quais e-mails têm conta. Docente inativo não recebe link (RN028).
+  - **Administrador:** pode **reenviar o convite** de quem ainda não definiu a senha e **enviar um link de redefinição** a qualquer docente ativo. Nunca vê nem define a senha de ninguém.
+  - **Troca do e-mail do docente (RF016):** se houver convite pendente, ele é invalidado e um novo vai para o e-mail novo.
+  - **Falha no envio:** não desfaz o cadastro. O administrador vê o aviso e usa o reenvio.
+  - **Auditoria (RF021):** convite enviado, senha definida e redefinição pedida ou concluída entram no log, sem o token e sem a senha.
+  - **Admin inicial:** continua criado no seed, com a senha vinda de variável de ambiente (D15).
+- **Envio de e-mail:** Spring Mail, com o servidor SMTP configurado por variáveis de ambiente (nada no código). Em desenvolvimento e na demonstração, o **Mailpit** roda no Docker Compose: captura os e-mails e mostra numa caixa web local, sem enviar nada para fora. O back-end e o Mailpit dividem uma rede `mail` (`internal: true`); a interface web do Mailpit é publicada só em `127.0.0.1`. Um SMTP real exigiria dar ao back-end uma rede com saída para a internet, o que fica fora do escopo da 1ª unidade.
+- **O que não muda:** o login pelo e-mail e a cópia no Usuário (D15, RN027), o bloqueio do docente inativo (RN028), a dependência só de Estrutura Acadêmica para Identidade e Acesso (D16).
+- **Motivo:** é o fluxo padrão de mercado, o administrador deixa de ter acesso à senha (LGPD, RNF017) e o "esqueci minha senha" vem com o mesmo mecanismo.
+- **Custo aceito:** um componente a mais na infraestrutura (Mailpit) e o C4 ganha um sistema externo (servidor de e-mail). Os cards IDA-07, IDA-08, IDA-09 e EST-08 foram reescritos e IDA-01, IDA-02, IDA-06, EST-04, AUD-01, DOC-02, DOC-07, DOC-11, QUA-04 e QUA-05 tiveram os critérios ajustados; o envio de e-mail ganhou o card GES-10.
+- **Banco e contrato:** migration nova `identity_password_setup` (a de criação, já aplicada, não é editada, para não quebrar o checksum do Flyway): `password_hash` passa a aceitar nulo, `must_change_password` sai e entra a tabela `identity_password_token`. O `CreatedAccount` deixa de devolver a senha temporária.
+- **Documento:** Documento de Requisitos v1.2: RF015, RF016, RF048, RF049 e RN026 reescritos; RF050, RN029 e RNF029 novos; Seção 6, item 12.
+- **Situação:** fechada.
+
+## D26 — Usuário consulta e solicita só espaços da própria IES
+- **Origem:** conversa sobre o alcance do sistema em 07/10/2026 (Robson). O cenário cadastra várias IES na mesma instalação (UCSAL, UCB, PUC-Rio, PUC-SP), e o RF038 permitia ao usuário consultar "os espaços acadêmicos ativos" sem limitar por IES: lido ao pé da letra, um docente da UCSAL poderia reservar um laboratório da PUC-Rio.
+- **Opções avaliadas:** (1) restringir à IES do docente; (2) deixar aberto, como o texto permite.
+- **Decisão (07/10/2026, Robson):** opção 1. O usuário só consulta (RF038), solicita reserva (RF039, RF040) e solicita instalação de software (RF044, RF045) em espaços cuja IES é a mesma do CA ao qual o seu docente está vinculado. O back-end aplica a regra: filtra a consulta e recusa a solicitação de espaço de outra IES, independentemente do que o front mostra (RNF010, RNF022). Conta sem docente vinculado (o admin inicial, D15) não registra solicitações.
+- **Como o back descobre a IES:** o espaço pertence a um CA (Espaços) e o docente pertence a um CA (Estrutura Acadêmica); a API pública de Estrutura Acadêmica informa a IES de um CA. Espaços e Solicitações já dependem de Estrutura Acadêmica (CA ativo, dados do solicitante), sem ciclo (D16).
+- **O que não muda:** o Administrador continua com acesso a todas as IES (administração central, como no cenário), e o Colaborador continua restrito ao próprio CA (RN015).
+- **Documento:** RF038 ajustado; RN030 novo; Seção 6, item 14 (v1.2).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
 - O Documento de Requisitos cita itens numerados do cenário original (3.1, 10.1, 12.1). Conferir no cenário original, pois a numeração se perdeu na extração do .docx.
-- As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).
+- ~~As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).~~ Atualizadas em 07/10/2026: o `CLAUDE.md` cita os repositórios do grupo, o GitHub Project e as decisões D01 a D26.
 
 ## Pendências com o professor
 - Nenhuma por enquanto. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
 
 ## Pendências internas do grupo
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
+- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11) e, no Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.
 
 ## Histórico de mudanças
+- **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).
+- **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.
+- **06/10/2026 — D24 nova:** entidades têm métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service (DOC-01 a DOC-04).
+- **06/10/2026 — D23 nova:** proxy reverso Nginx como única porta de entrada (HTTPS, serve o Angular, encaminha `/api` ao back-end); redes `edge`, `app` e `internal` no compose (DOC-07, GES-09).
 - **05/10/2026 — D22 nova:** em desenvolvimento, `docker-compose.override.yml` publica o banco só em `127.0.0.1`; o `docker-compose.yml` base segue sem porta (GES-04).
 - **04/10/2026 — D21 nova:** identificadores das entidades em UUID (código e banco), em vez de `Long`/`bigserial`.
 - **04/10/2026 — D20 nova:** código do back-end em inglês (pacotes, classes, Javadoc, banco); mensagens ao usuário e documentação seguem em pt-BR. Glossário PT → EN no `docs/GUIA_DO_SISTEMA.md`.
