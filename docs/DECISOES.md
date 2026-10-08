@@ -236,6 +236,13 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF038 ajustado; RN030 novo; Seção 6, item 14 (v1.2).
 - **Situação:** fechada.
 
+## D27 — IES do CA fixa após o cadastro
+- **Origem:** revisão do PR #79 (EST-02) em 08/10/2026. A edição do CA permitia trocar a IES. Docentes e espaços não guardam a IES: chegam a ela pelo CA. Trocar a IES do CA mudaria, de uma vez e sem aviso, a IES de todos os docentes e espaços dele, e deixaria reservas já feitas entre IES diferentes, contra o RN030 (D26).
+- **Opções avaliadas:** (1) troca livre; (2) troca só sem docentes, cursos e espaços vinculados (os espaços ficam em outro módulo, e checá-los criaria um ciclo entre Espaços e Estrutura Acadêmica, D16); (3) IES fixa após o cadastro.
+- **Decisão (08/10/2026, Robson):** opção 3. O CA é uma unidade da IES (a Escola, D05) e não passa para outra IES. A IES é definida no cadastro e não é editada: a edição não aceita o campo `institutionId` (400, campo desconhecido). Para corrigir uma IES informada errado, o CA é inativado e cadastrado de novo na IES certa.
+- **Documento:** RF010 e RN003 (sem mudança de texto: RN003 já diz "uma única IES").
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -250,6 +257,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **08/10/2026 — D27 nova:** a IES do CA é definida no cadastro e não muda (PR #79, EST-02).
 - **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).
 - **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.
 - **06/10/2026 — D24 nova:** entidades têm métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service (DOC-01 a DOC-04).

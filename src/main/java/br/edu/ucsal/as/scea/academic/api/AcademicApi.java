@@ -1,0 +1,20 @@
+package br.edu.ucsal.as.scea.academic.api;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Public API of the Academic Structure module for the other modules (D16, DOC-01).
+ *
+ * <p>Spaces and Requests use it to restrict the user to the spaces of their own IES (RN030, D26).
+ * Other methods ({@code findProfessor}, {@code isCenterActive}) come with the cards that need them.
+ */
+public interface AcademicApi {
+
+    /**
+     * IES of an Academic Center (RN003, RN030, D26). The IES of a CA does not change (D27).
+     *
+     * @return empty when the CA does not exist
+     */
+    Optional<UUID> findCenterInstitutionId(UUID centerId);
+}
