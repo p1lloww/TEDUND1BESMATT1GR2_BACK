@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -135,6 +136,14 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("Já existe uma IES com esta sigla."));
     }
 
+    @Test
+    void databaseConstraintViolationReturns409WithoutDetails() throws Exception {
+        mvc.perform(get("/test/integrity"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Conflito"))
+                .andExpect(content().string(not(containsString("uq_academic"))));
+    }
+
     // ---------------------------------------------------------------- HTTP and unexpected errors
 
     @Test
@@ -193,6 +202,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/conflict")
         public void conflict() {
             throw new ConflictException("acronym", "Já existe uma IES com esta sigla.");
+        }
+
+        @GetMapping("/integrity")
+        public void integrity() {
+            throw new DataIntegrityViolationException("duplicate key violates uq_academic_institution_acronym");
         }
 
         @GetMapping("/error")

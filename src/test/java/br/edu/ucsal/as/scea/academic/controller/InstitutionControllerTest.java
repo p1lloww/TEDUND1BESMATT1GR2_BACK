@@ -1,0 +1,139 @@
+package br.edu.ucsal.as.scea.academic.controller;
+
+import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.service.InstitutionService;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * HTTP layer of the IES (EST-01): routes, status codes, validation and error format.
+ * The service is a mock; its rules are tested in {@code InstitutionServiceTest}.
+ */
+@WebMvcTest(InstitutionController.class)
+class InstitutionControllerTest {
+
+    private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private InstitutionService service;
+
+    @Test
+    void createReturns201WithTheInstitution() throws Exception {
+        when(service.create(any(CreateInstitutionRequest.class))).thenReturn(details(Status.ACTIVE));
+
+        mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "UCSal", "name": "Universidade Católica do Salvador",
+                         "centralEmail": "contato@ucsal.br", "centralPhone": "7132038000",
+                         "rectorName": "Maria"}"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.registeredAt").value("2026-10-06"));
+    }
+
+    @Test
+    void createValidatesRequiredFieldsAndPhone() throws Exception {
+        mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "", "name": "UCSal", "centralEmail": "invalido", "centralPhone": "(71) 3203"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("acronym")))
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("centralEmail")))
+                .andExpect(jsonPath("$.fields[?(@.field == 'centralPhone')].message")
+                        .value(hasItem("Informe DDD e número, só dígitos (10 ou 11).")));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void createRefusesStatusSentByTheClient() throws Exception {
+        mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "UCSal", "name": "UCSal", "centralEmail": "a@b.com",
+                         "centralPhone": "7132038000", "status": "INACTIVE"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("status"));
+    }
+
+    @Test
+    void getUnknownInstitutionReturns404() throws Exception {
+        when(service.get(ID)).thenThrow(new ResourceNotFoundException("IES não encontrada."));
+
+        mvc.perform(get("/institutions/{id}", ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("IES não encontrada."));
+    }
+
+    @Test
+    void invalidIdReturns400() throws Exception {
+        mvc.perform(get("/institutions/{id}", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("id"));
+    }
+
+    @Test
+    void listFiltersByStatus() throws Exception {
+        when(service.list(Status.ACTIVE)).thenReturn(List.of());
+
+        mvc.perform(get("/institutions").param("status", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void deactivateAlreadyInactiveReturns422() throws Exception {
+        when(service.deactivate(ID)).thenThrow(new BusinessRuleException("A IES já está inativa."));
+
+        mvc.perform(patch("/institutions/{id}/deactivate", ID))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("A IES já está inativa."));
+    }
+
+    @Test
+    void appointRectorRequiresName() throws Exception {
+        mvc.perform(put("/institutions/{id}/rector", ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("name"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void appointRectorReturnsTheInstitution() throws Exception {
+        when(service.appointRector(eq(ID), any())).thenReturn(details(Status.ACTIVE));
+
+        mvc.perform(put("/institutions/{id}/rector", ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Maria\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acronym").value("UCSal"));
+    }
+
+    private static InstitutionDetailsResponse details(Status status) {
+        return new InstitutionDetailsResponse(ID, "UCSal", "Universidade Católica do Salvador", "contato@ucsal.br",
+                "7132038000", LocalDate.of(2026, 10, 6), status, null, List.of(), List.of());
+    }
+}

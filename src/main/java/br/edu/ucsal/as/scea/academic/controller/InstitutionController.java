@@ -1,0 +1,112 @@
+package br.edu.ucsal.as.scea.academic.controller;
+
+import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.service.InstitutionService;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateProRectorateRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.InstitutionSummaryResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.RenameProRectorateRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.UpdateInstitutionRequest;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * REST endpoints of the IES, its rector and its pro-rectorates (EST-01, RF004 to RF008).
+ *
+ * <p>Only translates HTTP to service calls: rules and validations are in {@link InstitutionService}
+ * (RNF022). There is no DELETE (D07). Access restricted to the administrator when authentication
+ * exists (IDA cards, RNF010).
+ */
+@RestController
+@RequestMapping("/institutions")
+@Tag(name = "IES", description = "Instituição de Ensino Superior, reitor e pró-reitorias (RF004 a RF008)")
+public class InstitutionController {
+
+    private final InstitutionService service;
+
+    public InstitutionController(InstitutionService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    @Operation(summary = "Lista as IES, opcionalmente filtradas por situação")
+    public List<InstitutionSummaryResponse> list(@RequestParam(required = false) Status status) {
+        return service.list(status);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Detalha uma IES com reitor, histórico de reitores e pró-reitorias")
+    public InstitutionDetailsResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Cadastra uma IES (ativa, com a data de hoje) e, opcionalmente, o reitor")
+    public InstitutionDetailsResponse create(@Valid @RequestBody CreateInstitutionRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Edita os dados cadastrais da IES")
+    public InstitutionDetailsResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateInstitutionRequest request) {
+        return service.update(id, request);
+    }
+
+    @PatchMapping("/{id}/deactivate")
+    @Operation(summary = "Inativa a IES (não há exclusão)")
+    public InstitutionDetailsResponse deactivate(@PathVariable UUID id) {
+        return service.deactivate(id);
+    }
+
+    @PutMapping("/{id}/rector")
+    @Operation(summary = "Nomeia um novo reitor; o anterior vai para o histórico")
+    public InstitutionDetailsResponse appointRector(@PathVariable UUID id, @Valid @RequestBody AppointRequest request) {
+        return service.appointRector(id, request);
+    }
+
+    @PostMapping("/{id}/pro-rectorates")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Cadastra uma pró-reitoria com o pró-reitor")
+    public InstitutionDetailsResponse createProRectorate(@PathVariable UUID id,
+                                                         @Valid @RequestBody CreateProRectorateRequest request) {
+        return service.createProRectorate(id, request);
+    }
+
+    @PutMapping("/{id}/pro-rectorates/{proRectorateId}")
+    @Operation(summary = "Renomeia uma pró-reitoria")
+    public InstitutionDetailsResponse renameProRectorate(@PathVariable UUID id, @PathVariable UUID proRectorateId,
+                                                         @Valid @RequestBody RenameProRectorateRequest request) {
+        return service.renameProRectorate(id, proRectorateId, request);
+    }
+
+    @PutMapping("/{id}/pro-rectorates/{proRectorateId}/pro-rector")
+    @Operation(summary = "Nomeia um novo pró-reitor; o anterior vai para o histórico")
+    public InstitutionDetailsResponse appointProRector(@PathVariable UUID id, @PathVariable UUID proRectorateId,
+                                                       @Valid @RequestBody AppointRequest request) {
+        return service.appointProRector(id, proRectorateId, request);
+    }
+
+    @PatchMapping("/{id}/pro-rectorates/{proRectorateId}/deactivate")
+    @Operation(summary = "Inativa uma pró-reitoria")
+    public InstitutionDetailsResponse deactivateProRectorate(@PathVariable UUID id, @PathVariable UUID proRectorateId) {
+        return service.deactivateProRectorate(id, proRectorateId);
+    }
+}
