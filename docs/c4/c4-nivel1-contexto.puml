@@ -8,9 +8,9 @@ LAYOUT_TOP_DOWN()
 
 title <b>[Diagrama de Contexto]</b> SCEA — Sistema de Controle de Espaços Acadêmicos\n<size:12>Nível 1 do modelo C4: o sistema, quem o usa e com o que ele se comunica</size>
 
-Person(admin, "Administrador", "Docente com perfil de administrador. Mantém IES, Centros Acadêmicos e cursos, cadastra docentes, atribui perfis, redefine senhas, consulta a auditoria e emite relatórios.")
+Person(admin, "Administrador", "Pessoa com perfil de administrador; o primeiro é criado na instalação, sem vínculo com docente. Mantém todas as IES, Centros Acadêmicos e cursos, cadastra docentes, atribui perfis, reenvia convites de acesso, consulta a auditoria e emite relatórios.")
 Person(colab, "Colaborador", "Docente coordenador de um Centro Acadêmico. Cadastra os espaços do CA, aprova ou reprova solicitações de reserva e de instalação de software e emite relatórios.")
-Person(usuario, "Usuário", "Todo docente ativo. Consulta espaços, solicita reservas e instalação de software, acompanha os pedidos, confirma a liberação do espaço e emite relatório das suas solicitações.")
+Person(usuario, "Usuário", "Todo docente ativo. Consulta os espaços da sua IES, solicita reservas e instalação de software, acompanha os pedidos, confirma a liberação do espaço e emite relatório das suas solicitações.")
 
 System(scea, "SCEA — Sistema de Controle de Espaços Acadêmicos", "Controla a estrutura acadêmica (IES, CAs, cursos e docentes), os espaços acadêmicos e as solicitações de reserva de espaço e de instalação de software, com relatórios em PDF e auditoria das operações.")
 

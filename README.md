@@ -61,6 +61,8 @@ Dependências permitidas entre módulos:
 ```
 academic ──▶ identity    criar e atualizar a conta do docente (D15)
 requests ──▶ spaces      consultar o espaço
+requests ──▶ academic    dados do solicitante e IES do CA (D26)
+spaces   ──▶ academic    CA ativo e IES do CA (RN015, D26)
 todos    ──▶ shared      contrato do evento de auditoria
 ```
 

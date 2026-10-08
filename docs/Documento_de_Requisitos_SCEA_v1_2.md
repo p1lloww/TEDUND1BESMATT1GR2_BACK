@@ -255,7 +255,7 @@ Cada perfil representa um grupo de usuários com funções específicas no siste
 
 | **Id** | **RF038** |
 | --- | --- |
-| **Descrição** | O sistema deve permitir ao usuário consultar os espaços acadêmicos ativos, exibindo tipo, capacidade, localização, recursos disponíveis e os períodos já reservados. |
+| **Descrição** | O sistema deve permitir ao usuário consultar os espaços acadêmicos ativos da IES à qual pertence o seu CA, exibindo tipo, capacidade, localização, recursos disponíveis e os períodos já reservados. |
 | **Prioridade** | **Média** |
 
 | **Id** | **RF039** |
@@ -615,6 +615,11 @@ As regras abaixo descrevem a lógica que deve ser respeitada na execução dos c
 | **Descrição** | O convite é enviado somente após a conclusão do cadastro do docente. A falha no envio não desfaz o cadastro: o administrador é avisado e pode reenviar o convite. Docente inativo não recebe convite nem link de redefinição. |
 | **Relacionado ao Requisito** | RF015, RF049, RF050 |
 
+| **Id** | **RN030** |
+| --- | --- |
+| **Descrição** | O usuário somente pode consultar e solicitar (reserva de espaço e instalação de software) espaços acadêmicos pertencentes à mesma IES do CA ao qual o seu docente está vinculado. Conta sem docente vinculado não registra solicitações. |
+| **Relacionado ao Requisito** | RF038, RF039, RF040, RF044, RF045 |
+
 # 6. Pontos para Esclarecimento com o Demandante
 
 Conforme orientação do cenário, a equipe identificou os pontos abaixo como ambíguos ou potencialmente conflitantes. Até a validação pelo demandante, foram adotadas as interpretações indicadas, que já estão refletidas nos requisitos e regras deste documento.
@@ -634,5 +639,6 @@ Conforme orientação do cenário, a equipe identificou os pontos abaixo como am
 | **11** | O cenário não define se a solicitação de instalação de software depende de uma reserva aprovada para o laboratório. | As solicitações são independentes, cada uma com seu próprio ciclo de aprovação (RN024). A solicitação de software exige apenas que o espaço seja um laboratório de informática ativo (RN025). |
 | **12** | O cenário exige autenticação por login e senha, mas não define como o docente recebe suas credenciais de acesso. | Ao cadastrar o docente, o sistema cria a conta de acesso com o e-mail de contato como login, sem senha, e envia ao docente um convite por e-mail com link para que ele mesmo defina a senha. O administrador pode reenviar o convite ou enviar um link de redefinição, e o próprio usuário pode pedir a redefinição ("esqueci minha senha"). Ninguém além do usuário conhece a senha. Docente inativo não acessa o sistema. O administrador inicial é criado na instalação do sistema, sem vínculo com docente (RF015, RF016, RF017, RF048, RF049, RF050, RN026 a RN029, RNF029). |
 | **13** | O CA exige a identificação do coordenador, o coordenador é um docente e todo docente deve estar vinculado a um CA. Assim, o primeiro CA não poderia ser cadastrado com coordenador. O mesmo ocorre com o coordenador do curso. | O coordenador do CA e o do curso podem ser definidos após o cadastro, quando o docente coordenador já estiver cadastrado, mantendo no máximo um coordenador vigente (RF009, RF012, RN004). |
+| **14** | O cenário cadastra várias IES no mesmo sistema, mas não define se o docente de uma IES pode consultar e solicitar espaços de outra. | O usuário consulta e solicita apenas espaços da IES do seu CA. O administrador continua gerenciando todas as IES, e o colaborador, apenas o seu CA (RF038, RN015, RN030). |
 
 Página  de
