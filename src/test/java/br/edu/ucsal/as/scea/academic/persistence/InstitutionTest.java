@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +76,15 @@ class InstitutionTest {
     }
 
     @Test
+    void rectorHistoryPutsTheCurrentFirstWhenDatesTie() {
+        Rector replaced = institution.appointRector("Maria", TODAY);
+        Rector current = institution.appointRector("Carlos", TODAY);
+        reverseStoredOrder(institution, "rectors"); // the database returns same-day rows in any order
+
+        assertThat(institution.getRectors()).containsExactly(current, replaced);
+    }
+
+    @Test
     void historyCannotBeChangedFromOutside() {
         assertThatThrownBy(() -> institution.getRectors().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
@@ -90,6 +101,16 @@ class InstitutionTest {
             assertThat(appointment.getProRectorName()).isEqualTo("João");
             assertThat(appointment.getStartedAt()).isEqualTo(TODAY);
         });
+    }
+
+    @Test
+    void inactiveInstitutionDoesNotReceiveProRectorate() {
+        institution.deactivate();
+
+        assertThatThrownBy(() -> institution.addProRectorate("Graduação", "João", TODAY))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A IES está inativa e não pode receber novos vínculos.");
+        assertThat(institution.getProRectorates()).isEmpty();
     }
 
     @Test
@@ -131,6 +152,16 @@ class InstitutionTest {
     }
 
     @Test
+    void appointmentHistoryPutsTheCurrentFirstWhenDatesTie() {
+        ProRectorate proRectorate = institution.addProRectorate("Graduação", "João", TODAY);
+        ProRectorateAppointment replaced = proRectorate.currentAppointment().orElseThrow();
+        ProRectorateAppointment current = proRectorate.appointProRector("Ana", TODAY);
+        reverseStoredOrder(proRectorate, "appointments");
+
+        assertThat(proRectorate.getAppointments()).containsExactly(current, replaced);
+    }
+
+    @Test
     void inactiveProRectorateDoesNotReceiveAppointment() {
         ProRectorate proRectorate = institution.addProRectorate("Graduação", "João", TODAY);
         proRectorate.deactivate();
@@ -140,6 +171,11 @@ class InstitutionTest {
         assertThatThrownBy(proRectorate::deactivate)
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("A pró-reitoria já está inativa.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void reverseStoredOrder(Object entity, String field) {
+        Collections.reverse((List<Object>) ReflectionTestUtils.getField(entity, field));
     }
 
     /** Simulates the id that JPA would generate. */

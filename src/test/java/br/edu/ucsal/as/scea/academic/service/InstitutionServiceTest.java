@@ -10,6 +10,7 @@ import br.edu.ucsal.as.scea.academic.service.dto.AppointRectorRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.RenameProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.UpdateInstitutionRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
@@ -224,6 +225,46 @@ class InstitutionServiceTest {
         assertThat(response.proRectorates().getFirst().currentProRector().name()).isEqualTo("Ana");
         assertThat(response.proRectorates().getFirst().proRectorHistory()).hasSize(2);
         verify(institutions, atLeastOnce()).flush();
+    }
+
+    @Test
+    void renameProRectoratePublishesOldAndNewName() {
+        Institution institution = existingInstitution();
+        ProRectorate proRectorate = withId(institution.addProRectorate("Graduação", "João", TODAY.minusYears(1)));
+
+        InstitutionDetailsResponse response = service.renameProRectorate(institution.getId(), proRectorate.getId(),
+                new RenameProRectorateRequest("Ensino de Graduação"));
+
+        assertThat(response.proRectorates().getFirst().name()).isEqualTo("Ensino de Graduação");
+        AuditEvent event = capturedEvents().getFirst();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.entityId()).isEqualTo(proRectorate.getId());
+        assertThat(event.oldValues()).containsEntry("name", "Graduação");
+        assertThat(event.newValues()).containsEntry("name", "Ensino de Graduação");
+    }
+
+    @Test
+    void deactivateProRectorateKeepsTheHistoryAndPublishesDeactivate() {
+        Institution institution = existingInstitution();
+        ProRectorate proRectorate = withId(institution.addProRectorate("Graduação", "João", TODAY.minusYears(1)));
+
+        InstitutionDetailsResponse response = service.deactivateProRectorate(institution.getId(), proRectorate.getId());
+
+        assertThat(response.proRectorates().getFirst().status()).isEqualTo(RegistrationStatus.INACTIVE);
+        assertThat(response.proRectorates().getFirst().proRectorHistory()).hasSize(1);
+        AuditEvent event = capturedEvents().getFirst();
+        assertThat(event.operationType()).isEqualTo(OperationType.DEACTIVATE);
+        assertThat(event.oldValues()).containsEntry("status", "ACTIVE");
+        assertThat(event.newValues()).containsEntry("status", "INACTIVE");
+    }
+
+    @Test
+    void unknownProRectorateReturnsNotFound() {
+        Institution institution = existingInstitution();
+
+        assertThatThrownBy(() -> service.deactivateProRectorate(institution.getId(), UUID.randomUUID()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(events, never()).publishEvent(any());
     }
 
     // ---------------------------------------------------------------- helpers

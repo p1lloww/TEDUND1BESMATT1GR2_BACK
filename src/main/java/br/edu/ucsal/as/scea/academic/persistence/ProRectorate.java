@@ -11,13 +11,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +31,11 @@ import java.util.UUID;
 @Table(name = "academic_pro_rectorate")
 public class ProRectorate {
 
+    /** Current appointment first, then the most recent. Same reason as the rector history in {@link Institution}. */
+    private static final Comparator<ProRectorateAppointment> APPOINTMENT_HISTORY = Comparator
+            .comparing(ProRectorateAppointment::getEndedAt, Comparator.nullsFirst(Comparator.<LocalDate>reverseOrder()))
+            .thenComparing(ProRectorateAppointment::getStartedAt, Comparator.reverseOrder());
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -45,7 +49,6 @@ public class ProRectorate {
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "pro_rectorate_id", nullable = false, updatable = false)
-    @OrderBy("startedAt DESC")
     @BatchSize(size = 50)
     private List<ProRectorateAppointment> appointments = new ArrayList<>();
 
@@ -119,8 +122,8 @@ public class ProRectorate {
         return status;
     }
 
-    /** Appointment history, most recent first. Read-only: use {@link #appointProRector}. */
+    /** Appointment history, current first, then the most recent. Read-only: use {@link #appointProRector}. */
     public List<ProRectorateAppointment> getAppointments() {
-        return Collections.unmodifiableList(appointments);
+        return appointments.stream().sorted(APPOINTMENT_HISTORY).toList();
     }
 }

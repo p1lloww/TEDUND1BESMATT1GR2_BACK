@@ -20,6 +20,7 @@ import org.hibernate.annotations.BatchSize;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,6 +37,15 @@ import java.util.UUID;
 @Entity
 @Table(name = "academic_institution")
 public class Institution {
+
+    /**
+     * Current rector first, then the most recent. The start date alone does not decide: a rector
+     * appointed and replaced on the same day ties with the successor, and the database returns ties
+     * in any order.
+     */
+    private static final Comparator<Rector> RECTOR_HISTORY = Comparator
+            .comparing(Rector::getEndedAt, Comparator.nullsFirst(Comparator.<LocalDate>reverseOrder()))
+            .thenComparing(Rector::getStartedAt, Comparator.reverseOrder());
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -62,7 +72,6 @@ public class Institution {
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "institution_id", nullable = false, updatable = false)
-    @OrderBy("startedAt DESC")
     @BatchSize(size = 50)
     private List<Rector> rectors = new ArrayList<>();
 
@@ -207,9 +216,9 @@ public class Institution {
         return status;
     }
 
-    /** Rector history, most recent first. Read-only: use {@link #appointRector}. */
+    /** Rector history, current first, then the most recent. Read-only: use {@link #appointRector}. */
     public List<Rector> getRectors() {
-        return Collections.unmodifiableList(rectors);
+        return rectors.stream().sorted(RECTOR_HISTORY).toList();
     }
 
     /** Pro-rectorates ordered by name. Read-only: use {@link #addProRectorate}. */
