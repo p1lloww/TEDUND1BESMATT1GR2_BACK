@@ -190,6 +190,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | nomeação de pró-reitor, coordenador do CA, coordenador do curso, histórico de situação do docente | `ProRectorateAppointment`, `CenterCoordinator`, `CourseCoordinator`, `ProfessorStatusHistory` |
 | API pública da Estrutura Acadêmica, resumo do docente | `AcademicApi`, `ProfessorSummary` |
 | Usuário (conta de acesso), Perfil | `UserAccount`, `Role` |
+| situação da conta (ativa / inativa; inativa não autentica, RN028) | `AccountStatus`: `ACTIVE` / `INACTIVE` |
 | Administrador / Colaborador / Usuário (perfis) | `ADMIN` / `COLLABORATOR` / `USER` |
 | ~~troca de senha obrigatória (`deveTrocarSenha`, D15)~~ (removida pela D25) | ~~`mustChangePassword`~~ |
 | token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |

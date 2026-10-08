@@ -1,0 +1,183 @@
+%% DOC-02 · Diagrama de Classes: Identidade e Acesso (módulo identity)
+%% RF001–RF003, RF019, RF048–RF050, RN026–RN029 · RNF008, RNF009 · D04, D15, D16, D20, D21, D24, D25
+%% Nomes conforme o glossário (GUIA_DO_SISTEMA.md), as migrations identity (GES-05 e identity_password_setup) e o código da IDA-01.
+%% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
+classDiagram
+direction TB
+
+namespace identity.service {
+  class AuthenticationService {
+    <<service>>
+    +login(LoginRequest request) LoginResponse
+    +logout(String token) void
+  }
+  class JwtService {
+    <<service>>
+    +issue(UserAccount account) String
+    +validate(String token) Authentication
+  }
+  class AccountUserDetailsService {
+    <<service>>
+    +loadUserByUsername(String login) UserDetails
+  }
+  class RoleService {
+    <<service>>
+    +grant(UUID accountId, Role role) void
+    +revoke(UUID accountId, Role role) void
+  }
+  class PasswordSetupService {
+    <<service>>
+    +definePassword(DefinePasswordRequest request) void
+    +requestReset(ForgotPasswordRequest request) void
+    +resendInvitation(UUID accountId) void
+    +sendResetLink(UUID accountId) void
+  }
+  class PasswordLinkMailer {
+    <<service>>
+    +onLinkIssued(PasswordLinkIssued event) void
+  }
+  class PasswordLinkIssued {
+    <<record>>
+    +UUID accountId
+    +String email
+    +TokenPurpose purpose
+    +String token
+  }
+  class AccountsApiImpl {
+    <<service>>
+    +createForProfessor(CreateAccountCommand command) CreatedAccount
+    +updateLogin(UUID professorId, String newEmail) void
+    +deactivateAccount(UUID professorId) void
+  }
+  class InitialAdminSeeder {
+    <<component>>
+    +run(ApplicationArguments args) void
+  }
+}
+
+namespace identity.api {
+  class AccountsApi {
+    <<interface>>
+    +createForProfessor(CreateAccountCommand command) CreatedAccount
+    +updateLogin(UUID professorId, String newEmail) void
+    +deactivateAccount(UUID professorId) void
+  }
+  class CreateAccountCommand {
+    <<record>>
+    +UUID professorId
+    +String email
+  }
+  class CreatedAccount {
+    <<record>>
+    +UUID accountId
+  }
+}
+
+namespace identity.persistence {
+  class UserAccount {
+    <<entity>>
+    -UUID id
+    -UUID professorId
+    -String login
+    -String passwordHash
+    -AccountStatus status
+    -Instant createdAt
+    -Set~Role~ roles
+    +forProfessor(UUID professorId, String email, Instant now)$ UserAccount
+    +initialAdmin(String email, String passwordHash, Instant now)$ UserAccount
+    +hasPassword() boolean
+    +isActive() boolean
+    +canAuthenticate() boolean
+    +hasRole(Role role) boolean
+    +grant(Role role) void
+    +revoke(Role role) void
+    +definePassword(String passwordHash) void
+    +changeLogin(String newLogin) void
+    +deactivate() void
+  }
+  class PasswordToken {
+    <<entity>>
+    -UUID id
+    -TokenPurpose purpose
+    -String tokenHash
+    -Instant expiresAt
+    -Instant usedAt
+    -Instant revokedAt
+    -Instant createdAt
+    +issue(UserAccount account, TokenPurpose purpose, String tokenHash, Instant now)$ PasswordToken
+    +isUsable(Instant now) boolean
+    +markUsed(Instant now) void
+    +revoke(Instant now) void
+  }
+  class Role {
+    <<enumeration>>
+    ADMIN
+    COLLABORATOR
+    USER
+  }
+  class AccountStatus {
+    <<enumeration>>
+    ACTIVE
+    INACTIVE
+  }
+  class TokenPurpose {
+    <<enumeration>>
+    INVITE
+    RESET
+    -Duration validity
+  }
+}
+
+namespace shared.audit {
+  class AuditEvent {
+    <<record>>
+  }
+}
+
+namespace org.springframework.security {
+  class UserDetailsService {
+    <<interface>>
+    +loadUserByUsername(String username) UserDetails
+  }
+}
+
+%% Associação: perfis acumuláveis (RF002, D04). N:N sobre identity_user_account_role;
+%% Role é enum (lista fixa), por isso não há tabela de perfil.
+UserAccount "0..*" --> "1..*" Role : roles
+
+%% Associação: o token aponta para a conta e é buscado pelo hash, com repositório próprio.
+PasswordToken "0..*" --> "1" UserAccount : account
+
+%% Realizações (implementam um contrato).
+AccountsApiImpl ..|> AccountsApi
+AccountUserDetailsService ..|> UserDetailsService
+
+%% Dependências dos services.
+AccountsApi ..> CreateAccountCommand : recebe
+AccountsApi ..> CreatedAccount : devolve
+AccountsApiImpl ..> UserAccount : cria, atualiza o login e inativa
+AccountsApiImpl ..> PasswordToken : gera o convite
+AuthenticationService ..> AccountUserDetailsService : carrega a conta
+AuthenticationService ..> JwtService : emite o token
+AccountUserDetailsService ..> UserAccount : lê pelo login
+RoleService ..> UserAccount : grant e revoke
+PasswordSetupService ..> PasswordToken : gera, confere e revoga
+PasswordSetupService ..> UserAccount : define a senha
+PasswordSetupService ..> PasswordLinkIssued : publica
+AccountsApiImpl ..> PasswordLinkIssued : publica
+PasswordLinkMailer ..> PasswordLinkIssued : escuta
+InitialAdminSeeder ..> UserAccount : cria o admin inicial
+
+%% Auditoria (RF021, DOC-03): os services publicam, sem depender do módulo audit (D16).
+AuthenticationService ..> AuditEvent : publica
+RoleService ..> AuditEvent : publica
+PasswordSetupService ..> AuditEvent : publica
+
+note for UserAccount "Conta de acesso, não a pessoa: liga-se ao docente só pelo id,<br>sem FK (D16); professorId vazio no admin inicial (D15).<br>RN027: login = e-mail do docente, único sem diferenciar maiúsculas.<br>RF048 e D25: nasce sem senha; canAuthenticate = ativa e com senha (RN028).<br>grant e revoke: docente sempre mantém USER (D04); conta sem docente<br>só recebe ADMIN; a conta nunca fica sem perfil"
+note for PasswordToken "RN026: token aleatório de uso único; no banco só o hash SHA-256.<br>Validade: INVITE 48 h, RESET 1 h. isUsable = não expirado,<br>não usado e não revogado. Um token novo revoga os pendentes<br>da mesma conta (no service, pois envolve outros registros)"
+note for RoleService "RF019 e D15: Colaborador atribuído à mão pelo administrador.<br>Não deixa sem nenhum administrador ativo<br>(depende de outras contas, por isso fica no service)"
+note for PasswordSetupService "RF049: o administrador reenvia o convite ou manda<br>link de redefinição, sem ver a senha.<br>RF050: esqueci minha senha com resposta sempre igual.<br>RN029: docente inativo não recebe link"
+note for PasswordLinkMailer "@TransactionalEventListener(AFTER_COMMIT): o e-mail só sai<br>depois do commit e a falha no envio não desfaz o cadastro (RN029).<br>O token em texto só existe na memória, até o e-mail"
+note for AuthenticationService "RF001 e RNF008: credenciais em banco, senha conferida com BCrypt<br>(RNF009). Conta sem senha, inativa ou inexistente recebe a mesma<br>mensagem genérica. RF003: logout e expiração do JWT (IDA-04)"
+note for AccountsApi "Chamada pelo ProfessorService (DOC-01) na mesma transação<br>do cadastro do docente (D15). Nenhuma senha cruza a API (D25)"
+note for InitialAdminSeeder "D15: cria o admin inicial na subida se não houver nenhum,<br>com e-mail e senha das variáveis de ambiente (IDA-01)"
