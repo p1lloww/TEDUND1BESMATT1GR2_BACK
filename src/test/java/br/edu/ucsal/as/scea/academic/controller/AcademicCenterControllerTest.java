@@ -1,0 +1,137 @@
+package br.edu.ucsal.as.scea.academic.controller;
+
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.academic.service.AcademicCenterService;
+import br.edu.ucsal.as.scea.academic.service.dto.AcademicCenterResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.AssignCoordinatorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateAcademicCenterRequest;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * HTTP layer of the Academic Center (EST-02): routes, status codes, validation and error format.
+ * The service is a mock; its rules are tested in {@code AcademicCenterServiceTest}.
+ */
+@WebMvcTest(AcademicCenterController.class)
+class AcademicCenterControllerTest {
+
+    private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID INSTITUTION_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private AcademicCenterService service;
+
+    @Test
+    void createReturns201WithTheCenter() throws Exception {
+        when(service.create(any(CreateAcademicCenterRequest.class))).thenReturn(response());
+
+        mvc.perform(post("/academic-centers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"institutionId": "%s", "name": "CCET",
+                         "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}""".formatted(INSTITUTION_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.institutionAcronym").value("UCSal"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void createRequiresTheInstitution() throws Exception {
+        mvc.perform(post("/academic-centers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "CCET", "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("institutionId")))
+                .andExpect(jsonPath("$.fields[?(@.field == 'institutionId')].message").value(hasItem("Campo obrigatório.")));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void createRefusesCoordinatorOnRegistration() throws Exception {
+        // D19: the coordinator is appointed later, by its own endpoint.
+        mvc.perform(post("/academic-centers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"institutionId": "%s", "name": "CCET", "centralEmail": "ccet@ucsal.br",
+                         "centralPhone": "7132038100", "coordinatorId": "%s"}""".formatted(INSTITUTION_ID, ID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("coordinatorId"));
+    }
+
+    @Test
+    void searchFiltersByInstitutionAndStatus() throws Exception {
+        when(service.search(INSTITUTION_ID, RegistrationStatus.ACTIVE)).thenReturn(List.of(response()));
+
+        mvc.perform(get("/academic-centers")
+                        .param("institutionId", INSTITUTION_ID.toString())
+                        .param("status", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("CCET"));
+    }
+
+    @Test
+    void getUnknownCenterReturns404() throws Exception {
+        when(service.get(ID)).thenThrow(new ResourceNotFoundException("CA não encontrado."));
+
+        mvc.perform(get("/academic-centers/{id}", ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("CA não encontrado."));
+    }
+
+    @Test
+    void deactivateAlreadyInactiveReturns422() throws Exception {
+        when(service.deactivate(ID)).thenThrow(new BusinessRuleException("O CA já está inativo."));
+
+        mvc.perform(patch("/academic-centers/{id}/deactivate", ID))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("O CA já está inativo."));
+    }
+
+    @Test
+    void assignCoordinatorRequiresProfessor() throws Exception {
+        mvc.perform(put("/academic-centers/{id}/coordinator", ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("professorId"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void assignCoordinatorOfAnotherCenterReturns422WithField() throws Exception {
+        UUID professorId = UUID.randomUUID();
+        when(service.assignCoordinator(eq(ID), eq(new AssignCoordinatorRequest(professorId))))
+                .thenThrow(new BusinessRuleException("professorId", "O coordenador deve ser um docente deste CA."));
+
+        mvc.perform(put("/academic-centers/{id}/coordinator", ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"professorId\": \"%s\"}".formatted(professorId)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.fields[0].field").value("professorId"))
+                .andExpect(jsonPath("$.message").value("O coordenador deve ser um docente deste CA."));
+    }
+
+    private static AcademicCenterResponse response() {
+        return new AcademicCenterResponse(ID, INSTITUTION_ID, "UCSal", "CCET", "ccet@ucsal.br", "7132038100",
+                LocalDate.of(2026, 10, 9), RegistrationStatus.ACTIVE, null, List.of());
+    }
+}
