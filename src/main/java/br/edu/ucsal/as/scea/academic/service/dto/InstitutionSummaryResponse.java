@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service.dto;
 
-import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -13,6 +13,6 @@ public record InstitutionSummaryResponse(
         String centralEmail,
         String centralPhone,
         LocalDate registeredAt,
-        Status status,
+        RegistrationStatus status,
         String currentRectorName) {
 }

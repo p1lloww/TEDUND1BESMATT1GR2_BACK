@@ -5,7 +5,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.UUID;
 
-/** Persistence of {@link Institution}. Derived queries only: always parameterized (RNF015). */
+/**
+ * Persistence of {@link Institution}. Rectors and pro-rectorates are saved with it (composition,
+ * DOC-01), so they have no repository of their own. Derived queries only: always parameterized (RNF015).
+ */
 public interface InstitutionRepository extends JpaRepository<Institution, UUID> {
 
     boolean existsByAcronymIgnoreCase(String acronym);
@@ -14,5 +17,5 @@ public interface InstitutionRepository extends JpaRepository<Institution, UUID> 
 
     List<Institution> findAllByOrderByAcronymAsc();
 
-    List<Institution> findByStatusOrderByAcronymAsc(Status status);
+    List<Institution> findByStatusOrderByAcronymAsc(RegistrationStatus status);
 }

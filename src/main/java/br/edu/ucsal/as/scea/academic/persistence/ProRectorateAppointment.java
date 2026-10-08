@@ -11,10 +11,10 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Appointment of a pro-rector to a pro-rectorate (RF006, RN002).
+ * Appointment of a pro-rector, part of a {@link ProRectorate} (RF006, RN002, DOC-01).
  *
- * <p>Same history rule as {@link Rector}: the current one has no {@code endedAt}, guaranteed by a
- * partial unique index.
+ * <p>Same history rule as {@link Rector}: the current one has no {@code endedAt}.
+ * Created only by {@link ProRectorate#appointProRector}.
  */
 @Entity
 @Table(name = "academic_pro_rectorate_appointment")
@@ -23,9 +23,6 @@ public class ProRectorateAppointment {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    @Column(name = "pro_rectorate_id", nullable = false)
-    private UUID proRectorateId;
 
     @Column(name = "pro_rector_name", nullable = false, length = 150)
     private String proRectorName;
@@ -36,19 +33,18 @@ public class ProRectorateAppointment {
     @Column(name = "ended_at")
     private LocalDate endedAt;
 
+    /** For JPA only. */
     protected ProRectorateAppointment() {
-        // required by JPA
     }
 
-    public ProRectorateAppointment(UUID proRectorateId, String proRectorName, LocalDate startedAt) {
-        this.proRectorateId = proRectorateId;
+    ProRectorateAppointment(String proRectorName, LocalDate startedAt) {
         this.proRectorName = proRectorName;
         this.startedAt = startedAt;
     }
 
     /** Ends the appointment; it stays only in the history (RN002). */
-    public void end(LocalDate date) {
-        this.endedAt = date;
+    public void end(LocalDate endedAt) {
+        this.endedAt = endedAt;
     }
 
     public boolean isCurrent() {
@@ -57,10 +53,6 @@ public class ProRectorateAppointment {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getProRectorateId() {
-        return proRectorateId;
     }
 
     public String getProRectorName() {

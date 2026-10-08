@@ -3,13 +3,10 @@ package br.edu.ucsal.as.scea.academic.service;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.ProRectorate;
-import br.edu.ucsal.as.scea.academic.persistence.ProRectorateAppointment;
-import br.edu.ucsal.as.scea.academic.persistence.ProRectorateAppointmentRepository;
-import br.edu.ucsal.as.scea.academic.persistence.ProRectorateRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Rector;
-import br.edu.ucsal.as.scea.academic.persistence.RectorRepository;
-import br.edu.ucsal.as.scea.academic.persistence.Status;
-import br.edu.ucsal.as.scea.academic.service.dto.AppointRequest;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointProRectorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointRectorRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
@@ -33,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,28 +39,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Business rules of the IES (EST-01), with the repositories replaced by mocks: no database needed.
+ * Use cases of the IES (EST-01) with the repository replaced by a mock: no database needed.
+ * The rules kept by the entity itself are tested in {@code InstitutionTest}.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class InstitutionServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("America/Bahia");
-    private static final LocalDate TODAY = LocalDate.of(2026, 10, 6);
+    private static final LocalDate TODAY = LocalDate.of(2026, 10, 8);
 
     @Mock
     private InstitutionRepository institutions;
-    @Mock
-    private RectorRepository rectors;
-    @Mock
-    private ProRectorateRepository proRectorates;
-    @Mock
-    private ProRectorateAppointmentRepository appointments;
     @Mock
     private ApplicationEventPublisher events;
 
@@ -71,17 +65,8 @@ class InstitutionServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new InstitutionService(institutions, rectors, proRectorates, appointments, events, clock);
-
-        // "save" behaves like JPA: gives the entity an id and returns it.
-        when(institutions.save(any())).thenAnswer(call -> withId(call.getArgument(0)));
-        when(rectors.save(any())).thenAnswer(call -> withId(call.getArgument(0)));
-        when(rectors.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        when(proRectorates.save(any())).thenAnswer(call -> withId(call.getArgument(0)));
-        when(appointments.save(any())).thenAnswer(call -> withId(call.getArgument(0)));
-        when(appointments.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        when(rectors.findByInstitutionIdOrderByStartedAtDesc(any())).thenReturn(List.of());
-        when(proRectorates.findByInstitutionIdOrderByNameAsc(any())).thenReturn(List.of());
+        service = new InstitutionService(institutions, events, clock);
+        when(institutions.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
     }
 
     // ---------------------------------------------------------------- create
@@ -90,26 +75,24 @@ class InstitutionServiceTest {
     void createRegistersActiveInstitutionWithTodaysDateAndPublishesAudit() {
         InstitutionDetailsResponse response = service.create(createRequest("UCSal", null));
 
-        assertThat(response.status()).isEqualTo(Status.ACTIVE);
+        assertThat(response.status()).isEqualTo(RegistrationStatus.ACTIVE);
         assertThat(response.registeredAt()).isEqualTo(TODAY);
-        assertThat(response.acronym()).isEqualTo("UCSal");
+        assertThat(response.currentRector()).isNull();
 
-        AuditEvent event = capturedEvents().getFirst();
-        assertThat(event.operationType()).isEqualTo(OperationType.CREATE);
-        assertThat(event.entityType()).isEqualTo("Institution");
-        assertThat(event.newValues()).containsEntry("acronym", "UCSal").containsEntry("status", "ACTIVE");
-        verify(rectors, never()).save(any());
+        List<AuditEvent> audit = capturedEvents();
+        assertThat(audit).hasSize(1);
+        assertThat(audit.getFirst().operationType()).isEqualTo(OperationType.CREATE);
+        assertThat(audit.getFirst().entityType()).isEqualTo("Institution");
+        assertThat(audit.getFirst().newValues()).containsEntry("acronym", "UCSal").containsEntry("status", "ACTIVE");
     }
 
     @Test
-    void createWithRectorAlsoAppointsTheRector() {
-        service.create(createRequest("UCSal", "Maria Reitora"));
+    void createWithRectorAppointsTheRectorToo() {
+        InstitutionDetailsResponse response = service.create(createRequest("UCSal", "Maria Reitora"));
 
-        ArgumentCaptor<Rector> saved = ArgumentCaptor.forClass(Rector.class);
-        verify(rectors).save(saved.capture());
-        assertThat(saved.getValue().getName()).isEqualTo("Maria Reitora");
-        assertThat(saved.getValue().getStartedAt()).isEqualTo(TODAY);
-        assertThat(saved.getValue().isCurrent()).isTrue();
+        assertThat(response.currentRector().name()).isEqualTo("Maria Reitora");
+        assertThat(response.currentRector().startedAt()).isEqualTo(TODAY);
+        assertThat(capturedEvents()).extracting(AuditEvent::entityType).containsExactly("Institution", "Rector");
     }
 
     @Test
@@ -119,14 +102,14 @@ class InstitutionServiceTest {
         assertThatThrownBy(() -> service.create(createRequest("UCSAL", null)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Já existe uma IES com esta sigla.");
-        verify(institutions, never()).save(any());
+        verify(institutions, never()).saveAndFlush(any());
     }
 
-    // ---------------------------------------------------------------- update and deactivate
+    // ---------------------------------------------------------------- update, deactivate, get
 
     @Test
     void updateRefusesAcronymOfAnotherInstitution() {
-        Institution institution = existingInstitution(Status.ACTIVE);
+        Institution institution = existingInstitution();
         when(institutions.existsByAcronymIgnoreCaseAndIdNot("UFBA", institution.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(institution.getId(),
@@ -136,7 +119,7 @@ class InstitutionServiceTest {
 
     @Test
     void updatePublishesOldAndNewValues() {
-        Institution institution = existingInstitution(Status.ACTIVE);
+        Institution institution = existingInstitution();
 
         service.update(institution.getId(), new UpdateInstitutionRequest("UCSal", "Novo Nome", "a@b.com", "7133334444"));
 
@@ -147,22 +130,13 @@ class InstitutionServiceTest {
     }
 
     @Test
-    void deactivateChangesStatusAndPublishesDeactivate() {
-        Institution institution = existingInstitution(Status.ACTIVE);
+    void deactivatePublishesDeactivate() {
+        Institution institution = existingInstitution();
 
         InstitutionDetailsResponse response = service.deactivate(institution.getId());
 
-        assertThat(response.status()).isEqualTo(Status.INACTIVE);
+        assertThat(response.status()).isEqualTo(RegistrationStatus.INACTIVE);
         assertThat(capturedEvents().getFirst().operationType()).isEqualTo(OperationType.DEACTIVATE);
-    }
-
-    @Test
-    void deactivateRefusesInstitutionAlreadyInactive() {
-        Institution institution = existingInstitution(Status.INACTIVE);
-
-        assertThatThrownBy(() -> service.deactivate(institution.getId()))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("A IES já está inativa.");
     }
 
     @Test
@@ -178,97 +152,78 @@ class InstitutionServiceTest {
     // ---------------------------------------------------------------- rector (RN001)
 
     @Test
-    void appointRectorEndsTheCurrentOneAndKeepsItInHistory() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        Rector current = withId(new Rector(institution.getId(), "Reitor Antigo", TODAY.minusYears(2)));
-        when(rectors.findByInstitutionIdAndEndedAtIsNull(institution.getId())).thenReturn(Optional.of(current));
+    void appointRectorFlushesTheEndOfTheCurrentRectorBeforeTheNewOne() {
+        Institution institution = existingInstitution();
+        Rector previous = withId(institution.appointRector("Reitor Antigo", TODAY.minusYears(2)));
+        // Records, on each flush, how many rectors are current: the database allows at most one.
+        List<Long> currentRectorsOnFlush = new ArrayList<>();
+        doAnswer(call -> currentRectorsOnFlush.add(
+                institution.getRectors().stream().filter(Rector::isCurrent).count()))
+                .when(institutions).flush();
 
-        service.appointRector(institution.getId(), new AppointRequest("Reitora Nova"));
+        InstitutionDetailsResponse response = service.appointRector(institution.getId(),
+                new AppointRectorRequest("Reitora Nova"));
 
-        assertThat(current.getEndedAt()).isEqualTo(TODAY);
-        verify(rectors).saveAndFlush(current);
-        ArgumentCaptor<Rector> saved = ArgumentCaptor.forClass(Rector.class);
-        verify(rectors).save(saved.capture());
-        assertThat(saved.getValue().getName()).isEqualTo("Reitora Nova");
-        assertThat(saved.getValue().isCurrent()).isTrue();
+        assertThat(currentRectorsOnFlush).isNotEmpty().allMatch(count -> count <= 1);
+        assertThat(currentRectorsOnFlush.getFirst()).isZero();
+        assertThat(previous.getEndedAt()).isEqualTo(TODAY);
+        assertThat(response.currentRector().name()).isEqualTo("Reitora Nova");
+        assertThat(response.rectorHistory()).hasSize(2);
+        assertThat(capturedEvents()).extracting(AuditEvent::operationType)
+                .containsExactly(OperationType.UPDATE, OperationType.CREATE);
     }
 
     @Test
-    void appointRectorRefusesTheCurrentRectorAgain() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        Rector current = withId(new Rector(institution.getId(), "Maria", TODAY.minusYears(1)));
-        when(rectors.findByInstitutionIdAndEndedAtIsNull(institution.getId())).thenReturn(Optional.of(current));
+    void appointRectorOnInactiveInstitutionChangesNothing() {
+        Institution institution = existingInstitution();
+        institution.deactivate();
 
-        assertThatThrownBy(() -> service.appointRector(institution.getId(), new AppointRequest("maria")))
+        assertThatThrownBy(() -> service.appointRector(institution.getId(), new AppointRectorRequest("Maria")))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThat(current.isCurrent()).isTrue();
-    }
-
-    @Test
-    void inactiveInstitutionDoesNotReceiveRector() {
-        Institution institution = existingInstitution(Status.INACTIVE);
-
-        assertThatThrownBy(() -> service.appointRector(institution.getId(), new AppointRequest("Maria")))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("A IES está inativa e não pode receber novos vínculos.");
-        verify(rectors, never()).save(any());
+        verify(institutions, never()).flush();
+        assertThat(institution.getRectors()).isEmpty();
     }
 
     // ---------------------------------------------------------------- pro-rectorates (RN002)
 
     @Test
-    void createProRectorateAlsoAppointsTheProRector() {
-        Institution institution = existingInstitution(Status.ACTIVE);
+    void addProRectoratePublishesProRectorateAndAppointment() {
+        Institution institution = existingInstitution();
 
-        service.createProRectorate(institution.getId(), new CreateProRectorateRequest("Graduação", "João"));
+        InstitutionDetailsResponse response = service.addProRectorate(institution.getId(),
+                new CreateProRectorateRequest("Graduação", "João"));
 
-        ArgumentCaptor<ProRectorateAppointment> saved = ArgumentCaptor.forClass(ProRectorateAppointment.class);
-        verify(appointments).save(saved.capture());
-        assertThat(saved.getValue().getProRectorName()).isEqualTo("João");
-        assertThat(saved.getValue().getStartedAt()).isEqualTo(TODAY);
+        assertThat(response.proRectorates()).singleElement().satisfies(proRectorate -> {
+            assertThat(proRectorate.name()).isEqualTo("Graduação");
+            assertThat(proRectorate.currentProRector().name()).isEqualTo("João");
+        });
+        assertThat(capturedEvents()).extracting(AuditEvent::entityType)
+                .containsExactly("ProRectorate", "ProRectorateAppointment");
     }
 
     @Test
-    void createProRectorateRefusesDuplicatedName() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        when(proRectorates.existsByInstitutionIdAndNameIgnoreCase(institution.getId(), "Graduação")).thenReturn(true);
+    void appointProRectorOnInactiveInstitutionIsRefused() {
+        Institution institution = existingInstitution();
+        ProRectorate proRectorate = withId(institution.addProRectorate("Graduação", "João", TODAY.minusYears(1)));
+        institution.deactivate();
 
-        assertThatThrownBy(() -> service.createProRectorate(institution.getId(),
-                new CreateProRectorateRequest("Graduação", "João")))
-                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.appointProRector(institution.getId(), proRectorate.getId(),
+                new AppointProRectorRequest("Ana")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A IES está inativa e não pode receber novos vínculos.");
     }
 
     @Test
     void appointProRectorEndsTheCurrentAppointment() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        ProRectorate proRectorate = existingProRectorate(institution.getId(), Status.ACTIVE);
-        ProRectorateAppointment current = withId(new ProRectorateAppointment(proRectorate.getId(), "João", TODAY.minusYears(1)));
-        when(appointments.findByProRectorateIdAndEndedAtIsNull(proRectorate.getId())).thenReturn(Optional.of(current));
+        Institution institution = existingInstitution();
+        ProRectorate proRectorate = withId(institution.addProRectorate("Graduação", "João", TODAY.minusYears(1)));
 
-        service.appointProRector(institution.getId(), proRectorate.getId(), new AppointRequest("Ana"));
+        InstitutionDetailsResponse response = service.appointProRector(institution.getId(), proRectorate.getId(),
+                new AppointProRectorRequest("Ana"));
 
-        assertThat(current.getEndedAt()).isEqualTo(TODAY);
-        verify(appointments).saveAndFlush(current);
-    }
-
-    @Test
-    void inactiveProRectorateDoesNotReceiveAppointment() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        ProRectorate proRectorate = existingProRectorate(institution.getId(), Status.INACTIVE);
-
-        assertThatThrownBy(() -> service.appointProRector(institution.getId(), proRectorate.getId(),
-                new AppointRequest("Ana")))
-                .isInstanceOf(BusinessRuleException.class);
-    }
-
-    @Test
-    void proRectorateOfAnotherInstitutionIsNotFound() {
-        Institution institution = existingInstitution(Status.ACTIVE);
-        UUID otherProRectorate = UUID.randomUUID();
-        when(proRectorates.findByIdAndInstitutionId(otherProRectorate, institution.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.deactivateProRectorate(institution.getId(), otherProRectorate))
-                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(response.proRectorates().getFirst().currentProRector().name()).isEqualTo("Ana");
+        assertThat(response.proRectorates().getFirst().proRectorHistory()).hasSize(2);
+        verify(institutions, atLeastOnce()).flush();
     }
 
     // ---------------------------------------------------------------- helpers
@@ -278,27 +233,14 @@ class InstitutionServiceTest {
                 "7132038000", rectorName);
     }
 
-    private Institution existingInstitution(Status status) {
+    private Institution existingInstitution() {
         Institution institution = withId(new Institution("UCSal", "Universidade Católica do Salvador",
                 "contato@ucsal.br", "7132038000", TODAY.minusYears(1)));
-        if (status == Status.INACTIVE) {
-            institution.deactivate();
-        }
         when(institutions.findById(institution.getId())).thenReturn(Optional.of(institution));
         return institution;
     }
 
-    private ProRectorate existingProRectorate(UUID institutionId, Status status) {
-        ProRectorate proRectorate = withId(new ProRectorate(institutionId, "Graduação"));
-        if (status == Status.INACTIVE) {
-            proRectorate.deactivate();
-        }
-        when(proRectorates.findByIdAndInstitutionId(proRectorate.getId(), institutionId))
-                .thenReturn(Optional.of(proRectorate));
-        return proRectorate;
-    }
-
-    /** Simulates the id that JPA would generate on save. */
+    /** Simulates the id that JPA would generate. */
     private static <T> T withId(T entity) {
         if (ReflectionTestUtils.getField(entity, "id") == null) {
             ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());

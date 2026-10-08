@@ -1,8 +1,9 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
-import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.InstitutionService;
-import br.edu.ucsal.as.scea.academic.service.dto.AppointRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointProRectorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointRectorRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
@@ -47,8 +48,8 @@ public class InstitutionController {
 
     @GetMapping
     @Operation(summary = "Lista as IES, opcionalmente filtradas por situação")
-    public List<InstitutionSummaryResponse> list(@RequestParam(required = false) Status status) {
-        return service.list(status);
+    public List<InstitutionSummaryResponse> search(@RequestParam(required = false) RegistrationStatus status) {
+        return service.search(status);
     }
 
     @GetMapping("/{id}")
@@ -78,16 +79,16 @@ public class InstitutionController {
 
     @PutMapping("/{id}/rector")
     @Operation(summary = "Nomeia um novo reitor; o anterior vai para o histórico")
-    public InstitutionDetailsResponse appointRector(@PathVariable UUID id, @Valid @RequestBody AppointRequest request) {
+    public InstitutionDetailsResponse appointRector(@PathVariable UUID id, @Valid @RequestBody AppointRectorRequest request) {
         return service.appointRector(id, request);
     }
 
     @PostMapping("/{id}/pro-rectorates")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra uma pró-reitoria com o pró-reitor")
-    public InstitutionDetailsResponse createProRectorate(@PathVariable UUID id,
+    public InstitutionDetailsResponse addProRectorate(@PathVariable UUID id,
                                                          @Valid @RequestBody CreateProRectorateRequest request) {
-        return service.createProRectorate(id, request);
+        return service.addProRectorate(id, request);
     }
 
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}")
@@ -100,7 +101,7 @@ public class InstitutionController {
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}/pro-rector")
     @Operation(summary = "Nomeia um novo pró-reitor; o anterior vai para o histórico")
     public InstitutionDetailsResponse appointProRector(@PathVariable UUID id, @PathVariable UUID proRectorateId,
-                                                       @Valid @RequestBody AppointRequest request) {
+                                                       @Valid @RequestBody AppointProRectorRequest request) {
         return service.appointProRector(id, proRectorateId, request);
     }
 

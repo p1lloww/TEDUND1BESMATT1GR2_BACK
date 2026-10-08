@@ -11,10 +11,10 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Appointment of a rector to an IES (RF005, RN001).
+ * Appointment of a rector, part of an {@link Institution} (RF005, RN001, DOC-01).
  *
- * <p>The table is the rector history: the current rector is the one without {@code endedAt}.
- * A partial unique index in the database guarantees only one current rector per IES.
+ * <p>The table keeps the rector history: the current rector is the one without {@code endedAt}.
+ * Created only by {@link Institution#appointRector}.
  */
 @Entity
 @Table(name = "academic_rector")
@@ -23,9 +23,6 @@ public class Rector {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    @Column(name = "institution_id", nullable = false)
-    private UUID institutionId;
 
     @Column(name = "name", nullable = false, length = 150)
     private String name;
@@ -36,19 +33,18 @@ public class Rector {
     @Column(name = "ended_at")
     private LocalDate endedAt;
 
+    /** For JPA only. */
     protected Rector() {
-        // required by JPA
     }
 
-    public Rector(UUID institutionId, String name, LocalDate startedAt) {
-        this.institutionId = institutionId;
+    Rector(String name, LocalDate startedAt) {
         this.name = name;
         this.startedAt = startedAt;
     }
 
     /** Ends the appointment; the rector stays only in the history (RN001). */
-    public void end(LocalDate date) {
-        this.endedAt = date;
+    public void end(LocalDate endedAt) {
+        this.endedAt = endedAt;
     }
 
     public boolean isCurrent() {
@@ -57,10 +53,6 @@ public class Rector {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getInstitutionId() {
-        return institutionId;
     }
 
     public String getName() {

@@ -4,12 +4,10 @@ import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.ProRectorate;
 import br.edu.ucsal.as.scea.academic.persistence.ProRectorateAppointment;
-import br.edu.ucsal.as.scea.academic.persistence.ProRectorateAppointmentRepository;
-import br.edu.ucsal.as.scea.academic.persistence.ProRectorateRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Rector;
-import br.edu.ucsal.as.scea.academic.persistence.RectorRepository;
-import br.edu.ucsal.as.scea.academic.persistence.Status;
-import br.edu.ucsal.as.scea.academic.service.dto.AppointRequest;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointProRectorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.AppointRectorRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.AppointmentResponse;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateProRectorateRequest;
@@ -20,7 +18,6 @@ import br.edu.ucsal.as.scea.academic.service.dto.RenameProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.UpdateInstitutionRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
-import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,13 +32,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
- * Business rules of the IES, its rector and its pro-rectorates (EST-01).
+ * Use cases of the IES, its rector and its pro-rectorates (EST-01, DOC-01).
  *
- * <p>Requirements: RF004 to RF008, RN001, RN002, RN007, RN008. Decisions: D04, D07.
- * Every change publishes an {@link AuditEvent} (RF021, D16).
+ * <p>Requirements: RF004 to RF008, RN001, RN002, RN007, RN008. Decisions: D04, D07, D24.
+ * The rules that depend only on the IES are in {@link Institution} (D24); here stay the ones that
+ * need other records (unique acronym), the transaction and the {@link AuditEvent} of every change (RF021).
  */
 @Service
 public class InstitutionService {
@@ -52,19 +49,11 @@ public class InstitutionService {
     private static final String PRO_RECTORATE_APPOINTMENT = "ProRectorateAppointment";
 
     private final InstitutionRepository institutions;
-    private final RectorRepository rectors;
-    private final ProRectorateRepository proRectorates;
-    private final ProRectorateAppointmentRepository appointments;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public InstitutionService(InstitutionRepository institutions, RectorRepository rectors,
-                              ProRectorateRepository proRectorates, ProRectorateAppointmentRepository appointments,
-                              ApplicationEventPublisher events, Clock clock) {
+    public InstitutionService(InstitutionRepository institutions, ApplicationEventPublisher events, Clock clock) {
         this.institutions = institutions;
-        this.rectors = rectors;
-        this.proRectorates = proRectorates;
-        this.appointments = appointments;
         this.events = events;
         this.clock = clock;
     }
@@ -73,23 +62,16 @@ public class InstitutionService {
 
     /** Lists the IES ordered by acronym, optionally filtered by status. */
     @Transactional(readOnly = true)
-    public List<InstitutionSummaryResponse> list(Status status) {
+    public List<InstitutionSummaryResponse> search(RegistrationStatus status) {
         List<Institution> found = status == null
                 ? institutions.findAllByOrderByAcronymAsc()
                 : institutions.findByStatusOrderByAcronymAsc(status);
-        if (found.isEmpty()) {
-            return List.of();
-        }
-        Map<UUID, String> currentRectorByInstitution = rectors
-                .findByInstitutionIdInAndEndedAtIsNull(found.stream().map(Institution::getId).toList())
-                .stream()
-                .collect(Collectors.toMap(Rector::getInstitutionId, Rector::getName));
         return found.stream()
                 .map(institution -> new InstitutionSummaryResponse(
                         institution.getId(), institution.getAcronym(), institution.getName(),
                         institution.getCentralEmail(), institution.getCentralPhone(),
                         institution.getRegisteredAt(), institution.getStatus(),
-                        currentRectorByInstitution.get(institution.getId())))
+                        institution.currentRector().map(Rector::getName).orElse(null)))
                 .toList();
     }
 
@@ -104,13 +86,14 @@ public class InstitutionService {
     @Transactional
     public InstitutionDetailsResponse create(CreateInstitutionRequest request) {
         checkAcronymIsFree(request.acronym(), null);
-        Institution institution = institutions.save(new Institution(
-                request.acronym(), request.name(), request.centralEmail(), request.centralPhone(), today()));
-        publish(OperationType.CREATE, INSTITUTION, institution.getId(), Map.of(), values(institution));
+        Institution institution = new Institution(
+                request.acronym(), request.name(), request.centralEmail(), request.centralPhone(), today());
+        Rector rector = request.rectorName() == null ? null : institution.appointRector(request.rectorName(), today());
+        institutions.saveAndFlush(institution);
 
-        if (request.rectorName() != null) {
-            Rector rector = rectors.save(new Rector(institution.getId(), request.rectorName(), today()));
-            publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(rector));
+        publish(OperationType.CREATE, INSTITUTION, institution.getId(), Map.of(), values(institution));
+        if (rector != null) {
+            publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
         }
         return details(institution);
     }
@@ -131,9 +114,6 @@ public class InstitutionService {
     @Transactional
     public InstitutionDetailsResponse deactivate(UUID institutionId) {
         Institution institution = findInstitution(institutionId);
-        if (!institution.isActive()) {
-            throw new BusinessRuleException("A IES já está inativa.");
-        }
         Map<String, String> before = values(institution);
         institution.deactivate();
         publish(OperationType.DEACTIVATE, INSTITUTION, institutionId, before, values(institution));
@@ -143,29 +123,27 @@ public class InstitutionService {
     // ---------------------------------------------------------------- rector
 
     /**
-     * Appoints a new rector. The current one, if any, is ended today and stays only in the
-     * history (RN001). An inactive IES does not receive new appointments (RN008).
+     * Appoints a new rector. The current one is ended today and stays in the history (RN001).
+     * An inactive IES does not receive new appointments (RN008).
      */
     @Transactional
-    public InstitutionDetailsResponse appointRector(UUID institutionId, AppointRequest request) {
-        Institution institution = findActiveInstitution(institutionId);
-        Optional<Rector> current = rectors.findByInstitutionIdAndEndedAtIsNull(institutionId);
+    public InstitutionDetailsResponse appointRector(UUID institutionId, AppointRectorRequest request) {
+        Institution institution = findInstitution(institutionId);
+        institution.checkCanAppointRector(request.name());
 
-        if (current.isPresent()) {
-            Rector previous = current.get();
-            if (previous.getName().equalsIgnoreCase(request.name())) {
-                throw new BusinessRuleException("name", "Esta pessoa já é o reitor vigente.");
-            }
-            Map<String, String> before = values(previous);
-            previous.end(today());
-            // Flush now: the database allows only one current rector, and the insert below would
-            // otherwise run before this update.
-            rectors.saveAndFlush(previous);
-            publish(OperationType.UPDATE, RECTOR, previous.getId(), before, values(previous));
-        }
+        Optional<Rector> previous = institution.currentRector();
+        Map<String, String> previousBefore = previous.map(rector -> values(institution, rector)).orElse(null);
+        // The database allows only one current rector (partial unique index), and Hibernate runs the
+        // INSERTs of a flush before the UPDATEs. So the current rector is ended and flushed first.
+        institution.endCurrentRector(today());
+        institutions.flush();
 
-        Rector rector = rectors.save(new Rector(institutionId, request.name(), today()));
-        publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(rector));
+        Rector rector = institution.appointRector(request.name(), today());
+        institutions.flush();
+
+        previous.ifPresent(ended ->
+                publish(OperationType.UPDATE, RECTOR, ended.getId(), previousBefore, values(institution, ended)));
+        publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
         return details(institution);
     }
 
@@ -173,17 +151,15 @@ public class InstitutionService {
 
     /** Creates a pro-rectorate with its pro-rector (RF006, D04). */
     @Transactional
-    public InstitutionDetailsResponse createProRectorate(UUID institutionId, CreateProRectorateRequest request) {
-        Institution institution = findActiveInstitution(institutionId);
-        if (proRectorates.existsByInstitutionIdAndNameIgnoreCase(institutionId, request.name())) {
-            throw new ConflictException("name", "Já existe uma pró-reitoria com este nome nesta IES.");
-        }
-        ProRectorate proRectorate = proRectorates.save(new ProRectorate(institutionId, request.name()));
-        publish(OperationType.CREATE, PRO_RECTORATE, proRectorate.getId(), Map.of(), values(proRectorate));
+    public InstitutionDetailsResponse addProRectorate(UUID institutionId, CreateProRectorateRequest request) {
+        Institution institution = findInstitution(institutionId);
+        ProRectorate proRectorate = institution.addProRectorate(request.name(), request.proRectorName(), today());
+        institutions.flush();
 
-        ProRectorateAppointment appointment = appointments.save(
-                new ProRectorateAppointment(proRectorate.getId(), request.proRectorName(), today()));
-        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(), values(appointment));
+        ProRectorateAppointment appointment = proRectorate.currentAppointment().orElseThrow();
+        publish(OperationType.CREATE, PRO_RECTORATE, proRectorate.getId(), Map.of(), values(institution, proRectorate));
+        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
+                values(proRectorate, appointment));
         return details(institution);
     }
 
@@ -192,13 +168,9 @@ public class InstitutionService {
     public InstitutionDetailsResponse renameProRectorate(UUID institutionId, UUID proRectorateId,
                                                          RenameProRectorateRequest request) {
         Institution institution = findInstitution(institutionId);
-        ProRectorate proRectorate = findProRectorate(institutionId, proRectorateId);
-        if (proRectorates.existsByInstitutionIdAndNameIgnoreCaseAndIdNot(institutionId, request.name(), proRectorateId)) {
-            throw new ConflictException("name", "Já existe uma pró-reitoria com este nome nesta IES.");
-        }
-        Map<String, String> before = values(proRectorate);
-        proRectorate.rename(request.name());
-        publish(OperationType.UPDATE, PRO_RECTORATE, proRectorateId, before, values(proRectorate));
+        Map<String, String> before = values(institution, institution.proRectorate(proRectorateId));
+        ProRectorate proRectorate = institution.renameProRectorate(proRectorateId, request.name());
+        publish(OperationType.UPDATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
         return details(institution);
     }
 
@@ -208,29 +180,25 @@ public class InstitutionService {
      */
     @Transactional
     public InstitutionDetailsResponse appointProRector(UUID institutionId, UUID proRectorateId,
-                                                       AppointRequest request) {
-        Institution institution = findActiveInstitution(institutionId);
-        ProRectorate proRectorate = findProRectorate(institutionId, proRectorateId);
-        if (!proRectorate.isActive()) {
-            throw new BusinessRuleException("A pró-reitoria está inativa e não pode receber nova nomeação.");
-        }
+                                                       AppointProRectorRequest request) {
+        Institution institution = findInstitution(institutionId);
+        institution.requireActiveForNewLinks();
+        ProRectorate proRectorate = institution.proRectorate(proRectorateId);
+        proRectorate.checkCanAppointProRector(request.name());
 
-        Optional<ProRectorateAppointment> current = appointments.findByProRectorateIdAndEndedAtIsNull(proRectorateId);
-        if (current.isPresent()) {
-            ProRectorateAppointment previous = current.get();
-            if (previous.getProRectorName().equalsIgnoreCase(request.name())) {
-                throw new BusinessRuleException("name", "Esta pessoa já é o pró-reitor vigente.");
-            }
-            Map<String, String> before = values(previous);
-            previous.end(today());
-            // Flush now, for the same reason as in appointRector.
-            appointments.saveAndFlush(previous);
-            publish(OperationType.UPDATE, PRO_RECTORATE_APPOINTMENT, previous.getId(), before, values(previous));
-        }
+        Optional<ProRectorateAppointment> previous = proRectorate.currentAppointment();
+        Map<String, String> previousBefore = previous.map(old -> values(proRectorate, old)).orElse(null);
+        // Same reason as in appointRector: end and flush the current appointment before the insert.
+        proRectorate.endCurrentAppointment(today());
+        institutions.flush();
 
-        ProRectorateAppointment appointment = appointments.save(
-                new ProRectorateAppointment(proRectorateId, request.name(), today()));
-        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(), values(appointment));
+        ProRectorateAppointment appointment = proRectorate.appointProRector(request.name(), today());
+        institutions.flush();
+
+        previous.ifPresent(ended -> publish(OperationType.UPDATE, PRO_RECTORATE_APPOINTMENT, ended.getId(),
+                previousBefore, values(proRectorate, ended)));
+        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
+                values(proRectorate, appointment));
         return details(institution);
     }
 
@@ -238,38 +206,21 @@ public class InstitutionService {
     @Transactional
     public InstitutionDetailsResponse deactivateProRectorate(UUID institutionId, UUID proRectorateId) {
         Institution institution = findInstitution(institutionId);
-        ProRectorate proRectorate = findProRectorate(institutionId, proRectorateId);
-        if (!proRectorate.isActive()) {
-            throw new BusinessRuleException("A pró-reitoria já está inativa.");
-        }
-        Map<String, String> before = values(proRectorate);
+        ProRectorate proRectorate = institution.proRectorate(proRectorateId);
+        Map<String, String> before = values(institution, proRectorate);
         proRectorate.deactivate();
-        publish(OperationType.DEACTIVATE, PRO_RECTORATE, proRectorateId, before, values(proRectorate));
+        publish(OperationType.DEACTIVATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
         return details(institution);
     }
 
-    // ---------------------------------------------------------------- helpers: lookups and rules
+    // ---------------------------------------------------------------- helpers
 
     private Institution findInstitution(UUID institutionId) {
         return institutions.findById(institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("IES não encontrada."));
     }
 
-    /** RN008: an inactive IES does not receive new links. */
-    private Institution findActiveInstitution(UUID institutionId) {
-        Institution institution = findInstitution(institutionId);
-        if (!institution.isActive()) {
-            throw new BusinessRuleException("A IES está inativa e não pode receber novos vínculos.");
-        }
-        return institution;
-    }
-
-    private ProRectorate findProRectorate(UUID institutionId, UUID proRectorateId) {
-        return proRectorates.findByIdAndInstitutionId(proRectorateId, institutionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pró-reitoria não encontrada nesta IES."));
-    }
-
-    /** The acronym identifies the IES, so it is unique ignoring case. */
+    /** The acronym identifies the IES, so it is unique ignoring case. Needs other records: service (D24). */
     private void checkAcronymIsFree(String acronym, UUID currentInstitutionId) {
         boolean taken = currentInstitutionId == null
                 ? institutions.existsByAcronymIgnoreCase(acronym)
@@ -283,12 +234,8 @@ public class InstitutionService {
         return LocalDate.now(clock);
     }
 
-    // ---------------------------------------------------------------- helpers: responses
-
     private InstitutionDetailsResponse details(Institution institution) {
-        UUID institutionId = institution.getId();
-        List<AppointmentResponse> rectorHistory = rectors.findByInstitutionIdOrderByStartedAtDesc(institutionId)
-                .stream()
+        List<AppointmentResponse> rectorHistory = institution.getRectors().stream()
                 .map(rector -> new AppointmentResponse(
                         rector.getId(), rector.getName(), rector.getStartedAt(), rector.getEndedAt()))
                 .toList();
@@ -296,44 +243,35 @@ public class InstitutionService {
                 .filter(rector -> rector.endedAt() == null)
                 .findFirst()
                 .orElse(null);
+        List<ProRectorateResponse> proRectorates = institution.getProRectorates().stream()
+                .map(InstitutionService::proRectorateResponse)
+                .sorted((a, b) -> a.name().compareToIgnoreCase(b.name()))
+                .toList();
 
         return new InstitutionDetailsResponse(
-                institutionId, institution.getAcronym(), institution.getName(),
+                institution.getId(), institution.getAcronym(), institution.getName(),
                 institution.getCentralEmail(), institution.getCentralPhone(),
                 institution.getRegisteredAt(), institution.getStatus(),
-                currentRector, rectorHistory, proRectorateResponses(institutionId));
+                currentRector, rectorHistory, proRectorates);
     }
 
-    private List<ProRectorateResponse> proRectorateResponses(UUID institutionId) {
-        List<ProRectorate> found = proRectorates.findByInstitutionIdOrderByNameAsc(institutionId);
-        if (found.isEmpty()) {
-            return List.of();
-        }
-        Map<UUID, List<AppointmentResponse>> historyByProRectorate = appointments
-                .findByProRectorateIdInOrderByStartedAtDesc(found.stream().map(ProRectorate::getId).toList())
-                .stream()
-                .collect(Collectors.groupingBy(ProRectorateAppointment::getProRectorateId,
-                        Collectors.mapping(appointment -> new AppointmentResponse(
-                                appointment.getId(), appointment.getProRectorName(),
-                                appointment.getStartedAt(), appointment.getEndedAt()), Collectors.toList())));
-
-        return found.stream()
-                .map(proRectorate -> {
-                    List<AppointmentResponse> history = historyByProRectorate.getOrDefault(proRectorate.getId(), List.of());
-                    AppointmentResponse current = history.stream()
-                            .filter(appointment -> appointment.endedAt() == null)
-                            .findFirst()
-                            .orElse(null);
-                    return new ProRectorateResponse(proRectorate.getId(), proRectorate.getName(),
-                            proRectorate.getStatus(), current, history);
-                })
+    private static ProRectorateResponse proRectorateResponse(ProRectorate proRectorate) {
+        List<AppointmentResponse> history = proRectorate.getAppointments().stream()
+                .map(appointment -> new AppointmentResponse(appointment.getId(), appointment.getProRectorName(),
+                        appointment.getStartedAt(), appointment.getEndedAt()))
                 .toList();
+        AppointmentResponse current = history.stream()
+                .filter(appointment -> appointment.endedAt() == null)
+                .findFirst()
+                .orElse(null);
+        return new ProRectorateResponse(proRectorate.getId(), proRectorate.getName(), proRectorate.getStatus(),
+                current, history);
     }
 
-    // ---------------------------------------------------------------- helpers: audit
+    // ---------------------------------------------------------------- audit (RF021)
 
     /**
-     * Publishes the audit event (RF021). The Audit module listens to it (AUD-01).
+     * Publishes the audit event; the Audit module listens to it (AUD-01).
      *
      * <p>The account responsible is still {@code null}: it will come from the logged-in user when
      * authentication exists (IDA cards).
@@ -353,24 +291,24 @@ public class InstitutionService {
                 "status", institution.getStatus());
     }
 
-    private static Map<String, String> values(Rector rector) {
+    private static Map<String, String> values(Institution institution, Rector rector) {
         return auditMap(
-                "institutionId", rector.getInstitutionId(),
+                "institutionId", institution.getId(),
                 "name", rector.getName(),
                 "startedAt", rector.getStartedAt(),
                 "endedAt", rector.getEndedAt());
     }
 
-    private static Map<String, String> values(ProRectorate proRectorate) {
+    private static Map<String, String> values(Institution institution, ProRectorate proRectorate) {
         return auditMap(
-                "institutionId", proRectorate.getInstitutionId(),
+                "institutionId", institution.getId(),
                 "name", proRectorate.getName(),
                 "status", proRectorate.getStatus());
     }
 
-    private static Map<String, String> values(ProRectorateAppointment appointment) {
+    private static Map<String, String> values(ProRectorate proRectorate, ProRectorateAppointment appointment) {
         return auditMap(
-                "proRectorateId", appointment.getProRectorateId(),
+                "proRectorateId", proRectorate.getId(),
                 "proRectorName", appointment.getProRectorName(),
                 "startedAt", appointment.getStartedAt(),
                 "endedAt", appointment.getEndedAt());

@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service.dto;
 
-import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 
 import java.util.List;
 import java.util.UUID;
@@ -13,7 +13,7 @@ import java.util.UUID;
 public record ProRectorateResponse(
         UUID id,
         String name,
-        Status status,
+        RegistrationStatus status,
         AppointmentResponse currentProRector,
         List<AppointmentResponse> proRectorHistory) {
 }

@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
-import br.edu.ucsal.as.scea.academic.persistence.Status;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.InstitutionService;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
@@ -46,7 +46,7 @@ class InstitutionControllerTest {
 
     @Test
     void createReturns201WithTheInstitution() throws Exception {
-        when(service.create(any(CreateInstitutionRequest.class))).thenReturn(details(Status.ACTIVE));
+        when(service.create(any(CreateInstitutionRequest.class))).thenReturn(details(RegistrationStatus.ACTIVE));
 
         mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
                         {"acronym": "UCSal", "name": "Universidade Católica do Salvador",
@@ -97,7 +97,7 @@ class InstitutionControllerTest {
 
     @Test
     void listFiltersByStatus() throws Exception {
-        when(service.list(Status.ACTIVE)).thenReturn(List.of());
+        when(service.search(RegistrationStatus.ACTIVE)).thenReturn(List.of());
 
         mvc.perform(get("/institutions").param("status", "ACTIVE"))
                 .andExpect(status().isOk())
@@ -124,7 +124,7 @@ class InstitutionControllerTest {
 
     @Test
     void appointRectorReturnsTheInstitution() throws Exception {
-        when(service.appointRector(eq(ID), any())).thenReturn(details(Status.ACTIVE));
+        when(service.appointRector(eq(ID), any())).thenReturn(details(RegistrationStatus.ACTIVE));
 
         mvc.perform(put("/institutions/{id}/rector", ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"Maria\"}"))
@@ -132,7 +132,7 @@ class InstitutionControllerTest {
                 .andExpect(jsonPath("$.acronym").value("UCSal"));
     }
 
-    private static InstitutionDetailsResponse details(Status status) {
+    private static InstitutionDetailsResponse details(RegistrationStatus status) {
         return new InstitutionDetailsResponse(ID, "UCSal", "Universidade Católica do Salvador", "contato@ucsal.br",
                 "7132038000", LocalDate.of(2026, 10, 6), status, null, List.of(), List.of());
     }
