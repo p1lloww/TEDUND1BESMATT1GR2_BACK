@@ -80,6 +80,17 @@ class AcademicCenterControllerTest {
     }
 
     @Test
+    void updateRefusesChangingTheInstitution() throws Exception {
+        // D27: the IES of the CA is set on registration and does not change.
+        mvc.perform(put("/academic-centers/{id}", ID).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"institutionId": "%s", "name": "CCET",
+                         "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}""".formatted(INSTITUTION_ID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("institutionId"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void searchFiltersByInstitutionAndStatus() throws Exception {
         when(service.search(INSTITUTION_ID, RegistrationStatus.ACTIVE)).thenReturn(List.of(response()));
 

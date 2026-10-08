@@ -63,7 +63,7 @@ public class AcademicCenterController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Edita os dados cadastrais do CA, inclusive a IES")
+    @Operation(summary = "Edita os dados cadastrais do CA (a IES não muda, D27)")
     public AcademicCenterResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateAcademicCenterRequest request) {
         return service.update(id, request);
     }

@@ -96,21 +96,16 @@ public class AcademicCenterService {
     }
 
     /**
-     * Changes the registration data of the CA (RF010). Moving the CA to another IES is a new link,
-     * so the new IES must be active (RN008).
+     * Changes the registration data of the CA (RF010). The IES is not editable (D27), so an inactive
+     * IES does not block the edit: no new link is created.
      */
     @Transactional
     public AcademicCenterResponse update(UUID centerId, UpdateAcademicCenterRequest request) {
         AcademicCenter center = findCenter(centerId);
-        Institution institution = center.getInstitution();
-        if (!Objects.equals(institution.getId(), request.institutionId())) {
-            institution = findInstitution(request.institutionId());
-            institution.requireActiveForNewLinks();
-        }
-        checkNameIsFree(request.institutionId(), request.name(), centerId);
+        checkNameIsFree(center.getInstitution().getId(), request.name(), centerId);
 
         Map<String, String> before = values(center);
-        center.update(institution, request.name(), request.centralEmail(), request.centralPhone());
+        center.update(request.name(), request.centralEmail(), request.centralPhone());
         publish(OperationType.UPDATE, ACADEMIC_CENTER, centerId, before, values(center));
         return response(center);
     }

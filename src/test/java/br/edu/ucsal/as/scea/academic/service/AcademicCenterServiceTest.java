@@ -126,37 +126,29 @@ class AcademicCenterServiceTest {
     // ---------------------------------------------------------------- update and deactivate
 
     @Test
-    void updateKeepingTheSameInactiveInstitutionIsAllowed() {
+    void updateIsAllowedEvenIfTheInstitutionWasDeactivated() {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         ucsal.deactivate();
 
-        AcademicCenterResponse response = service.update(ccet.getId(), updateRequest(ucsal.getId(), "CCET Novo"));
+        AcademicCenterResponse response = service.update(ccet.getId(), updateRequest("CCET Novo"));
 
         assertThat(response.name()).isEqualTo("CCET Novo");
+        assertThat(response.institutionId()).isEqualTo(ucsal.getId());
         AuditEvent event = capturedEvents().getFirst();
         assertThat(event.oldValues()).containsEntry("name", "CCET");
         assertThat(event.newValues()).containsEntry("name", "CCET Novo");
     }
 
     @Test
-    void movingToAnInactiveInstitutionIsRefused() {
+    void updateChecksTheNameAmongTheOtherCentersOfTheInstitution() {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
-        Institution other = existingInstitution("UFBA");
-        other.deactivate();
+        when(centers.existsByInstitutionIdAndNameIgnoreCaseAndIdNot(ucsal.getId(), "CEDU", ccet.getId()))
+                .thenReturn(true);
 
-        assertThatThrownBy(() -> service.update(ccet.getId(), updateRequest(other.getId(), "CCET")))
-                .isInstanceOf(BusinessRuleException.class);
-        assertThat(ccet.getInstitution()).isSameAs(ucsal);
-    }
-
-    @Test
-    void movingToAnActiveInstitutionChangesTheLink() {
-        AcademicCenter ccet = existingCenter(ucsal, "CCET");
-        Institution other = existingInstitution("UFBA");
-
-        AcademicCenterResponse response = service.update(ccet.getId(), updateRequest(other.getId(), "CCET"));
-
-        assertThat(response.institutionId()).isEqualTo(other.getId());
+        assertThatThrownBy(() -> service.update(ccet.getId(), updateRequest("CEDU")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Já existe um CA com este nome nesta IES.");
+        assertThat(ccet.getName()).isEqualTo("CCET");
     }
 
     @Test
@@ -177,6 +169,28 @@ class AcademicCenterServiceTest {
         assertThatThrownBy(() -> service.get(unknown))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("CA não encontrado.");
+    }
+
+    // ---------------------------------------------------------------- search
+
+    @Test
+    void searchPicksTheQueryByTheFiltersGiven() {
+        AcademicCenter ccet = existingCenter(ucsal, "CCET");
+        when(centers.findAllByOrderByNameAsc()).thenReturn(List.of(ccet));
+        when(centers.findByStatusOrderByNameAsc(RegistrationStatus.ACTIVE)).thenReturn(List.of(ccet));
+        when(centers.findByInstitutionIdOrderByNameAsc(ucsal.getId())).thenReturn(List.of(ccet));
+        when(centers.findByInstitutionIdAndStatusOrderByNameAsc(ucsal.getId(), RegistrationStatus.INACTIVE))
+                .thenReturn(List.of());
+
+        assertThat(service.search(null, null)).extracting(AcademicCenterResponse::name).containsExactly("CCET");
+        assertThat(service.search(null, RegistrationStatus.ACTIVE)).hasSize(1);
+        assertThat(service.search(ucsal.getId(), null)).hasSize(1);
+        assertThat(service.search(ucsal.getId(), RegistrationStatus.INACTIVE)).isEmpty();
+
+        verify(centers).findAllByOrderByNameAsc();
+        verify(centers).findByStatusOrderByNameAsc(RegistrationStatus.ACTIVE);
+        verify(centers).findByInstitutionIdOrderByNameAsc(ucsal.getId());
+        verify(centers).findByInstitutionIdAndStatusOrderByNameAsc(ucsal.getId(), RegistrationStatus.INACTIVE);
     }
 
     // ---------------------------------------------------------------- coordinator (RN004, D19)
@@ -243,8 +257,8 @@ class AcademicCenterServiceTest {
         return new CreateAcademicCenterRequest(institutionId, name, "ccet@ucsal.br", "7132038100");
     }
 
-    private static UpdateAcademicCenterRequest updateRequest(UUID institutionId, String name) {
-        return new UpdateAcademicCenterRequest(institutionId, name, "ccet@ucsal.br", "7132038100");
+    private static UpdateAcademicCenterRequest updateRequest(String name) {
+        return new UpdateAcademicCenterRequest(name, "ccet@ucsal.br", "7132038100");
     }
 
     private Institution existingInstitution(String acronym) {

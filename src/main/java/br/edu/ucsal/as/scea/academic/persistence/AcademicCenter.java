@@ -41,9 +41,9 @@ public class AcademicCenter {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** Required: every CA belongs to exactly one IES (RN003). */
+    /** Required: every CA belongs to exactly one IES (RN003), set on registration only (D27). */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "institution_id", nullable = false)
+    @JoinColumn(name = "institution_id", nullable = false, updatable = false)
     private Institution institution;
 
     @Column(name = "name", nullable = false, length = 150)
@@ -72,17 +72,21 @@ public class AcademicCenter {
     protected AcademicCenter() {
     }
 
-    /** New CA: active and registered on the given date (RF009). */
+    /** New CA: active and registered on the given date (RF009). The IES is fixed from here on (D27). */
     public AcademicCenter(Institution institution, String name, String centralEmail, String centralPhone,
                           LocalDate registeredAt) {
-        update(institution, name, centralEmail, centralPhone);
+        this.institution = Objects.requireNonNull(institution, "institution");
+        update(name, centralEmail, centralPhone);
         this.registeredAt = registeredAt;
         this.status = RegistrationStatus.ACTIVE;
     }
 
-    /** Changes the registration data, including the IES (RF010). Date and status are not edited here. */
-    public void update(Institution institution, String name, String centralEmail, String centralPhone) {
-        this.institution = Objects.requireNonNull(institution, "institution");
+    /**
+     * Changes the registration data (RF010). The IES is not edited: professors and spaces reach it
+     * through the CA, so changing it would move all of them to another IES (D27). Date and status
+     * are not edited here either.
+     */
+    public void update(String name, String centralEmail, String centralPhone) {
         this.name = name;
         this.centralEmail = centralEmail;
         this.centralPhone = centralPhone;

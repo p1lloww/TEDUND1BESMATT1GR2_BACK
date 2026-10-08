@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -22,9 +23,13 @@ import java.util.UUID;
  * appointed (RN004, D19): it maps the existing table and has no registration rules yet.
  * Registration, editing, deactivation with reason (RN009) and the account creation (D15, D25)
  * belong to EST-04, which completes this class.
+ *
+ * <p>{@code @BatchSize}: the coordinators of a list of CAs load their professors in batches, not
+ * one query per professor.
  */
 @Entity
 @Table(name = "academic_professor")
+@BatchSize(size = 50)
 public class Professor {
 
     @Id
