@@ -1,0 +1,154 @@
+%% DOC-04 · Diagrama de Classes: Solicitações (módulo requests)
+%% RF030–RF047, RN015–RN025 · RNF025 · D01, D02, D03, D11, D16, D18, D20, D21, D24
+%% Nomes conforme o glossário (GUIA_DO_SISTEMA.md) e a migration requests (GES-05).
+%% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
+classDiagram
+direction TB
+
+namespace requests.service {
+  class ReservationService {
+    <<service>>
+    +create(CreateReservationRequest request) ReservationResponse
+    +update(UUID reservationId, UpdateReservationRequest request) ReservationResponse
+    +cancel(UUID reservationId) void
+    +approve(UUID reservationId) void
+    +reject(UUID reservationId, String justification) void
+    +confirmRelease(UUID reservationId) void
+    +listPending() List~ReservationResponse~
+  }
+  class SoftwareRequestService {
+    <<service>>
+    +create(CreateSoftwareRequestRequest request) SoftwareRequestResponse
+    +update(UUID softwareRequestId, UpdateSoftwareRequestRequest request) SoftwareRequestResponse
+    +cancel(UUID softwareRequestId) void
+    +approve(UUID softwareRequestId) void
+    +reject(UUID softwareRequestId, String justification) void
+    +markInstalled(UUID softwareRequestId) void
+    +listPending() List~SoftwareRequestResponse~
+  }
+  class RequestReportService {
+    <<service>>
+    +myRequests() List~MyRequestResponse~
+    +collaboratorReport(LocalDate from, LocalDate to) CollaboratorReport
+    +userReport(LocalDate from, LocalDate to) UserReport
+  }
+  class SpaceReservationsQueryImpl {
+    <<service>>
+    +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
+    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+  }
+}
+
+namespace requests.persistence {
+  class Request {
+    <<abstract>>
+    -UUID id
+    -UUID requesterProfessorId
+    -UUID requesterCenterId
+    -LocalDate requestDate
+    -String justification
+    -UUID reviewedByProfessorId
+    -Instant reviewedAt
+    +isAuthor(UUID professorId) boolean
+    +isPending()* boolean
+  }
+  class Reservation {
+    <<entity>>
+    -UUID spaceId
+    -LocalDate usageDate
+    -LocalTime startTime
+    -LocalTime endTime
+    -ReservationStatus status
+    -Instant releasedAt
+    +reschedule(UUID spaceId, LocalDate usageDate, LocalTime startTime, LocalTime endTime) void
+    +approve(UUID reviewerId) void
+    +reject(UUID reviewerId, String justification) void
+    +cancel(UUID requesterId) void
+    +confirmRelease(UUID requesterId) void
+    +overlaps(LocalDate date, LocalTime start, LocalTime end) boolean
+    +isPending() boolean
+  }
+  class SoftwareRequest {
+    <<entity>>
+    -UUID computerLabId
+    -SoftwareRequestStatus status
+    -Instant installedAt
+    +replaceItems(List~SoftwareRequestItem~ items) void
+    +approve(UUID reviewerId) void
+    +reject(UUID reviewerId, String justification) void
+    +cancel(UUID requesterId) void
+    +markInstalled() void
+    +isPending() boolean
+  }
+  class SoftwareRequestItem {
+    <<entity>>
+    -UUID id
+    -String softwareName
+    -String downloadUrl
+    -LicenseType licenseType
+    -String purpose
+  }
+  class ReservationStatus {
+    <<enumeration>>
+    PENDING
+    APPROVED
+    REJECTED
+    CANCELED
+    FINISHED
+  }
+  class SoftwareRequestStatus {
+    <<enumeration>>
+    PENDING
+    APPROVED
+    REJECTED
+    CANCELED
+    INSTALLED
+  }
+}
+
+namespace spaces.api {
+  class SpacesApi {
+    <<interface>>
+    +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+  }
+  class SpaceReservationsQuery {
+    <<interface>>
+    +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
+    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+  }
+  class LicenseType {
+    <<enumeration>>
+    PROPRIETARY
+    FREE
+  }
+}
+
+namespace academic.api {
+  class AcademicApi {
+    <<interface>>
+    +findProfessor(UUID professorId) Optional~ProfessorSummary~
+  }
+}
+
+%% Herança e composição
+Request <|-- Reservation
+Request <|-- SoftwareRequest
+SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
+
+%% Dependências dos services
+ReservationService ..> Reservation : mantém
+SoftwareRequestService ..> SoftwareRequest : mantém
+RequestReportService ..> Request : lê
+ReservationService ..> SpacesApi : espaço existe e está ativo (RN018)
+SoftwareRequestService ..> SpacesApi : laboratório ativo (RN025) e instalação (RF036)
+ReservationService ..> AcademicApi : solicitante e CA (RF039)
+SoftwareRequestService ..> AcademicApi : solicitante e CA
+SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
+
+note for Reservation "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → FINISHED (confirmação de liberação, RN023).<br>Edita e cancela só o autor, enquanto PENDING (RN022).<br>overlaps: início fechado e fim aberto (D02)"
+note for SoftwareRequest "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → INSTALLED. Independe de reserva (D03)"
+note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015)"
+note for SoftwareRequestService "markInstalled (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
+note for RequestReportService "RF037 (colaborador) e RF047 (usuário),<br>filtrados por período; RF042 (minhas solicitações)"
+note for Request "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"
