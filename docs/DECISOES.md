@@ -246,8 +246,8 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - Nenhuma por enquanto. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
 
 ## Pendências internas do grupo
-- ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11) e refletir no Diagrama de Classes (DOC-02).
-- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11) e, no Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.
+- ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11). Diagrama de Classes de Identidade (DOC-02) concluído em 08/10/2026.
+- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
 - **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).
