@@ -53,7 +53,7 @@ Toda resposta de erro tem este corpo (`ApiError`):
 | Campo inválido, JSON malformado, campo desconhecido no JSON, parâmetro ausente ou de tipo errado | 400 |
 | `ResourceNotFoundException` ou endereço inexistente | 404 |
 | Método HTTP errado | 405 |
-| `ConflictException` | 409 |
+| `ConflictException` ou violação de restrição do banco (unique, FK) | 409 |
 | Content-Type diferente de JSON | 415 |
 | `BusinessRuleException` | 422 |
 | Qualquer outro erro | 500 |
@@ -118,4 +118,4 @@ Documente os endpoints com `@Tag` no controller e `@Operation(summary = "...")` 
 - Recursos no plural, em inglês e minúsculas (`/institutions`, `/academic-centers`).
 - Datas e horas no JSON em ISO-8601 (`2026-03-13`, `07:00`). A formatação dd/mm/aaaa é feita no front (RNF005).
 - Campos desconhecidos no JSON são recusados (400), o que evita que o cliente tente preencher campos que não deveria (ex.: `status`, `id`).
-- Inativação é um endpoint próprio (ex.: `PATCH /institutions/{id}/inactivate`). Não existe `DELETE` (D07).
+- Inativação é um endpoint próprio (ex.: `PATCH /institutions/{id}/deactivate`). Não existe `DELETE` (D07).

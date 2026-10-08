@@ -11,6 +11,7 @@ import jakarta.validation.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -150,6 +151,18 @@ public class GlobalExceptionHandler {
         return businessError(HttpStatus.UNPROCESSABLE_CONTENT, ex, request);
     }
 
+    /**
+     * A database constraint (unique, FK, check) refused the operation (RNF026). Services check the
+     * rules first; this covers what slips through, such as two simultaneous registrations.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiError handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        log.warn("Data integrity violation on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        return error(HttpStatus.CONFLICT,
+                "A operação viola uma restrição dos dados (registro duplicado ou vínculo inválido).", request, List.of());
+    }
+
     // ---------------------------------------------------------------- HTTP protocol errors
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -180,7 +193,6 @@ public class GlobalExceptionHandler {
      *
      * <p>Note for the IDA cards: when Spring Security is added, handle {@code AccessDeniedException} (403)
      * and {@code AuthenticationException} (401) in this class, otherwise they end up here as 500.
-     * GES-05 should add a handler for {@code DataIntegrityViolationException} (409).
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest request) {

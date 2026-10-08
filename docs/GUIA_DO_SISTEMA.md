@@ -181,6 +181,8 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Estrutura Acadêmica / Identidade e Acesso / Espaços / Solicitações / Auditoria / núcleo compartilhado | `academic` / `identity` / `spaces` / `requests` / `audit` / `shared` |
 | controle / serviço / persistência | `controller` / `service` / `persistence` |
 | IES, reitor | `Institution`, `rector` |
+| situação do cadastro (ativo / inativo), vigente (reitor, pró-reitor, coordenador) | `RegistrationStatus`, `current` (`isCurrent()`) |
+| relógio da aplicação (data de hoje) | `Clock` (`ClockConfig`) |
 | Pró-reitoria | `ProRectorate` |
 | Centro Acadêmico (CA) | `AcademicCenter` |
 | Curso, turno | `Course`, `Shift` |
