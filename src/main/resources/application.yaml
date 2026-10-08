@@ -47,3 +47,10 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: alpha
     tags-sorter: alpha
+
+# Initial administrator, created on startup when there is none (IDA-01, D15, D25).
+# Values only from the environment, never in the code.
+scea:
+  admin:
+    email: ${SCEA_ADMIN_EMAIL:}
+    password: ${SCEA_ADMIN_PASSWORD:}
