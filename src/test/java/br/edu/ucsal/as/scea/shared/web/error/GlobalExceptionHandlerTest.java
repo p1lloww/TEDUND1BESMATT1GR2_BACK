@@ -3,6 +3,8 @@ package br.edu.ucsal.as.scea.shared.web.error;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.exception.UnauthenticatedException;
+import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import br.edu.ucsal.as.scea.shared.web.sanitization.NoSanitization;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
@@ -17,6 +19,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 // Classes nested in tests are skipped by Spring Boot's component scan, hence the @Import.
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
-@Import(GlobalExceptionHandlerTest.TestController.class)
+@Import({GlobalExceptionHandlerTest.TestController.class, WebSecurityTestConfig.class})
 class GlobalExceptionHandlerTest {
 
     @Autowired
@@ -176,6 +180,33 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void unauthenticatedReturns401WithTheServiceMessage() throws Exception {
+        mvc.perform(get("/test/unauthenticated"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Não autenticado"))
+                .andExpect(jsonPath("$.message").value("E-mail ou senha inválidos."));
+    }
+
+    // ---------------------------------------------------------------- Spring Security inside MVC
+
+    @Test
+    void springAuthenticationExceptionReturns401InsteadOf500() throws Exception {
+        mvc.perform(get("/test/authentication"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Não autenticado"))
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.UNAUTHENTICATED))
+                .andExpect(content().string(not(containsString("SecurityContext"))));
+    }
+
+    @Test
+    void accessDeniedReturns403InsteadOf500() throws Exception {
+        mvc.perform(get("/test/denied"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acesso negado"))
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.ACCESS_DENIED));
+    }
+
+    @Test
     void databaseConstraintViolationReturns409WithoutDetails() throws Exception {
         mvc.perform(get("/test/integrity"))
                 .andExpect(status().isConflict())
@@ -289,6 +320,23 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/integrity")
         public void integrity() {
             throw new DataIntegrityViolationException("duplicate key violates uq_academic_institution_acronym");
+        }
+
+        @GetMapping("/unauthenticated")
+        public void unauthenticated() {
+            throw new UnauthenticatedException("E-mail ou senha inválidos.");
+        }
+
+        /** What method security throws when there is no authenticated account (IDA-03). */
+        @GetMapping("/authentication")
+        public void authentication() {
+            throw new AuthenticationCredentialsNotFoundException("An Authentication object was not found in the SecurityContext");
+        }
+
+        /** What {@code @PreAuthorize} throws when the profile is not enough (IDA-03). */
+        @GetMapping("/denied")
+        public void denied() {
+            throw new AccessDeniedException("Access Denied");
         }
 
         @GetMapping("/error")
