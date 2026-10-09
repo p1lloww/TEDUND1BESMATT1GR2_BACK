@@ -7,7 +7,7 @@ Back-end do **SCEA — Sistema de Controle de Espaços Acadêmicos** (TED de Arq
 | Linguagem | Java 21 |
 | Framework | Spring Boot 4.1 (Spring MVC, Bean Validation) |
 | Build | Maven (wrapper incluso: `./mvnw`) |
-| Banco | PostgreSQL (entra no GES-05; hoje a aplicação sobe sem banco) |
+| Banco | PostgreSQL 17 (Docker Compose) |
 | Comunicação | REST/JSON (RNF021) |
 
 ## Documentação
@@ -85,3 +85,27 @@ Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para 
 - Tarefas no GitHub Project **SCEA - TED GR2**. Título das issues: `[CÓD] título`.
 - A `main` é protegida: crie uma branch (`feat/CÓD-descricao`, `fix/...`, `docs/...`), abra um PR com `Closes #N` e peça 1 aprovação.
 - Rode `./mvnw verify` antes de abrir o PR.
+
+## Pipeline (CI)
+
+Todo PR, e todo push na `main`, roda o workflow [CI](.github/workflows/ci.yml) no GitHub Actions:
+
+```
+PR aberto ou atualizado
+   │
+   ▼
+sobe o PostgreSQL (mesmo docker-compose do desenvolvimento local)
+   │
+   ▼
+./mvnw verify ──▶ compila ──▶ roda todos os testes (inclusive os que usam o banco real)
+   │
+   ▼
+JaCoCo ──▶ tabela de cobertura por módulo ──▶ comentário no PR + resumo da execução
+```
+
+Como ler o resultado no PR:
+
+- **Check "CI / Build e testes"** no fim do PR: verde significa que compilou e todos os testes passaram. Vermelho bloqueia o merge, porque o check é obrigatório na `main`.
+- **Se ficou vermelho**, clique em *Details* e abra o passo que falhou. "Build e testes" mostra o erro de compilação ou o teste que quebrou (procure `FAIL` ou `ERROR`). Os relatórios dos testes ficam no artifact `relatorio-testes`, no resumo da execução, e os logs do banco no passo "Logs do PostgreSQL".
+- **Comentário "Cobertura de testes (JaCoCo)"**: o bot cria um único comentário e o atualiza a cada push. A coluna *Linhas* mostra quanto do código os testes executam; *Desvios* mostra quantos caminhos de `if`/`switch` foram percorridos. Não há meta mínima. O revisor acompanha principalmente a linha **Solicitações** (regras de sobreposição e aprovação, SOL-11) e se a cobertura do módulo alterado caiu.
+- **Relatório completo**, classe a classe e linha a linha: baixe o artifact `relatorio-cobertura` no resumo da execução e abra o `index.html`. Localmente, ele fica em `target/site/jacoco/index.html` depois do `./mvnw verify`.
