@@ -54,3 +54,8 @@ scea:
   admin:
     email: ${SCEA_ADMIN_EMAIL:}
     password: ${SCEA_ADMIN_PASSWORD:}
+  # JWT signed with HS256 (IDA-02, D09). The secret only from the environment, at least 32 bytes.
+  # The expiration is an ISO-8601 duration (PT1H = 1 hour); logout and revocation are IDA-04.
+  jwt:
+    secret: ${SCEA_JWT_SECRET:}
+    expiration: ${SCEA_JWT_EXPIRATION:PT1H}

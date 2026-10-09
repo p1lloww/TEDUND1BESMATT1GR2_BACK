@@ -7,9 +7,11 @@ import br.edu.ucsal.as.scea.academic.service.dto.AssignCoordinatorRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateAcademicCenterRequest;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The service is a mock; its rules are tested in {@code AcademicCenterServiceTest}.
  */
 @WebMvcTest(AcademicCenterController.class)
+@Import(WebSecurityTestConfig.class)
 class AcademicCenterControllerTest {
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000002");

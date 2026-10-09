@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.shared.exception.BusinessException;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.exception.UnauthenticatedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -15,6 +16,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.ErrorResponse;
@@ -45,7 +48,12 @@ import java.util.stream.Collectors;
  * detail (stack trace, SQL, class names) is sent to the client; unexpected errors are logged.
  *
  * <p>Services report refusals with {@link BusinessRuleException} (422), {@link ConflictException}
- * (409) or {@link ResourceNotFoundException} (404). Controllers do not catch them.
+ * (409), {@link ResourceNotFoundException} (404) or {@link UnauthenticatedException} (401).
+ * Controllers do not catch them.
+ *
+ * <p>Only exceptions raised inside Spring MVC get here. A request refused by the Spring Security
+ * filters (e.g. invalid token) never reaches a controller: {@code shared.security.ApiErrorSecurityHandler}
+ * writes the same {@link ApiError} for those.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -56,6 +64,8 @@ public class GlobalExceptionHandler {
     static final String INVALID_BODY = "O corpo da requisição está ausente ou não é um JSON válido.";
     static final String UNKNOWN_FIELDS = "O corpo da requisição contém campos não reconhecidos.";
     static final String INTERNAL_ERROR = "Ocorreu um erro interno no servidor. Tente novamente mais tarde.";
+    public static final String UNAUTHENTICATED = "Autenticação necessária. Faça login novamente.";
+    public static final String ACCESS_DENIED = "Você não tem permissão para esta operação.";
 
     private static final Comparator<String> NULLS_FIRST = Comparator.nullsFirst(Comparator.naturalOrder());
 
@@ -151,6 +161,28 @@ public class GlobalExceptionHandler {
         return businessError(HttpStatus.UNPROCESSABLE_CONTENT, ex, request);
     }
 
+    @ExceptionHandler(UnauthenticatedException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ApiError handleUnauthenticated(UnauthenticatedException ex, HttpServletRequest request) {
+        return businessError(HttpStatus.UNAUTHORIZED, ex, request);
+    }
+
+    // ---------------------------------------------------------------- Spring Security inside MVC
+
+    /** Authentication required by a check inside MVC, e.g. method security without a token (IDA-03). */
+    @ExceptionHandler(AuthenticationException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ApiError handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, UNAUTHENTICATED, request, List.of());
+    }
+
+    /** Authenticated, but the profile does not allow it, e.g. {@code @PreAuthorize} (IDA-03, RNF010). */
+    @ExceptionHandler(AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiError handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, ACCESS_DENIED, request, List.of());
+    }
+
     /**
      * A database constraint (unique, FK, check) refused the operation (RNF026). Services check the
      * rules first; this covers what slips through, such as two simultaneous registrations.
@@ -190,9 +222,6 @@ public class GlobalExceptionHandler {
     /**
      * Last resort. Spring exceptions that already carry a 4xx status (e.g. {@code ResponseStatusException})
      * keep it; everything else becomes a 500 with no details for the client and a full log on the server.
-     *
-     * <p>Note for the IDA cards: when Spring Security is added, handle {@code AccessDeniedException} (403)
-     * and {@code AuthenticationException} (401) in this class, otherwise they end up here as 500.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest request) {
@@ -217,7 +246,8 @@ public class GlobalExceptionHandler {
         return error(status, ex.getMessage(), request, fields);
     }
 
-    private ApiError error(HttpStatus status, String message, HttpServletRequest request, List<FieldMessage> fields) {
+    /** Also used by the Spring Security handlers, so errors from the filters have the same format. */
+    public static ApiError error(HttpStatus status, String message, HttpServletRequest request, List<FieldMessage> fields) {
         List<FieldMessage> sorted = fields.stream()
                 .sorted(Comparator.comparing(FieldMessage::field, NULLS_FIRST)
                         .thenComparing(FieldMessage::message, NULLS_FIRST))
