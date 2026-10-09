@@ -3,6 +3,7 @@ package br.edu.ucsal.as.scea.academic.service;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.CenterCoordinator;
+import br.edu.ucsal.as.scea.academic.persistence.CourseRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
@@ -63,6 +64,8 @@ class AcademicCenterServiceTest {
     @Mock
     private ProfessorRepository professors;
     @Mock
+    private CourseRepository courses;
+    @Mock
     private ApplicationEventPublisher events;
 
     private AcademicCenterService service;
@@ -71,7 +74,7 @@ class AcademicCenterServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new AcademicCenterService(centers, institutions, professors, events, clock);
+        service = new AcademicCenterService(centers, institutions, professors, courses, events, clock);
         when(centers.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
         ucsal = existingInstitution("UCSal");
     }
@@ -170,6 +173,19 @@ class AcademicCenterServiceTest {
         assertThatThrownBy(() -> service.deactivate(ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA tem docentes ativos (3). Inative-os antes de inativar o CA.");
+        assertThat(ccet.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void deactivateIsRefusedWhileTheCenterHasActiveCourses() {
+        // D28 (EST-03): no cascade; each course is deactivated first.
+        AcademicCenter ccet = existingCenter(ucsal, "CCET");
+        when(courses.countByCenterIdAndStatus(ccet.getId(), RegistrationStatus.ACTIVE)).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O CA tem cursos ativos (2). Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
         verify(events, never()).publishEvent(any());
     }
