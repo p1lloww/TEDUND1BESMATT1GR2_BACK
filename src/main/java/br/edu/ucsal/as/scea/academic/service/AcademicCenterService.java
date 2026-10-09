@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.CenterCoordinator;
@@ -50,14 +51,17 @@ public class AcademicCenterService {
     private final ProfessorRepository professors;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final CenterSpacesQuery centerSpacesQuery;
 
     public AcademicCenterService(AcademicCenterRepository centers, InstitutionRepository institutions,
-                                 ProfessorRepository professors, ApplicationEventPublisher events, Clock clock) {
+                                 ProfessorRepository professors, ApplicationEventPublisher events, Clock clock,
+                                 CenterSpacesQuery centerSpacesQuery) {
         this.centers = centers;
         this.institutions = institutions;
         this.professors = professors;
         this.events = events;
         this.clock = clock;
+        this.centerSpacesQuery = centerSpacesQuery;
     }
 
     // ---------------------------------------------------------------- queries
@@ -113,8 +117,8 @@ public class AcademicCenterService {
 
     /**
      * Deactivates the CA (RF011). Nothing is deleted (D07, RN007). Refused while the CA has active
-     * professors: they are deactivated first, each with its reason (D28, RN009). Courses (EST-03) and
-     * spaces (ESP-01) join this check when they exist.
+     * professors or active spaces: they are deactivated first, each with its reason (D28, RN009, RF029).
+     * Courses (EST-03) join this check when they exist.
      */
     @Transactional
     public AcademicCenterResponse deactivate(UUID centerId) {
@@ -123,6 +127,9 @@ public class AcademicCenterService {
         if (activeProfessors > 0) {
             throw new BusinessRuleException("O CA tem docentes ativos (" + activeProfessors
                     + "). Inative-os antes de inativar o CA.");
+        }
+        if (centerSpacesQuery.hasActiveSpaces(centerId)) {
+            throw new BusinessRuleException("O CA tem espaços acadêmicos ativos. Inative-os antes de inativar o CA.");
         }
         Map<String, String> before = values(center);
         center.deactivate();

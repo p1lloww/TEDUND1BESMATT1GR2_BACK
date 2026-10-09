@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.academic.service;
 
 import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,5 +23,11 @@ class AcademicApiImpl implements AcademicApi {
     @Transactional(readOnly = true)
     public Optional<UUID> findCenterInstitutionId(UUID centerId) {
         return centers.findInstitutionIdById(centerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isCenterActive(UUID centerId) {
+        return centers.findById(centerId).map(AcademicCenter::isActive).orElse(false);
     }
 }
