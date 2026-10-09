@@ -243,6 +243,18 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF010 e RN003 (sem mudança de texto: RN003 já diz "uma única IES").
 - **Situação:** fechada.
 
+## D28 — Inativação sem cascata: recusada enquanto houver vínculos ativos
+- **Origem:** revisão do PR #79 (EST-02) em 08/10/2026. O RN008 diz que um cadastro inativo não recebe vínculos novos, mas não diz o que acontece com os vínculos que já existem. Inativar o CA só trocava o status: docentes, cursos e espaços continuavam ativos, os docentes faziam login e reservavam, e o espaço seguia recebendo reservas numa Escola inativa. O mesmo acontecia com a IES e os seus CAs.
+- **Opções avaliadas:** (1) nada muda, só o próprio cadastro é inativado; (2) recusar a inativação enquanto houver vínculos ativos; (3) cascata automática, inativando tudo abaixo.
+- **Decisão (08/10/2026, Robson):** opção 2. A inativação é feita de baixo para cima, e o back-end recusa (422) a inativação enquanto houver vínculos ativos, informando o que falta inativar:
+  - **IES:** recusada enquanto tiver CA ativo.
+  - **CA:** recusada enquanto tiver docente, curso ou espaço acadêmico ativo.
+- **Por que não a cascata:** inativar docente exige motivo do administrador (RN009) e tira o login (D15); inativar espaço é do colaborador, com motivo e alerta das reservas futuras (RF029, D10). Uma cascata passaria por cima dessas regras, e um clique errado derrubaria o acesso de vários docentes de uma vez.
+- **Espaços sem ciclo:** Estrutura Acadêmica não pode depender de Espaços (D16). A checagem de espaços segue a inversão de dependência da D18: Estrutura Acadêmica define a porta `CenterSpacesQuery` em `academic.api` e o módulo Espaços a implementa.
+- **Implementação por partes:** cada checagem entra com o card que cria o vínculo, porque antes dele o vínculo não pode existir. IES com CA ativo e CA com docente ativo: PR da D28 (a `Professor` mínima da EST-02 já tem status). CA com curso ativo: EST-03. CA com espaço ativo (porta e implementação): ESP-01.
+- **Documento:** RF008, RF011, RN007, RN008 (sem mudança de texto).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -257,6 +269,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **08/10/2026 — D28 nova:** inativação de IES e CA recusada enquanto houver vínculos ativos, de baixo para cima e sem cascata; espaços pela porta `CenterSpacesQuery` (inversão de dependência, como na D18).
 - **08/10/2026 — D27 nova:** a IES do CA é definida no cadastro e não muda (PR #79, EST-02).
 - **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).
 - **07/10/2026 — D25 nova:** convite e redefinição de senha por e-mail (link com token de uso único; Mailpit no compose); D15 parcialmente substituída (senha temporária, troca obrigatória e redefinição pelo administrador). Documento de Requisitos v1.2.

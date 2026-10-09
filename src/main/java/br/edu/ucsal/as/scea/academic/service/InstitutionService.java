@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.ProRectorate;
@@ -18,6 +20,7 @@ import br.edu.ucsal.as.scea.academic.service.dto.RenameProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.UpdateInstitutionRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,9 +39,10 @@ import java.util.UUID;
 /**
  * Use cases of the IES, its rector and its pro-rectorates (EST-01, DOC-01).
  *
- * <p>Requirements: RF004 to RF008, RN001, RN002, RN007, RN008. Decisions: D04, D07, D24.
+ * <p>Requirements: RF004 to RF008, RN001, RN002, RN007, RN008. Decisions: D04, D07, D24, D28.
  * The rules that depend only on the IES are in {@link Institution} (D24); here stay the ones that
- * need other records (unique acronym), the transaction and the {@link AuditEvent} of every change (RF021).
+ * need other records (unique acronym, no active CA on deactivation, D28), the transaction and the
+ * {@link AuditEvent} of every change (RF021).
  */
 @Service
 public class InstitutionService {
@@ -49,11 +53,14 @@ public class InstitutionService {
     private static final String PRO_RECTORATE_APPOINTMENT = "ProRectorateAppointment";
 
     private final InstitutionRepository institutions;
+    private final AcademicCenterRepository centers;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public InstitutionService(InstitutionRepository institutions, ApplicationEventPublisher events, Clock clock) {
+    public InstitutionService(InstitutionRepository institutions, AcademicCenterRepository centers,
+                              ApplicationEventPublisher events, Clock clock) {
         this.institutions = institutions;
+        this.centers = centers;
         this.events = events;
         this.clock = clock;
     }
@@ -110,10 +117,14 @@ public class InstitutionService {
         return details(institution);
     }
 
-    /** Deactivates the IES (RF008). Nothing is deleted (D07, RN007). */
+    /**
+     * Deactivates the IES (RF008). Nothing is deleted (D07, RN007). Refused while the IES has active
+     * CAs: they are deactivated first, bottom up (D28).
+     */
     @Transactional
     public InstitutionDetailsResponse deactivate(UUID institutionId) {
         Institution institution = findInstitution(institutionId);
+        checkNoActiveCenters(institutionId);
         Map<String, String> before = values(institution);
         institution.deactivate();
         publish(OperationType.DEACTIVATE, INSTITUTION, institutionId, before, values(institution));
@@ -227,6 +238,16 @@ public class InstitutionService {
                 : institutions.existsByAcronymIgnoreCaseAndIdNot(acronym, currentInstitutionId);
         if (taken) {
             throw new ConflictException("acronym", "Já existe uma IES com esta sigla.");
+        }
+    }
+
+    /** D28: no cascade; the active CAs are listed so the administrator knows what to deactivate first. */
+    private void checkNoActiveCenters(UUID institutionId) {
+        List<String> active = centers.findByInstitutionIdAndStatusOrderByNameAsc(institutionId, RegistrationStatus.ACTIVE)
+                .stream().map(AcademicCenter::getName).toList();
+        if (!active.isEmpty()) {
+            throw new BusinessRuleException("A IES tem CAs ativos (" + String.join(", ", active)
+                    + "). Inative-os antes de inativar a IES.");
         }
     }
 
