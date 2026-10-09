@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.ProRectorate;
@@ -59,6 +61,8 @@ class InstitutionServiceTest {
     @Mock
     private InstitutionRepository institutions;
     @Mock
+    private AcademicCenterRepository centers;
+    @Mock
     private ApplicationEventPublisher events;
 
     private InstitutionService service;
@@ -66,7 +70,7 @@ class InstitutionServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new InstitutionService(institutions, events, clock);
+        service = new InstitutionService(institutions, centers, events, clock);
         when(institutions.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
     }
 
@@ -138,6 +142,22 @@ class InstitutionServiceTest {
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.INACTIVE);
         assertThat(capturedEvents().getFirst().operationType()).isEqualTo(OperationType.DEACTIVATE);
+    }
+
+    @Test
+    void deactivateIsRefusedWhileTheInstitutionHasActiveCenters() {
+        // D28: no cascade; the active CAs are deactivated first.
+        Institution institution = existingInstitution();
+        when(centers.findByInstitutionIdAndStatusOrderByNameAsc(institution.getId(), RegistrationStatus.ACTIVE))
+                .thenReturn(List.of(
+                        new AcademicCenter(institution, "CCET", "ccet@ucsal.br", "7132038100", TODAY),
+                        new AcademicCenter(institution, "CEDU", "cedu@ucsal.br", "7132038200", TODAY)));
+
+        assertThatThrownBy(() -> service.deactivate(institution.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A IES tem CAs ativos (CCET, CEDU). Inative-os antes de inativar a IES.");
+        assertThat(institution.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
     }
 
     @Test

@@ -162,6 +162,19 @@ class AcademicCenterServiceTest {
     }
 
     @Test
+    void deactivateIsRefusedWhileTheCenterHasActiveProfessors() {
+        // D28: no cascade; each professor is deactivated first, with its reason (RN009).
+        AcademicCenter ccet = existingCenter(ucsal, "CCET");
+        when(professors.countByCenterIdAndStatus(ccet.getId(), RegistrationStatus.ACTIVE)).thenReturn(3L);
+
+        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O CA tem docentes ativos (3). Inative-os antes de inativar o CA.");
+        assertThat(ccet.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
     void unknownCenterReturnsNotFound() {
         UUID unknown = UUID.randomUUID();
         when(centers.findById(unknown)).thenReturn(Optional.empty());

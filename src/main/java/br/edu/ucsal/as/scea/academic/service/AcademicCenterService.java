@@ -15,6 +15,7 @@ import br.edu.ucsal.as.scea.academic.service.dto.CreateAcademicCenterRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.UpdateAcademicCenterRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,7 +34,7 @@ import java.util.UUID;
 /**
  * Use cases of the Academic Center and its coordinator (EST-02, DOC-01).
  *
- * <p>Requirements: RF009 to RF011, RN003, RN004, RN007, RN008. Decisions: D05, D07, D19, D24.
+ * <p>Requirements: RF009 to RF011, RN003, RN004, RN007, RN008. Decisions: D05, D07, D19, D24, D27, D28.
  * The rules that depend only on the CA are in {@link AcademicCenter} (D24); here stay the ones that
  * need other records (active IES, unique name in the IES, the professor), the transaction and the
  * {@link AuditEvent} of every change (RF021).
@@ -110,10 +111,19 @@ public class AcademicCenterService {
         return response(center);
     }
 
-    /** Deactivates the CA (RF011). Nothing is deleted (D07, RN007). */
+    /**
+     * Deactivates the CA (RF011). Nothing is deleted (D07, RN007). Refused while the CA has active
+     * professors: they are deactivated first, each with its reason (D28, RN009). Courses (EST-03) and
+     * spaces (ESP-01) join this check when they exist.
+     */
     @Transactional
     public AcademicCenterResponse deactivate(UUID centerId) {
         AcademicCenter center = findCenter(centerId);
+        long activeProfessors = professors.countByCenterIdAndStatus(centerId, RegistrationStatus.ACTIVE);
+        if (activeProfessors > 0) {
+            throw new BusinessRuleException("O CA tem docentes ativos (" + activeProfessors
+                    + "). Inative-os antes de inativar o CA.");
+        }
         Map<String, String> before = values(center);
         center.deactivate();
         publish(OperationType.DEACTIVATE, ACADEMIC_CENTER, centerId, before, values(center));
