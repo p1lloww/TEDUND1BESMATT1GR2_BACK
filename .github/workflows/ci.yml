@@ -1,0 +1,78 @@
+# PR pipeline (QUA-07): build, tests against a real PostgreSQL and coverage report.
+# Runs on every PR and on every push to main. How to read the result: README, "Pipeline (CI)".
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write # coverage comment on the PR
+
+# A new push to the same PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Same database as local development: docker-compose.yml + override (port on 127.0.0.1)
+      # and the init script that creates the application user. Test-only passwords from .env.example.
+      - name: Sobe o PostgreSQL
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait db
+
+      - name: Build e testes
+        run: ./mvnw -B verify
+
+      - name: Resumo de cobertura
+        id: coverage
+        if: ${{ !cancelled() && hashFiles('target/site/jacoco/jacoco.csv') != '' }}
+        run: |
+          python3 .github/scripts/coverage_summary.py target/site/jacoco/jacoco.csv > coverage.md
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      # One comment per PR, updated on each push.
+      - name: Comenta a cobertura no PR
+        if: ${{ github.event_name == 'pull_request' && steps.coverage.outcome == 'success' }}
+        uses: marocchino/sticky-pull-request-comment@v3
+        with:
+          header: cobertura
+          path: coverage.md
+
+      - name: Publica o relatório de cobertura
+        if: ${{ steps.coverage.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-cobertura
+          path: target/site/jacoco/
+          retention-days: 14
+
+      - name: Publica os relatórios dos testes que falharam
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-testes
+          path: target/surefire-reports/
+          retention-days: 14
+
+      - name: Logs do PostgreSQL
+        if: ${{ failure() }}
+        run: docker compose logs db
