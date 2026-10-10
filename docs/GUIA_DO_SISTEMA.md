@@ -197,6 +197,9 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
 | API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
 | tipo de espaço: laboratório / sala / auditório (RN011) | `LABORATORY` / `ROOM` / `AUDITORIUM` |
+| situação do cadastro do espaço (ACTIVE = "disponível", RN012) | `SpaceStatus`: `ACTIVE` / `INACTIVE` |
+| quem opera em Espaços (conta e CA do colaborador, RN015) | `SpaceActor` |
+| consulta de espaços ativos do CA (porta de Estrutura, implementada em Espaços, D28) | `CenterSpacesQuery`, `CenterSpacesQueryImpl` |
 | tipo de computador, software instalado | `ComputerType`, `InstalledSoftware` |
 | tipo do software: Proprietário / Software Livre (RN014) | `LicenseType`: `PROPRIETARY` / `FREE` |
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |

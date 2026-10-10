@@ -1,0 +1,235 @@
+package br.edu.ucsal.as.scea.spaces.service;
+
+import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
+import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.persistence.Space;
+import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
+import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
+import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
+import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Use cases of the academic space (ESP-01) with the repository and the public API of Academic
+ * Structure replaced by mocks: no database. The rules kept by the entity are tested in {@code SpaceTest}.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class SpaceServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("America/Bahia");
+    private static final LocalDate TODAY = LocalDate.of(2026, 10, 9);
+    private static final UUID CENTER = UUID.randomUUID();
+
+    @Mock
+    private SpaceRepository spaces;
+    @Mock
+    private AcademicApi academic;
+    @Mock
+    private ApplicationEventPublisher events;
+
+    private SpaceService service;
+
+    /** Test double of the collaborator's scope (RN015) until EST-04 and IDA-07 connect it. */
+    private final SpaceActor collaborator = new SpaceActor(UUID.randomUUID(), CENTER);
+    private final SpaceActor otherCenterCollaborator = new SpaceActor(UUID.randomUUID(), UUID.randomUUID());
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
+        service = new SpaceService(spaces, academic, events, clock);
+        when(spaces.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
+        when(academic.isCenterActive(CENTER)).thenReturn(true);
+    }
+
+    // ---------------------------------------------------------------- create
+
+    @Test
+    void createRegistersActiveSpaceTodayAndPublishesAudit() {
+        SpaceResponse response = service.create(collaborator, createRequest(CENTER, "LAB-01"));
+
+        assertThat(response.status()).isEqualTo(SpaceStatus.ACTIVE);
+        assertThat(response.registeredAt()).isEqualTo(TODAY);
+        assertThat(response.id()).isNotNull();
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.CREATE);
+        assertThat(event.entityType()).isEqualTo("Space");
+        assertThat(event.userId()).isEqualTo(collaborator.accountId());
+        assertThat(event.newValues()).containsEntry("acronym", "LAB-01").containsEntry("type", "LABORATORY");
+    }
+
+    @Test
+    void inactiveCenterDoesNotReceiveNewSpace() {
+        // RN008
+        when(academic.isCenterActive(CENTER)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(collaborator, createRequest(CENTER, "LAB-01")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O centro acadêmico não existe ou está inativo.");
+        verify(spaces, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void collaboratorCannotCreateInAnotherCenter() {
+        // RN015
+        assertThatThrownBy(() -> service.create(otherCenterCollaborator, createRequest(CENTER, "LAB-01")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
+        verify(spaces, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void acronymIsUniqueInTheCenterIgnoringCase() {
+        when(spaces.existsByAcademicCenterIdAndAcronymIgnoreCase(CENTER, "lab-01")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(collaborator, createRequest(CENTER, "lab-01")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Já existe um espaço com esta sigla neste centro acadêmico.");
+        verify(spaces, never()).saveAndFlush(any());
+    }
+
+    // ---------------------------------------------------------------- update
+
+    @Test
+    void updatePublishesOldAndNewValuesAndKeepsTheType() {
+        Space lab = existingSpace("LAB-01");
+
+        SpaceResponse response = service.update(collaborator, lab.getId(), updateRequest("LAB-02"));
+
+        assertThat(response.acronym()).isEqualTo("LAB-02");
+        assertThat(response.type()).isEqualTo(SpaceType.LABORATORY);
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.oldValues()).containsEntry("acronym", "LAB-01");
+        assertThat(event.newValues()).containsEntry("acronym", "LAB-02");
+    }
+
+    @Test
+    void updateRefusesAcronymOfAnotherSpaceOfTheCenter() {
+        Space lab = existingSpace("LAB-01");
+        when(spaces.existsByAcademicCenterIdAndAcronymIgnoreCaseAndIdNot(CENTER, "LAB-02", lab.getId()))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(collaborator, lab.getId(), updateRequest("LAB-02")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Já existe um espaço com esta sigla neste centro acadêmico.");
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void collaboratorCannotUpdateSpaceOfAnotherCenter() {
+        // RN015
+        Space lab = existingSpace("LAB-01");
+
+        assertThatThrownBy(() -> service.update(otherCenterCollaborator, lab.getId(), updateRequest("LAB-02")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
+        assertThat(lab.getAcronym()).isEqualTo("LAB-01");
+    }
+
+    @Test
+    void unknownSpaceReturnsNotFound() {
+        UUID unknown = UUID.randomUUID();
+        when(spaces.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(collaborator, unknown, updateRequest("LAB-02")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Espaço não encontrado.");
+    }
+
+    // ---------------------------------------------------------------- deactivate (RF029)
+
+    @Test
+    void deactivateStoresTheReasonAndPublishesDeactivate() {
+        Space lab = existingSpace("LAB-01");
+
+        SpaceResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção");
+
+        assertThat(response.status()).isEqualTo(SpaceStatus.INACTIVE);
+        assertThat(response.inactivationReason()).isEqualTo("Manutenção");
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.DEACTIVATE);
+        assertThat(event.oldValues()).containsEntry("status", "ACTIVE").doesNotContainKey("inactivationReason");
+        assertThat(event.newValues()).containsEntry("status", "INACTIVE").containsEntry("inactivationReason", "Manutenção");
+    }
+
+    @Test
+    void deactivateWithoutReasonIsRefused() {
+        Space lab = existingSpace("LAB-01");
+
+        assertThatThrownBy(() -> service.deactivate(collaborator, lab.getId(), " "))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Informe o motivo da inativação.");
+        assertThat(lab.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void collaboratorCannotDeactivateSpaceOfAnotherCenter() {
+        // RN015
+        Space lab = existingSpace("LAB-01");
+
+        assertThatThrownBy(() -> service.deactivate(otherCenterCollaborator, lab.getId(), "Manutenção"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(lab.isActive()).isTrue();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static CreateSpaceRequest createRequest(UUID centerId, String acronym) {
+        return new CreateSpaceRequest(centerId, acronym, "Laboratório 1", SpaceType.LABORATORY, null, 30, "Bloco A");
+    }
+
+    private static UpdateSpaceRequest updateRequest(String acronym) {
+        return new UpdateSpaceRequest(acronym, "Laboratório 2", "Com projetor", 25, "Bloco B");
+    }
+
+    private Space existingSpace(String acronym) {
+        Space space = withId(Space.create(CENTER, acronym, "Laboratório 1", SpaceType.LABORATORY, null, 30,
+                "Bloco A", TODAY.minusMonths(1)));
+        when(spaces.findById(space.getId())).thenReturn(Optional.of(space));
+        return space;
+    }
+
+    /** Simulates the id that JPA would generate. */
+    private static <T> T withId(T entity) {
+        if (ReflectionTestUtils.getField(entity, "id") == null) {
+            ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
+        }
+        return entity;
+    }
+
+    private AuditEvent capturedEvent() {
+        ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(events).publishEvent(captor.capture());
+        return captor.getValue();
+    }
+}

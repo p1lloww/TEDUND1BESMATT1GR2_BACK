@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.CenterCoordinator;
@@ -67,6 +68,8 @@ class AcademicCenterServiceTest {
     private CourseRepository courses;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private CenterSpacesQuery centerSpacesQuery;
 
     private AcademicCenterService service;
     private Institution ucsal;
@@ -74,7 +77,8 @@ class AcademicCenterServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new AcademicCenterService(centers, institutions, professors, courses, events, clock);
+        service = new AcademicCenterService(centers, institutions, professors, courses, events, clock,
+                centerSpacesQuery);
         when(centers.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
         ucsal = existingInstitution("UCSal");
     }
@@ -186,6 +190,19 @@ class AcademicCenterServiceTest {
         assertThatThrownBy(() -> service.deactivate(ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA tem cursos ativos (2). Inative-os antes de inativar o CA.");
+        assertThat(ccet.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void deactivateIsRefusedWhileTheCenterHasActiveSpaces() {
+        // D28: the spaces are deactivated first by the collaborator (RF029).
+        AcademicCenter ccet = existingCenter(ucsal, "CCET");
+        when(centerSpacesQuery.hasActiveSpaces(ccet.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O CA tem espaços acadêmicos ativos. Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
         verify(events, never()).publishEvent(any());
     }
