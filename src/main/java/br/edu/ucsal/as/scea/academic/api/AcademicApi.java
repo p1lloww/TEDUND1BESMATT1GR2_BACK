@@ -6,8 +6,8 @@ import java.util.UUID;
 /**
  * Public API of the Academic Structure module for the other modules (D16, DOC-01).
  *
- * <p>Spaces and Requests use it to restrict the user to the spaces of their own IES (RN030, D26).
- * Other methods ({@code findProfessor}) come with the cards that need them.
+ * <p>Spaces and Requests use it to restrict the user to the spaces of their own IES (RN030, D26)
+ * and the collaborator to the spaces of their own CA (RN015).
  */
 public interface AcademicApi {
 
@@ -23,4 +23,12 @@ public interface AcademicApi {
      * linking a new space to a CA (ESP-01).
      */
     boolean isCenterActive(UUID centerId);
+
+    /**
+     * Academic Center of an active professor (RN006). Spaces uses it to find the CA of the
+     * logged-in collaborator (RN015).
+     *
+     * @return empty when the professor does not exist or is inactive
+     */
+    Optional<UUID> findActiveProfessorCenterId(UUID professorId);
 }
