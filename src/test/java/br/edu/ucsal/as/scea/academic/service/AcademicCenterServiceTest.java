@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.CenterCoordinator;
@@ -17,7 +18,6 @@ import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
-import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,6 +67,7 @@ class AcademicCenterServiceTest {
     private ApplicationEventPublisher events;
     @Mock
     private CenterSpacesQuery centerSpacesQuery;
+
     private AcademicCenterService service;
     private Institution ucsal;
 
@@ -174,8 +175,8 @@ class AcademicCenterServiceTest {
                 .hasMessage("O CA tem docentes ativos (3). Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
         verify(events, never()).publishEvent(any());
-
     }
+
     @Test
     void deactivateIsRefusedWhileTheCenterHasActiveSpaces() {
         // D28: the spaces are deactivated first by the collaborator (RF029).
@@ -184,7 +185,7 @@ class AcademicCenterServiceTest {
 
         assertThatThrownBy(() -> service.deactivate(ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("espaços acadêmicos ativos");
+                .hasMessage("O CA tem espaços acadêmicos ativos. Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
         verify(events, never()).publishEvent(any());
     }

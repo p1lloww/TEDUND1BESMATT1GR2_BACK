@@ -3,11 +3,11 @@ package br.edu.ucsal.as.scea.academic.api;
 import java.util.UUID;
 
 /**
- * Porta definida em Estrutura Acadêmica e implementada pelo módulo Espaços (D28, inversão de
- * dependência como a D18): assim academic não depende de spaces.
+ * Port defined by Academic Structure and implemented by the Spaces module (D28, dependency
+ * inversion as in D18): this way academic does not depend on spaces.
  */
 public interface CenterSpacesQuery {
 
-    /** Indica se o centro acadêmico ainda tem espaço ativo. */
+    /** Whether the Academic Center still has an active space, which blocks its deactivation (D28). */
     boolean hasActiveSpaces(UUID centerId);
 }

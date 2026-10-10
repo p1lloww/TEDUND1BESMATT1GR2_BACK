@@ -8,125 +8,174 @@ import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
+import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
+import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Use cases of the academic space (ESP-01, DOC-03).
+ *
+ * <p>Requirements: RF025, RF028, RF029, RN007, RN008, RN011 to RN013, RN015. Decisions: D01, D07,
+ * D24, D28, D29. The rules that depend only on the space are in {@link Space} (D24); here stay the
+ * ones that need other records (active CA through the public API of Academic Structure, unique
+ * acronym in the CA, scope of the collaborator), the transaction and the {@link AuditEvent} of
+ * every change (RF021).
+ */
 @Service
 public class SpaceService {
 
-    private static final String ENTITY = "Space";
+    private static final String SPACE = "Space";
 
     private final SpaceRepository spaces;
     private final AcademicApi academic;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public SpaceService(SpaceRepository spaces, AcademicApi academic,
-                        ApplicationEventPublisher events, Clock clock) {
+    public SpaceService(SpaceRepository spaces, AcademicApi academic, ApplicationEventPublisher events, Clock clock) {
         this.spaces = spaces;
         this.academic = academic;
         this.events = events;
         this.clock = clock;
     }
 
-    @Transactional
-    public SpaceResponse create(SpaceActor actor, CreateSpaceRequest request) {
-        requireOwnCenter(actor, request.academicCenterId());                // RN015
-        if (!academic.isCenterActive(request.academicCenterId())) {         // RN008, RN013
-            throw new BusinessRuleException("academicCenterId",
-                    "O centro acadêmico não existe ou está inativo.");
-        }
-        Space space = Space.create(request.academicCenterId(), request.acronym(), request.name(),
-                request.type(), request.description(), request.capacity(), request.location(),
-                LocalDate.now(clock));
-        requireFreeAcronym(space, null);
-        Space saved = spaces.save(space);
-        publish(actor, OperationType.CREATE, saved, Map.of(), snapshot(saved));
-        return SpaceResponse.from(saved);
-    }
-
-    @Transactional
-    public SpaceResponse update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) {
-        Space space = find(spaceId);
-        requireOwnCenter(actor, space.getAcademicCenterId());               // RN015
-        Map<String, String> before = snapshot(space);
-        space.update(request.acronym(), request.name(), request.type(), request.description(),
-                request.capacity(), request.location());
-        requireFreeAcronym(space, space.getId());
-        Space saved = spaces.save(space);
-        publish(actor, OperationType.UPDATE, saved, before, snapshot(saved));
-        return SpaceResponse.from(saved);
-    }
-
-    /** O alerta de reservas futuras aprovadas (D10) é do ESP-05. */
-    @Transactional
-    public void deactivate(SpaceActor actor, UUID spaceId, String reason) {
-        Space space = find(spaceId);
-        requireOwnCenter(actor, space.getAcademicCenterId());               // RN015
-        Map<String, String> before = snapshot(space);
-        space.deactivate(reason);
-        Space saved = spaces.save(space);
-        publish(actor, OperationType.DEACTIVATE, saved, before, snapshot(saved));
-    }
+    // ---------------------------------------------------------------- queries
 
     @Transactional(readOnly = true)
     public SpaceResponse get(UUID spaceId) {
-        return SpaceResponse.from(find(spaceId));
+        return response(findSpace(spaceId));
     }
 
+    /** Spaces of a CA ordered by acronym. */
     @Transactional(readOnly = true)
     public List<SpaceResponse> listByCenter(UUID centerId) {
-        return spaces.findByAcademicCenterIdOrderByAcronym(centerId).stream()
-                .map(SpaceResponse::from).toList();
+        return spaces.findByAcademicCenterIdOrderByAcronymAsc(centerId).stream()
+                .map(SpaceService::response)
+                .toList();
     }
 
-    private Space find(UUID spaceId) {
+    // ---------------------------------------------------------------- space
+
+    /** Registers an ACTIVE space in the collaborator's own CA, which must be active (RF025, RN008, RN012, RN015). */
+    @Transactional
+    public SpaceResponse create(SpaceActor actor, CreateSpaceRequest request) {
+        requireOwnCenter(actor, request.academicCenterId());
+        if (!academic.isCenterActive(request.academicCenterId())) {
+            throw new BusinessRuleException("academicCenterId", "O centro acadêmico não existe ou está inativo.");
+        }
+        Space space = Space.create(request.academicCenterId(), request.acronym(), request.name(), request.type(),
+                request.description(), request.capacity(), request.location(), LocalDate.now(clock));
+        checkAcronymIsFree(space.getAcademicCenterId(), space.getAcronym(), null);
+
+        Space saved = spaces.saveAndFlush(space);
+        publish(actor, OperationType.CREATE, saved.getId(), Map.of(), values(saved));
+        return response(saved);
+    }
+
+    /** Changes the data of a space of the collaborator's own CA (RF028, RN015). CA and type are fixed (D29). */
+    @Transactional
+    public SpaceResponse update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) {
+        Space space = findSpace(spaceId);
+        requireOwnCenter(actor, space.getAcademicCenterId());
+
+        Map<String, String> before = values(space);
+        space.update(request.acronym(), request.name(), request.description(), request.capacity(),
+                request.location());
+        checkAcronymIsFree(space.getAcademicCenterId(), space.getAcronym(), spaceId);
+        spaces.saveAndFlush(space);
+        publish(actor, OperationType.UPDATE, spaceId, before, values(space));
+        return response(space);
+    }
+
+    /**
+     * Deactivates a space of the collaborator's own CA, with the reason (RF029, RN007, RN015).
+     * The alert of approved future reservations (D10) comes with ESP-05.
+     */
+    @Transactional
+    public SpaceResponse deactivate(SpaceActor actor, UUID spaceId, String reason) {
+        Space space = findSpace(spaceId);
+        requireOwnCenter(actor, space.getAcademicCenterId());
+
+        Map<String, String> before = values(space);
+        space.deactivate(reason);
+        spaces.saveAndFlush(space);
+        publish(actor, OperationType.DEACTIVATE, spaceId, before, values(space));
+        return response(space);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private Space findSpace(UUID spaceId) {
         return spaces.findById(spaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
     }
 
-    private void requireOwnCenter(SpaceActor actor, UUID centerId) {
+    /** RN015: the collaborator keeps only the spaces of the CA they are linked to. */
+    private static void requireOwnCenter(SpaceActor actor, UUID centerId) {
         if (actor == null || actor.centerId() == null || !actor.centerId().equals(centerId)) {
             throw new BusinessRuleException("academicCenterId",
                     "O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
         }
     }
 
-    private void requireFreeAcronym(Space space, UUID ownId) {
-        boolean taken = ownId == null
-                ? spaces.existsByAcademicCenterIdAndAcronym(space.getAcademicCenterId(), space.getAcronym())
-                : spaces.existsByAcademicCenterIdAndAcronymAndIdNot(space.getAcademicCenterId(),
-                        space.getAcronym(), ownId);
+    /** The acronym is unique inside the CA, ignoring case. Needs other records: service (D24). */
+    private void checkAcronymIsFree(UUID centerId, String acronym, UUID currentSpaceId) {
+        boolean taken = currentSpaceId == null
+                ? spaces.existsByAcademicCenterIdAndAcronymIgnoreCase(centerId, acronym)
+                : spaces.existsByAcademicCenterIdAndAcronymIgnoreCaseAndIdNot(centerId, acronym, currentSpaceId);
         if (taken) {
-            throw new ConflictException("acronym",
-                    "Já existe um espaço com essa sigla neste centro acadêmico.");
+            throw new ConflictException("acronym", "Já existe um espaço com esta sigla neste centro acadêmico.");
         }
     }
 
-    private void publish(SpaceActor actor, OperationType type, Space space,
-                         Map<String, String> oldValues, Map<String, String> newValues) {
-        events.publishEvent(new AuditEvent(actor.accountId(), clock.instant(), type, ENTITY,
-                space.getId(), oldValues, newValues));
+    private static SpaceResponse response(Space space) {
+        return new SpaceResponse(space.getId(), space.getAcademicCenterId(), space.getAcronym(), space.getName(),
+                space.getType(), space.getDescription(), space.getCapacity(), space.getLocation(),
+                space.getRegisteredAt(), space.getStatus(), space.getInactivationReason());
     }
 
-    private static Map<String, String> snapshot(Space s) {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("academicCenterId", String.valueOf(s.getAcademicCenterId()));
-        m.put("acronym", s.getAcronym());
-        m.put("name", s.getName());
-        m.put("type", String.valueOf(s.getType()));
-        m.put("description", s.getDescription() == null ? "" : s.getDescription());
-        m.put("capacity", String.valueOf(s.getCapacity()));
-        m.put("location", s.getLocation());
-        m.put("status", String.valueOf(s.getStatus()));
-        m.put("inactivationReason", s.getInactivationReason() == null ? "" : s.getInactivationReason());
-        return m;
+    // ---------------------------------------------------------------- audit (RF021)
+
+    /** Publishes the audit event with the collaborator's account; the Audit module listens to it (AUD-01). */
+    private void publish(SpaceActor actor, OperationType type, UUID spaceId,
+                         Map<String, String> oldValues, Map<String, String> newValues) {
+        events.publishEvent(new AuditEvent(actor.accountId(), clock.instant(), type, SPACE, spaceId,
+                oldValues, newValues));
+    }
+
+    private static Map<String, String> values(Space space) {
+        return auditMap(
+                "academicCenterId", space.getAcademicCenterId(),
+                "acronym", space.getAcronym(),
+                "name", space.getName(),
+                "type", space.getType(),
+                "description", space.getDescription(),
+                "capacity", space.getCapacity(),
+                "location", space.getLocation(),
+                "registeredAt", space.getRegisteredAt(),
+                "status", space.getStatus(),
+                "inactivationReason", space.getInactivationReason());
+    }
+
+    /** Builds the audit map from key/value pairs, skipping null values ({@code Map.copyOf} rejects them). */
+    private static Map<String, String> auditMap(Object... keysAndValues) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            Object value = keysAndValues[i + 1];
+            if (value != null) {
+                map.put((String) keysAndValues[i], Objects.toString(value));
+            }
+        }
+        return map;
     }
 }

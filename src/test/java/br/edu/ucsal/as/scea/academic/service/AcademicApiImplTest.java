@@ -1,19 +1,22 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
+import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-/** Public API of the Academic Structure (RN030, D26) with the repository replaced by a mock. */
+/** Public API of the Academic Structure (RN008, RN030, D26) with the repository replaced by a mock. */
 @ExtendWith(MockitoExtension.class)
 class AcademicApiImplTest {
 
@@ -38,5 +41,26 @@ class AcademicApiImplTest {
         when(centers.findInstitutionIdById(unknown)).thenReturn(Optional.empty());
 
         assertThat(api.findCenterInstitutionId(unknown)).isEmpty();
+    }
+
+    @Test
+    void isCenterActiveFollowsTheStatusOfTheCenter() {
+        Institution ucsal = new Institution("UCSal", "Universidade Católica do Salvador", "contato@ucsal.br",
+                "7132038000", LocalDate.of(2025, 10, 9));
+        AcademicCenter ccet = new AcademicCenter(ucsal, "CCET", "ccet@ucsal.br", "7132038100", LocalDate.of(2026, 4, 9));
+        UUID centerId = UUID.randomUUID();
+        when(centers.findById(centerId)).thenReturn(Optional.of(ccet));
+
+        assertThat(api.isCenterActive(centerId)).isTrue();
+        ccet.deactivate();
+        assertThat(api.isCenterActive(centerId)).isFalse();
+    }
+
+    @Test
+    void isCenterActiveIsFalseForUnknownCenter() {
+        UUID unknown = UUID.randomUUID();
+        when(centers.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThat(api.isCenterActive(unknown)).isFalse();
     }
 }

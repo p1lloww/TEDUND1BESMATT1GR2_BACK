@@ -255,6 +255,13 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF008, RF011, RN007, RN008 (sem mudança de texto).
 - **Situação:** fechada.
 
+## D29 — Tipo do espaço fixo após o cadastro
+- **Origem:** revisão do PR #86 (ESP-01) em 09/10/2026. A edição do espaço permitia trocar o tipo (RN011). Os dados de laboratório (`spaces_computer_lab`, ESP-02) apontam para o espaço por FK composta `(space_id, space_type)`, que garante no banco que só laboratório tem tipo de computador e softwares (RN014). Trocar um laboratório para sala ou auditório violaria essa FK e deixaria tipo de computador e softwares sem laboratório.
+- **Opções avaliadas:** (1) troca livre; (2) troca recusada só enquanto houver dados de laboratório, checada no service a partir do ESP-02; (3) tipo fixo após o cadastro.
+- **Decisão (09/10/2026, Robson):** opção 3, pelo mesmo raciocínio da D27. O tipo é definido no cadastro e não é editado: a edição não recebe o tipo (o endpoint recusa o campo `type` com 400, campo desconhecido). Para corrigir um tipo informado errado, o espaço é inativado com motivo e cadastrado de novo. O CA do espaço também não muda (RN013).
+- **Documento:** RF028 e RN011 (sem mudança de texto).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -269,6 +276,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **09/10/2026 — D29 nova:** o tipo do espaço é definido no cadastro e não é editado (PR #86, ESP-01), por causa da FK composta dos dados de laboratório.
 - **08/10/2026 — D28 nova:** inativação de IES e CA recusada enquanto houver vínculos ativos, de baixo para cima e sem cascata; espaços pela porta `CenterSpacesQuery` (inversão de dependência, como na D18).
 - **08/10/2026 — D27 nova:** a IES do CA é definida no cadastro e não muda (PR #79, EST-02).
 - **07/10/2026 — D26 nova:** o usuário só consulta e solicita espaços da IES do seu CA (RF038 ajustado, RN030 e item 14 da Seção 6 novos).

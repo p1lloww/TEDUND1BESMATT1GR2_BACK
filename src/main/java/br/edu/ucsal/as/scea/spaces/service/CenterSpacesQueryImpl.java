@@ -3,11 +3,12 @@ package br.edu.ucsal.as.scea.spaces.service;
 import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
-import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Implementa a porta de academic (D28). Spaces depende de academic, nunca o contrário. */
+import java.util.UUID;
+
+/** Implements the port of academic (D28). Spaces depends on academic, never the other way around. */
 @Service
 public class CenterSpacesQueryImpl implements CenterSpacesQuery {
 

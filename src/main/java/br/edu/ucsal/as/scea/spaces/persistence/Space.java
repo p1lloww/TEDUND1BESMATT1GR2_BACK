@@ -9,9 +9,18 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Academic space of an Academic Center (RF025, RF028, RF029, DOC-03).
+ *
+ * <p>Keeps only the registration status: availability by date and time is calculated in Requests
+ * (D01). The CA (RN013) and the type (RN011, D29) are fixed after registration. Following D24, the
+ * rules that depend only on the space are here; the ones that need other records (active CA,
+ * unique acronym in the CA, scope of the collaborator) stay in the service. There is no delete (D07).
+ */
 @Entity
 @Table(name = "spaces_space")
 public class Space {
@@ -20,122 +29,147 @@ public class Space {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** Only the id of the CA, which belongs to the academic module (D16). */
     @Column(name = "academic_center_id", nullable = false, updatable = false)
     private UUID academicCenterId;
 
-    @Column(nullable = false, length = 20)
+    @Column(name = "acronym", nullable = false, length = 20)
     private String acronym;
 
-    @Column(nullable = false, length = 150)
+    @Column(name = "name", nullable = false, length = 150)
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "space_type", nullable = false, length = 20)
+    @Column(name = "space_type", nullable = false, length = 20, updatable = false)
     private SpaceType type;
 
-    @Column(length = 500)
+    @Column(name = "description", length = 500)
     private String description;
 
-    @Column(nullable = false)
+    @Column(name = "capacity", nullable = false)
     private int capacity;
 
-    @Column(nullable = false, length = 150)
+    @Column(name = "location", nullable = false, length = 150)
     private String location;
 
     @Column(name = "registered_at", nullable = false, updatable = false)
     private LocalDate registeredAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(name = "status", nullable = false, length = 10)
     private SpaceStatus status;
 
     @Column(name = "inactivation_reason", length = 300)
     private String inactivationReason;
 
+    /** For JPA only. */
     protected Space() {
     }
 
-    /** RN012: o espaço nasce ACTIVE (disponível). */
+    /** New space: ACTIVE ("disponível", RN012), registered on the given date, in one CA (RN013). */
     public static Space create(UUID academicCenterId, String acronym, String name, SpaceType type,
-                               String description, int capacity, String location,
-                               LocalDate registeredAt) {
-        Space space = new Space();
+                               String description, int capacity, String location, LocalDate registeredAt) {
         if (academicCenterId == null) {
             throw new BusinessRuleException("academicCenterId", "O centro acadêmico é obrigatório.");
         }
+        if (type == null) {
+            throw new BusinessRuleException("type", "O tipo do espaço é obrigatório.");
+        }
+        Space space = new Space();
         space.academicCenterId = academicCenterId;
+        space.type = type;
         space.registeredAt = registeredAt;
         space.status = SpaceStatus.ACTIVE;
-        space.fill(acronym, name, type, description, capacity, location);
+        space.update(acronym, name, description, capacity, location);
         return space;
     }
 
-    /** O centro acadêmico não muda na edição. */
-    public void update(String acronym, String name, SpaceType type, String description,
-                       int capacity, String location) {
-        fill(acronym, name, type, description, capacity, location);
+    /** Changes the registration data (RF028). The CA and the type do not change (RN013, D29). */
+    public void update(String acronym, String name, String description, int capacity, String location) {
+        String newAcronym = required(acronym, "acronym", "A sigla é obrigatória.", 20);
+        String newName = required(name, "name", "O nome é obrigatório.", 150);
+        String newLocation = required(location, "location", "A localização é obrigatória.", 150);
+        if (capacity <= 0) {
+            throw new BusinessRuleException("capacity", "A capacidade deve ser maior que zero.");
+        }
+        String newDescription = (description == null || description.isBlank()) ? null : description.strip();
+        if (newDescription != null && newDescription.length() > 500) {
+            throw new BusinessRuleException("description", "A descrição deve ter no máximo 500 caracteres.");
+        }
+        this.acronym = newAcronym;
+        this.name = newName;
+        this.location = newLocation;
+        this.capacity = capacity;
+        this.description = newDescription;
     }
 
-    /** RF029 e RN007: não se exclui, só se inativa, com motivo. */
+    /** Logical deactivation with the reason that prevents its use (RF029, RN007, D07). */
     public void deactivate(String reason) {
-        if (status == SpaceStatus.INACTIVE) {
-            throw new BusinessRuleException("status", "O espaço já está inativo.");
+        if (!isActive()) {
+            throw new BusinessRuleException("O espaço já está inativo.");
         }
-        if (reason == null || reason.isBlank()) {
-            throw new BusinessRuleException("reason", "Informe o motivo da inativação.");
-        }
-        String trimmed = reason.trim();
-        if (trimmed.length() > 300) {
-            throw new BusinessRuleException("reason", "O motivo deve ter no máximo 300 caracteres.");
-        }
+        this.inactivationReason = required(reason, "reason", "Informe o motivo da inativação.", 300);
         this.status = SpaceStatus.INACTIVE;
-        this.inactivationReason = trimmed;
     }
 
     public boolean isActive() {
         return status == SpaceStatus.ACTIVE;
     }
 
-    private void fill(String acronym, String name, SpaceType type, String description,
-                      int capacity, String location) {
-        this.acronym = required(acronym, "acronym", "A sigla é obrigatória.", 20);
-        this.name = required(name, "name", "O nome é obrigatório.", 150);
-        this.location = required(location, "location", "A localização é obrigatória.", 150);
-        if (type == null) {                                   // RN011
-            throw new BusinessRuleException("type", "O tipo do espaço é obrigatório.");
-        }
-        if (capacity <= 0) {
-            throw new BusinessRuleException("capacity", "A capacidade deve ser maior que zero.");
-        }
-        if (description != null && description.length() > 500) {
-            throw new BusinessRuleException("description",
-                    "A descrição deve ter no máximo 500 caracteres.");
-        }
-        this.type = type;
-        this.capacity = capacity;
-        this.description = (description == null || description.isBlank()) ? null : description.trim();
-    }
-
     private static String required(String value, String field, String message, int max) {
         if (value == null || value.isBlank()) {
             throw new BusinessRuleException(field, message);
         }
-        String trimmed = value.trim();
-        if (trimmed.length() > max) {
-            throw new BusinessRuleException(field, "Máximo de " + max + " caracteres.");
+        String stripped = value.strip();
+        if (stripped.length() > max) {
+            throw new BusinessRuleException(field, "Use no máximo " + max + " caracteres.");
         }
-        return trimmed;
+        return stripped;
     }
 
-    public UUID getId() { return id; }
-    public UUID getAcademicCenterId() { return academicCenterId; }
-    public String getAcronym() { return acronym; }
-    public String getName() { return name; }
-    public SpaceType getType() { return type; }
-    public String getDescription() { return description; }
-    public int getCapacity() { return capacity; }
-    public String getLocation() { return location; }
-    public LocalDate getRegisteredAt() { return registeredAt; }
-    public SpaceStatus getStatus() { return status; }
-    public String getInactivationReason() { return inactivationReason; }
+    // ---------------------------------------------------------------- getters
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getAcademicCenterId() {
+        return academicCenterId;
+    }
+
+    public String getAcronym() {
+        return acronym;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public SpaceType getType() {
+        return type;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public int getCapacity() {
+        return capacity;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public LocalDate getRegisteredAt() {
+        return registeredAt;
+    }
+
+    public SpaceStatus getStatus() {
+        return status;
+    }
+
+    public String getInactivationReason() {
+        return inactivationReason;
+    }
 }

@@ -1,28 +1,39 @@
 package br.edu.ucsal.as.scea.spaces.service;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+/** The port of academic implemented by Spaces (D28). */
+@ExtendWith(MockitoExtension.class)
 class CenterSpacesQueryImplTest {
 
+    private static final UUID CENTER = UUID.randomUUID();
+
+    @Mock
+    private SpaceRepository spaces;
+
+    @InjectMocks
+    private CenterSpacesQueryImpl query;
+
     @Test
-    void trueWhenCenterHasActiveSpace() {
-        SpaceRepository repo = mock(SpaceRepository.class);
-        UUID id = UUID.randomUUID();
-        when(repo.existsByAcademicCenterIdAndStatus(id, SpaceStatus.ACTIVE)).thenReturn(true);
-        assertTrue(new CenterSpacesQueryImpl(repo).hasActiveSpaces(id));
+    void trueWhileTheCenterHasAnActiveSpace() {
+        when(spaces.existsByAcademicCenterIdAndStatus(CENTER, SpaceStatus.ACTIVE)).thenReturn(true);
+
+        assertThat(query.hasActiveSpaces(CENTER)).isTrue();
     }
 
     @Test
-    void falseWhenNoActiveSpace() {
-        SpaceRepository repo = mock(SpaceRepository.class);
-        assertFalse(new CenterSpacesQueryImpl(repo).hasActiveSpaces(UUID.randomUUID()));
+    void falseWhenTheCenterHasNoActiveSpace() {
+        assertThat(query.hasActiveSpaces(CENTER)).isFalse();
     }
 }

@@ -1,4 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
-/** ACTIVE é o "disponível" da RN012 (D01: o espaço só guarda status de cadastro). */
+/**
+ * Registration status of the space. ACTIVE is the "disponível" of RN012; availability by date and
+ * time is calculated in Requests (D01).
+ */
 public enum SpaceStatus { ACTIVE, INACTIVE }
