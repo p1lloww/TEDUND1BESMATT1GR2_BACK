@@ -4,10 +4,12 @@ import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.ShiftService;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateShiftRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.ShiftResponse;
+import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +27,7 @@ import java.util.UUID;
  * REST endpoints of the configurable list of shifts (EST-03, RF012). There is no DELETE (D07).
  */
 @RestController
+@PreAuthorize(AccessProfiles.ADMIN)
 @RequestMapping("/shifts")
 @Tag(name = "Turno", description = "Lista configurável de turnos dos cursos (RF012)")
 public class ShiftController {
