@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 07/10/2026 (D26 nova: usuário restrito aos espaços da própria IES; D25 nova: convite e redefinição de senha por e-mail)
+Última atualização: 10/10/2026 (D30 nova: CA do docente fixo após o cadastro)
 
 ---
 
@@ -262,6 +262,13 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF028 e RN011 (sem mudança de texto).
 - **Situação:** fechada.
 
+## D30 — CA do docente fixo após o cadastro
+- **Origem:** implementação do EST-04 em 10/10/2026. O RF016 permite editar os dados do docente e o RN006 exige um único CA, mas nada diz se o CA pode ser trocado na edição. O docente pode ser coordenador vigente do CA ou de um curso do CA (D19), e o escopo do colaborador é o CA do docente vinculado à conta (RN015, D15). Trocar o CA levaria junto, sem aviso, essas coordenações e o escopo dos espaços.
+- **Opções avaliadas:** (1) troca livre; (2) troca só para CA ativo, recusada enquanto o docente for coordenador vigente de CA ou de curso; (3) CA fixo após o cadastro.
+- **Decisão (10/10/2026, Robson):** opção 3, pelo mesmo raciocínio da D27 e da D29. O CA é definido no cadastro e não é editado: a edição não aceita o campo `centerId` (400, campo desconhecido). Para transferir o docente de CA, ele é inativado com motivo (RN009) e cadastrado de novo no CA certo.
+- **Documento:** RF016 e RN006 (sem mudança de texto).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -276,6 +283,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **10/10/2026 — D30 nova:** o CA do docente é definido no cadastro e não é editado (EST-04).
 - **09/10/2026 — D29 nova:** o tipo do espaço é definido no cadastro e não é editado (PR #86, ESP-01), por causa da FK composta dos dados de laboratório.
 - **08/10/2026 — D28 nova:** inativação de IES e CA recusada enquanto houver vínculos ativos, de baixo para cima e sem cascata; espaços pela porta `CenterSpacesQuery` (inversão de dependência, como na D18).
 - **08/10/2026 — D27 nova:** a IES do CA é definida no cadastro e não muda (PR #79, EST-02).

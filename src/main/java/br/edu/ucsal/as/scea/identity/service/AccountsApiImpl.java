@@ -11,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Implementation of {@link AccountsApi}. The account creation is still only the contract: the logic is IDA-07. */
+/**
+ * Implementation of {@link AccountsApi}. Creating the account, updating the login and blocking it
+ * are still only the contract, called by the professor registration (EST-04): the logic is IDA-07.
+ */
 @Service
 class AccountsApiImpl implements AccountsApi {
 
@@ -23,6 +26,16 @@ class AccountsApiImpl implements AccountsApi {
 
     @Override
     public CreatedAccount createForProfessor(CreateAccountCommand command) {
+        throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
+    }
+
+    @Override
+    public void updateLogin(UUID professorId, String newEmail) {
+        throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
+    }
+
+    @Override
+    public void deactivateAccount(UUID professorId) {
         throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
     }
 
