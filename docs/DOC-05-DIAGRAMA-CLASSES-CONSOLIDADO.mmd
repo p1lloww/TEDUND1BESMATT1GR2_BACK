@@ -1,0 +1,300 @@
+%% DOC-05 · Diagrama de Classes consolidado
+%% Visão geral dos módulos e das relações por UUID entre módulos
+%% Dependências: DOC-01, DOC-02, DOC-03 e DOC-04
+%% D16: módulos não compartilham entidades nem FKs; integrações ocorrem por APIs e identificadores.
+%% RNF022: regras de negócio e validações permanecem no back-end.
+
+classDiagram
+direction LR
+
+namespace identity {
+  class UserAccount {
+    <<entity>>
+    -UUID id
+    -UUID professorId
+    -String login
+    -AccountStatus status
+  }
+
+  class AccountsApi {
+    <<interface>>
+    +createForProfessor(CreateAccountCommand command) CreatedAccount
+    +updateLogin(UUID professorId, String newEmail) void
+    +deactivateAccount(UUID professorId) void
+    +findProfessorId(UUID accountId) Optional~UUID~
+  }
+
+  class AccountsApiImpl {
+    <<service>>
+  }
+    class AuthenticationService {
+    <<service>>
+  }
+
+}
+
+namespace academic {
+  class Institution {
+    <<entity>>
+    -UUID id
+    -String acronym
+    -String name
+  }
+
+  class AcademicCenter {
+    <<entity>>
+    -UUID id
+    -UUID institutionId
+    -String name
+  }
+
+  class Professor {
+    <<entity>>
+    -UUID id
+    -UUID centerId
+    -String fullName
+    -String email
+    -RegistrationStatus status
+  }
+    class ProfessorStatusHistory {
+    <<entity>>
+    -UUID id
+    -RegistrationStatus status
+    -String reason
+    -Instant changedAt
+    -UUID changedByAccountId
+  }
+
+  class RegistrationStatus {
+    <<enumeration>>
+    ACTIVE
+    INACTIVE
+  }
+
+  class ProfessorService {
+    <<service>>
+    +create(CreateProfessorRequest request) ProfessorResponse
+    +update(UUID professorId, UpdateProfessorRequest request) ProfessorResponse
+    +deactivate(UUID professorId, String reason) void
+  }
+
+  class AcademicCenterService {
+    <<service>>
+    +deactivate(UUID centerId) void
+  }
+
+  class AcademicApi {
+    <<interface>>
+    +findProfessor(UUID professorId) Optional~ProfessorSummary~
+    +isCenterActive(UUID centerId) boolean
+    +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+  }
+
+  class AcademicApiImpl {
+    <<service>>
+  }
+
+  class CenterSpacesQuery {
+    <<interface>>
+    +hasActiveSpaces(UUID centerId) boolean
+  }
+}
+
+namespace spaces {
+  class Space {
+    <<entity>>
+    -UUID id
+    -UUID academicCenterId
+    -String name
+    -SpaceType type
+    -SpaceStatus status
+    -String inactivationReason
+  }
+
+  class ComputerLab {
+    <<entity>>
+  }
+    class SpaceStatus {
+    <<enumeration>>
+    ACTIVE
+    INACTIVE
+  }
+
+  class SpaceType {
+    <<enumeration>>
+    LABORATORY
+    ROOM
+    AUDITORIUM
+  }
+
+  class LicenseType {
+    <<enumeration>>
+    PROPRIETARY
+    FREE
+  }
+
+  class SpaceService {
+    <<service>>
+    +create(CreateSpaceRequest request) SpaceResponse
+    +update(UUID spaceId, UpdateSpaceRequest request) SpaceResponse
+    +deactivate(UUID spaceId, String reason) SpaceResponse
+  }
+
+  class SpaceActorResolver {
+    <<service>>
+    +resolve(UUID accountId) SpaceActor
+  }
+
+  class CenterSpacesQueryImpl {
+    <<service>>
+  }
+
+  class SpacesApi {
+    <<interface>>
+    +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+  }
+
+  class SpacesApiImpl {
+    <<service>>
+  }
+
+  class SpaceReservationsQuery {
+    <<interface>>
+    +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
+    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+  }
+}
+
+namespace requests {
+  class Request {
+    <<abstract>>
+    -UUID id
+    -UUID requesterProfessorId
+    -UUID requesterCenterId
+    -UUID reviewedByProfessorId
+  }
+
+  class Reservation {
+    <<entity>>
+    -UUID spaceId
+    -LocalDate usageDate
+    -LocalTime startTime
+    -LocalTime endTime
+    -ReservationStatus status
+  }
+
+  class SoftwareRequest {
+    <<entity>>
+    -UUID computerLabId
+    -SoftwareRequestStatus status
+  }
+    class SoftwareRequestItem {
+    <<entity>>
+    -UUID id
+    -String softwareName
+    -String downloadUrl
+    -LicenseType licenseType
+    -String purpose
+  }
+
+  class ReservationService {
+    <<service>>
+    +create(CreateReservationRequest request) ReservationResponse
+    +approve(UUID reservationId) void
+    +reject(UUID reservationId, String justification) void
+  }
+
+  class SoftwareRequestService {
+    <<service>>
+    +create(CreateSoftwareRequestRequest request) SoftwareRequestResponse
+    +markInstalled(UUID softwareRequestId) void
+  }
+
+  class SpaceReservationsQueryImpl {
+    <<service>>
+  }
+}
+
+namespace shared_audit {
+  class AuditEvent {
+    <<record>>
+    +UUID userId
+    +Instant occurredAt
+    +OperationType operationType
+    +String entityType
+    +UUID entityId
+  }
+}
+
+namespace audit {
+  class AuditLog {
+    <<entity>>
+    -UUID id
+    -UUID actorAccountId
+    -String actorLogin
+    -String entityType
+    -UUID entityId
+  }
+
+  class AuditLogService {
+    <<service>>
+    +record(AuditEvent event) void
+  }
+}
+
+%% Relações internas resumidas
+Institution "1" <-- "0..*" AcademicCenter : institutionId
+AcademicCenter "1" <-- "0..*" Professor : centerId
+Space <|-- ComputerLab
+Request <|-- Reservation
+Request <|-- SoftwareRequest
+AuditLogService ..> AuditLog : grava
+Professor "1" *-- "0..*" ProfessorStatusHistory : statusHistory
+SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
+SoftwareRequestItem ..> LicenseType : usa tipo público de spaces
+
+%% Implementações das APIs entre módulos
+AccountsApiImpl ..|> AccountsApi
+AcademicApiImpl ..|> AcademicApi
+CenterSpacesQueryImpl ..|> CenterSpacesQuery
+SpacesApiImpl ..|> SpacesApi
+SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
+
+%% Chamadas entre módulos somente por contratos públicos
+ProfessorService ..> AccountsApi : cria e atualiza conta
+SpaceActorResolver ..> AccountsApi : accountId para professorId
+SpaceService ..> AcademicApi : valida academicCenterId
+SpaceActorResolver ..> AcademicApi : localiza centerId do professor
+ReservationService ..> SpacesApi : valida spaceId
+ReservationService ..> AcademicApi : valida professorId e centerId
+SoftwareRequestService ..> SpacesApi : valida computerLabId
+SoftwareRequestService ..> AcademicApi : valida professorId e centerId
+AcademicCenterService ..> CenterSpacesQuery : consulta espaços ativos
+SpaceService ..> SpaceReservationsQuery : consulta reservas futuras
+
+%% Referências por UUID entre entidades de módulos diferentes
+UserAccount ..> Professor : professorId UUID, sem FK
+Space ..> AcademicCenter : academicCenterId UUID, sem FK
+Request ..> Professor : requesterProfessorId UUID
+Request ..> AcademicCenter : requesterCenterId UUID
+Request ..> Professor : reviewedByProfessorId UUID
+Reservation ..> Space : spaceId UUID, sem FK
+SoftwareRequest ..> ComputerLab : computerLabId UUID, sem FK
+AuditLog ..> UserAccount : actorAccountId UUID, sem FK
+
+%% Auditoria desacoplada por evento compartilhado
+AuthenticationService ..> AuditEvent : publica
+ProfessorService ..> AuditEvent : publica
+SpaceService ..> AuditEvent : publica
+ReservationService ..> AuditEvent : publica
+SoftwareRequestService ..> AuditEvent : publica
+AuditLogService ..> AuditEvent : escuta
+
+note for AccountsApi "Contrato público do módulo identity.<br>Os demais módulos conhecem apenas UUIDs e DTOs."
+note for AcademicApi "Contrato público do módulo academic.<br>Expõe consultas sem compartilhar entidades."
+note for CenterSpacesQuery "Definida por academic e implementada por spaces (D28).<br>Evita dependência cíclica entre os módulos."
+note for SpaceReservationsQuery "Definida por spaces e implementada por requests (D18).<br>Evita dependência cíclica entre os módulos."
+note for AuditEvent "Contrato em shared.audit.<br>Os módulos publicam eventos sem depender de audit."
+note for Request "Os vínculos externos são armazenados por UUID.<br>Não existem associações JPA entre módulos (D16)."
