@@ -1,0 +1,82 @@
+package br.edu.ucsal.as.scea.academic.controller;
+
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.academic.service.CourseService;
+import br.edu.ucsal.as.scea.academic.service.dto.AssignCoordinatorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.CourseResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateCourseRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.UpdateCourseRequest;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * REST endpoints of the course and its coordinator (EST-03, RF012 to RF014).
+ *
+ * <p>Only translates HTTP to service calls: rules and validations are in {@link CourseService} and
+ * in the entity (RNF022, D24). There is no DELETE (D07). Access restricted to the administrator
+ * when the routes require authentication (IDA-03, RNF010).
+ */
+@RestController
+@RequestMapping("/courses")
+@Tag(name = "Curso", description = "Cursos, turnos ofertados e coordenador (RF012 a RF014)")
+public class CourseController {
+
+    private final CourseService service;
+
+    public CourseController(CourseService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    @Operation(summary = "Lista os cursos, opcionalmente filtrados por CA e por situação")
+    public List<CourseResponse> search(@RequestParam(required = false) UUID centerId,
+                                       @RequestParam(required = false) RegistrationStatus status) {
+        return service.search(centerId, status);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Detalha um curso com o CA, os turnos, o coordenador vigente e o histórico")
+    public CourseResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Cadastra um curso (ativo, com a data de hoje) num CA ativo, com ao menos um turno ativo")
+    public CourseResponse create(@Valid @RequestBody CreateCourseRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Edita sigla, descrição e turnos do curso (o CA não muda)")
+    public CourseResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateCourseRequest request) {
+        return service.update(id, request);
+    }
+
+    @PatchMapping("/{id}/deactivate")
+    @Operation(summary = "Inativa o curso quando deixa de ser ofertado (não há exclusão)")
+    public CourseResponse deactivate(@PathVariable UUID id) {
+        return service.deactivate(id);
+    }
+
+    @PutMapping("/{id}/coordinator")
+    @Operation(summary = "Define o coordenador (docente ativo do CA do curso); o anterior vai para o histórico")
+    public CourseResponse assignCoordinator(@PathVariable UUID id, @Valid @RequestBody AssignCoordinatorRequest request) {
+        return service.assignCoordinator(id, request);
+    }
+}

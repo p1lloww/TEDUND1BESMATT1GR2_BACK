@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.CenterCoordinator;
+import br.edu.ucsal.as.scea.academic.persistence.CourseRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
@@ -49,16 +50,18 @@ public class AcademicCenterService {
     private final AcademicCenterRepository centers;
     private final InstitutionRepository institutions;
     private final ProfessorRepository professors;
+    private final CourseRepository courses;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final CenterSpacesQuery centerSpacesQuery;
 
     public AcademicCenterService(AcademicCenterRepository centers, InstitutionRepository institutions,
-                                 ProfessorRepository professors, ApplicationEventPublisher events, Clock clock,
-                                 CenterSpacesQuery centerSpacesQuery) {
+                                 ProfessorRepository professors, CourseRepository courses,
+                                 ApplicationEventPublisher events, Clock clock, CenterSpacesQuery centerSpacesQuery) {
         this.centers = centers;
         this.institutions = institutions;
         this.professors = professors;
+        this.courses = courses;
         this.events = events;
         this.clock = clock;
         this.centerSpacesQuery = centerSpacesQuery;
@@ -117,8 +120,8 @@ public class AcademicCenterService {
 
     /**
      * Deactivates the CA (RF011). Nothing is deleted (D07, RN007). Refused while the CA has active
-     * professors or active spaces: they are deactivated first, each with its reason (D28, RN009, RF029).
-     * Courses (EST-03) join this check when they exist.
+     * professors (deactivated first, each with its reason, RN009), active courses (EST-03) or active
+     * spaces (ESP-01, deactivated by the collaborator with the reason, RF029): no cascade (D28).
      */
     @Transactional
     public AcademicCenterResponse deactivate(UUID centerId) {
@@ -126,6 +129,11 @@ public class AcademicCenterService {
         long activeProfessors = professors.countByCenterIdAndStatus(centerId, RegistrationStatus.ACTIVE);
         if (activeProfessors > 0) {
             throw new BusinessRuleException("O CA tem docentes ativos (" + activeProfessors
+                    + "). Inative-os antes de inativar o CA.");
+        }
+        long activeCourses = courses.countByCenterIdAndStatus(centerId, RegistrationStatus.ACTIVE);
+        if (activeCourses > 0) {
+            throw new BusinessRuleException("O CA tem cursos ativos (" + activeCourses
                     + "). Inative-os antes de inativar o CA.");
         }
         if (centerSpacesQuery.hasActiveSpaces(centerId)) {
