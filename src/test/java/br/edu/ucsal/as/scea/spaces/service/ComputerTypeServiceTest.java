@@ -19,6 +19,7 @@ import br.edu.ucsal.as.scea.spaces.service.dto.ComputerTypeResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,12 +70,33 @@ class ComputerTypeServiceTest {
         UUID id = UUID.randomUUID();
         when(repo.findById(id)).thenReturn(Optional.of(type));
 
-        service.deactivate(account, id);
+        ComputerTypeResponse response = service.deactivate(account, id);
 
         assertEquals(SpaceStatus.INACTIVE, type.getStatus());
+        assertEquals(SpaceStatus.INACTIVE, response.status());
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events).publishEvent(captor.capture());
         assertEquals(OperationType.DEACTIVATE, ((AuditEvent) captor.getValue()).operationType());
+    }
+
+    @Test
+    void searchWithoutStatusListsEveryType() {
+        when(repo.findAllByOrderByNameAsc()).thenReturn(List.of(ComputerType.create("Desktop"),
+                ComputerType.create("Notebook")));
+
+        assertEquals(List.of("Desktop", "Notebook"),
+                service.search(null).stream().map(ComputerTypeResponse::name).toList());
+        verify(repo, never()).findByStatusOrderByNameAsc(any());
+    }
+
+    @Test
+    void searchByStatusListsOnlyThatStatus() {
+        // The lab form offers only the active types (RN008).
+        when(repo.findByStatusOrderByNameAsc(SpaceStatus.ACTIVE)).thenReturn(List.of(ComputerType.create("Desktop")));
+
+        assertEquals(List.of("Desktop"),
+                service.search(SpaceStatus.ACTIVE).stream().map(ComputerTypeResponse::name).toList());
+        verify(repo, never()).findAllByOrderByNameAsc();
     }
 
     @Test

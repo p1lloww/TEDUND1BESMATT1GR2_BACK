@@ -13,6 +13,14 @@ namespace spaces.controller {
     +create(Jwt token, CreateSpaceRequest request) SpaceResponse
     +update(Jwt token, UUID id, UpdateSpaceRequest request) SpaceResponse
     +deactivate(Jwt token, UUID id, DeactivateSpaceRequest request) SpaceResponse
+    +setComputerType(Jwt token, UUID id, SetComputerTypeRequest request) ComputerLabResponse
+    +computerLab(UUID id) ComputerLabResponse
+  }
+  class ComputerTypeController {
+    <<controller>>
+    +search(SpaceStatus status) List~ComputerTypeResponse~
+    +create(Jwt token, CreateComputerTypeRequest request) ComputerTypeResponse
+    +deactivate(Jwt token, UUID id) ComputerTypeResponse
   }
 }
 
@@ -31,10 +39,9 @@ namespace spaces.service {
   }
   class ComputerTypeService {
     <<service>>
+    +search(SpaceStatus status) List~ComputerTypeResponse~
     +create(UUID accountId, String name) ComputerTypeResponse
-    +deactivate(UUID accountId, UUID typeId) void
-    +listActive() List~ComputerTypeResponse~
-    +listAll() List~ComputerTypeResponse~
+    +deactivate(UUID accountId, UUID typeId) ComputerTypeResponse
   }
   class CenterSpacesQueryImpl {
     <<service>>
@@ -225,6 +232,7 @@ SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama
 SpaceController ..> SpaceActorResolver : conta do token
+ComputerTypeController ..> ComputerTypeService : chama
 SpaceActorResolver ..> AccountsApi : docente da conta
 SpaceActorResolver ..> AcademicApi : CA do docente ativo
 SpaceActorResolver ..> SpaceActor : monta
@@ -246,3 +254,4 @@ note for ComputerLab "Só para Space do tipo LABORATORY (FK composta<br>no banco
 note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em Solicitações (ver DOC-04). Assim a<br>dependência vai só de requests para spaces"
 note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"
 note for AuditLog "RNF016: somente inclusão; um gatilho no banco<br>bloqueia UPDATE e DELETE"
+note for ComputerTypeController "Lista mantida pelo ADMIN; o COLLABORATOR só lista<br>(status=ACTIVE) para escolher o tipo do laboratório.<br>Valores iniciais por migration (D04, ESP-02)"

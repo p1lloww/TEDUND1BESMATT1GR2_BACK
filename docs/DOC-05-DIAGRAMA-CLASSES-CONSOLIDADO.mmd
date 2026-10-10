@@ -264,7 +264,7 @@ namespace audit {
 %% Relações internas resumidas
 AcademicCenter "0..*" --> "1" Institution : institution
 Professor "0..*" --> "1" AcademicCenter : center
-Space <|-- ComputerLab
+ComputerLab "0..1" --> "1" Space : space (mesmo id, ESP-02)
 Request <|-- Reservation
 Request <|-- SoftwareRequest
 AuditLogService ..> AuditLog : grava
