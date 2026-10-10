@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(InstitutionController.class)
 @Import(WebSecurityTestConfig.class)
+@WithMockUser(roles = "ADMIN")
 class InstitutionControllerTest {
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -133,6 +136,28 @@ class InstitutionControllerTest {
                         .content("{\"name\": \"Maria\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.acronym").value("UCSal"));
+    }
+
+    // ---------------------------------------------------------------- authorization (IDA-03)
+
+    @Test
+    @WithAnonymousUser
+    void withoutTokenReturns401() throws Exception {
+        mvc.perform(get("/institutions"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Não autenticado"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithMockUser(roles = {"USER", "COLLABORATOR"})
+    void professorProfilesCannotManageInstitutions() throws Exception {
+        // RNF010: hiding the menu in the front is not enough; the back refuses on its own.
+        mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "UCSal", "name": "UCSal", "centralEmail": "a@b.com", "centralPhone": "7132038000"}"""))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acesso negado"));
+        verifyNoInteractions(service);
     }
 
     private static InstitutionDetailsResponse details(RegistrationStatus status) {

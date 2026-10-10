@@ -15,11 +15,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * HTTP layer of the academic space (ESP-01): routes, status codes, validation, error format and
- * where the collaborator comes from (the token, RN015). The services are mocks; the rules are
+ * where the collaborator comes from (the token, RN015), and the Colaborador profile (IDA-03). The services are mocks; the rules are
  * tested in {@code SpaceServiceTest}.
  */
 @WebMvcTest(SpaceController.class)
@@ -80,7 +83,18 @@ class SpaceControllerTest {
     void createWithoutTokenReturns401() throws Exception {
         mvc.perform(post("/spaces").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Entre no sistema para manter espaços acadêmicos."));
+                .andExpect(jsonPath("$.error").value("Não autenticado"));
+        verifyNoInteractions(service, actors);
+    }
+
+    @Test
+    void userWithoutCollaboratorProfileReturns403() throws Exception {
+        // IDA-03, RN015: only the Colaborador profile keeps spaces; the back refuses on its own.
+        mvc.perform(post("/spaces").with(account("USER")).contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acesso negado"));
+        mvc.perform(get("/spaces").with(account("ADMIN")).param("centerId", CENTER_ID.toString()))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(service, actors);
     }
 
@@ -160,7 +174,7 @@ class SpaceControllerTest {
 
     @Test
     void listRequiresTheCenter() throws Exception {
-        mvc.perform(get("/spaces"))
+        mvc.perform(get("/spaces").with(collaborator()))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
@@ -169,7 +183,7 @@ class SpaceControllerTest {
     void listReturnsTheSpacesOfTheCenter() throws Exception {
         when(service.listByCenter(CENTER_ID)).thenReturn(List.of(response()));
 
-        mvc.perform(get("/spaces").param("centerId", CENTER_ID.toString()))
+        mvc.perform(get("/spaces").with(collaborator()).param("centerId", CENTER_ID.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].acronym").value("LAB-01"));
     }
@@ -178,7 +192,7 @@ class SpaceControllerTest {
     void getUnknownSpaceReturns404() throws Exception {
         when(service.get(ID)).thenThrow(new ResourceNotFoundException("Espaço não encontrado."));
 
-        mvc.perform(get("/spaces/{id}", ID))
+        mvc.perform(get("/spaces/{id}", ID).with(collaborator()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Espaço não encontrado."));
     }
@@ -186,7 +200,14 @@ class SpaceControllerTest {
     // ---------------------------------------------------------------- helpers
 
     private static RequestPostProcessor collaborator() {
-        return jwt().jwt(token -> token.subject(ACCOUNT_ID.toString()));
+        return account("USER", "COLLABORATOR");
+    }
+
+    /** A valid token of the account, with the given profiles, as the JWT converter of IDA-02 builds it. */
+    private static RequestPostProcessor account(String... roles) {
+        return jwt().jwt(token -> token.subject(ACCOUNT_ID.toString()))
+                .authorities(Arrays.stream(roles).map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                        .toArray(GrantedAuthority[]::new));
     }
 
     private static SpaceResponse response() {

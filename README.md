@@ -77,6 +77,7 @@ Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para 
 - **DTOs como `record`**, com entrada e saída separadas (ex.: `CreateAccountCommand` → `CreatedAccount`).
 - **Regra de negócio e validação só no back-end** (RNF022), na camada `service`.
 - **Dados sensíveis fora dos logs**: senhas e hashes nunca aparecem em `toString`, logs ou eventos de auditoria (RNF009, RN026).
+- **Autorização** (IDA-03, RNF010): toda rota exige token, exceto o login. Cada controller declara o perfil com `@PreAuthorize(AccessProfiles.ADMIN | COLLABORATOR | USER)`, na classe ou em cada método; o `ControllerAuthorizationTest` falha se uma rota nova ficar sem perfil. O CORS aceita só a origem do front (`SCEA_FRONT_ORIGIN`, padrão `http://localhost:4200`).
 - **Padrão de API** (GES-06): DTOs com Bean Validation, erros no formato `ApiError` com mensagens em português, sanitização automática e Swagger em `/swagger-ui.html`. Detalhes em [docs/PADRAO_API.md](docs/PADRAO_API.md).
 - **Cite os requisitos e as decisões** no Javadoc quando a regra vier deles (ex.: `(RF015, D15)`).
 

@@ -56,13 +56,32 @@ class LoginIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String token = jsonMapper.readTree(body).get("token").asString();
 
+        // The token is accepted (not 401); the USER profile just cannot manage institutions (IDA-03).
         mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         // The token is about the account id, not the e-mail (D15).
         String payload = new String(java.util.Base64.getUrlDecoder().decode(token.split("\\.")[1]));
         org.assertj.core.api.Assertions.assertThat(payload)
                 .contains("\"sub\":\"" + account.getId() + "\"")
                 .doesNotContain("login.teste");
+    }
+
+    @Test
+    void administratorTokenReachesTheAdministratorRoutes() throws Exception {
+        // IDA-03 end to end: real token, real JwtDecoder and @PreAuthorize on the controller.
+        accounts.saveAndFlush(UserAccount.initialAdmin("admin.teste@ucsal.br", passwordEncoder.encode(PASSWORD),
+                Instant.now()));
+        String body = login("admin.teste@ucsal.br", PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = jsonMapper.readTree(body).get("token").asString();
+
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void routeWithoutTokenIsRefused() throws Exception {
+        mvc.perform(get("/institutions")).andExpect(status().isUnauthorized());
     }
 
     @Test

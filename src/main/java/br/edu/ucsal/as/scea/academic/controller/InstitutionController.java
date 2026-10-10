@@ -10,10 +10,12 @@ import br.edu.ucsal.as.scea.academic.service.dto.InstitutionDetailsResponse;
 import br.edu.ucsal.as.scea.academic.service.dto.InstitutionSummaryResponse;
 import br.edu.ucsal.as.scea.academic.service.dto.RenameProRectorateRequest;
 import br.edu.ucsal.as.scea.academic.service.dto.UpdateInstitutionRequest;
+import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +38,7 @@ import java.util.UUID;
  * exists (IDA cards, RNF010).
  */
 @RestController
+@PreAuthorize(AccessProfiles.ADMIN)
 @RequestMapping("/institutions")
 @Tag(name = "IES", description = "Instituição de Ensino Superior, reitor e pró-reitorias (RF004 a RF008)")
 public class InstitutionController {

@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** HTTP layer of the shift list (EST-03). */
 @WebMvcTest(ShiftController.class)
 @Import(WebSecurityTestConfig.class)
+@WithMockUser(roles = "ADMIN")
 class ShiftControllerTest {
 
     @Autowired
