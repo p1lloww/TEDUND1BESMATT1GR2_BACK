@@ -50,6 +50,7 @@ namespace academic.service {
     +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
   }
 }
 
@@ -59,6 +60,7 @@ namespace academic.api {
     +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
   }
   class CenterSpacesQuery {
     <<interface>>
