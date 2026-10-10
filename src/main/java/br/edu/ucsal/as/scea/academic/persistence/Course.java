@@ -86,22 +86,29 @@ public class Course {
     public Course(AcademicCenter center, String acronym, String description, Collection<Shift> shifts,
                   LocalDate registeredAt) {
         this.center = Objects.requireNonNull(center, "center");
+        this.status = RegistrationStatus.ACTIVE;
         update(acronym, description, shifts);
         this.registeredAt = registeredAt;
-        this.status = RegistrationStatus.ACTIVE;
     }
 
     /**
      * Changes the registration data and the shifts (RF013). The CA, date and status are not edited
      * here. A shift that the course already offers stays even if it was deactivated later; a shift
-     * being added must be active (RN008).
+     * being added must be active, and an inactive course does not receive new shifts (RN008).
      */
     public void update(String acronym, String description, Collection<Shift> newShifts) {
         if (newShifts == null || newShifts.isEmpty()) {
             throw new BusinessRuleException("shiftIds", "Informe ao menos um turno.");
         }
         for (Shift shift : newShifts) {
-            if (!shift.isActive() && !offers(shift)) {
+            if (offers(shift)) {
+                continue;
+            }
+            if (!isActive()) {
+                throw new BusinessRuleException("shiftIds",
+                        "O curso está inativo e não pode receber novos vínculos.");
+            }
+            if (!shift.isActive()) {
                 throw new BusinessRuleException("shiftIds",
                         "O turno " + shift.getName() + " está inativo e não pode ser vinculado ao curso.");
             }

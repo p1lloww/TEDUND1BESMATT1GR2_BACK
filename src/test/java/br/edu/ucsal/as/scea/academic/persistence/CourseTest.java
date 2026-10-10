@@ -64,6 +64,26 @@ class CourseTest {
     }
 
     @Test
+    void inactiveCourseDoesNotReceiveNewShift() {
+        engineering.deactivate();
+
+        assertThatThrownBy(() -> engineering.update("ESW", "Engenharia de Software", List.of(morning, evening)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O curso está inativo e não pode receber novos vínculos.");
+        assertThat(engineering.getShifts()).containsExactly(morning);
+    }
+
+    @Test
+    void inactiveCourseKeepsItsShiftsOnUpdate() {
+        engineering.deactivate();
+
+        engineering.update("ESW", "Engenharia de Software (descontinuado)", List.of(morning));
+
+        assertThat(engineering.getShifts()).containsExactly(morning);
+        assertThat(engineering.getDescription()).isEqualTo("Engenharia de Software (descontinuado)");
+    }
+
+    @Test
     void deactivateTwiceIsRefused() {
         engineering.deactivate();
 

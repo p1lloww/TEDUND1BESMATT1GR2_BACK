@@ -45,13 +45,14 @@ public class ShiftService {
         return found.stream().map(ShiftService::response).toList();
     }
 
-    /** Adds a shift to the list. The name is unique, ignoring case. */
+    /** Adds a shift to the list. The name is unique, ignoring case and surrounding spaces. */
     @Transactional
     public ShiftResponse create(CreateShiftRequest request) {
-        if (shifts.existsByNameIgnoreCase(request.name())) {
+        String name = request.name().strip();
+        if (shifts.existsByNameIgnoreCase(name)) {
             throw new ConflictException("name", "Já existe um turno com este nome.");
         }
-        Shift shift = shifts.saveAndFlush(new Shift(request.name()));
+        Shift shift = shifts.saveAndFlush(new Shift(name));
         publish(OperationType.CREATE, shift.getId(), Map.of(), values(shift));
         return response(shift);
     }

@@ -77,6 +77,21 @@ class ShiftServiceTest {
     }
 
     @Test
+    void nameIsStrippedBeforeTheUniquenessCheck() {
+        when(shifts.existsByNameIgnoreCase("Matutino")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(new CreateShiftRequest("  Matutino ")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Já existe um turno com este nome.");
+        verify(shifts, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createStoresTheStrippedName() {
+        assertThat(service.create(new CreateShiftRequest(" Integral ")).name()).isEqualTo("Integral");
+    }
+
+    @Test
     void deactivateTwiceIsRefused() {
         Shift morning = new Shift("Matutino");
         UUID id = UUID.randomUUID();
