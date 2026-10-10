@@ -20,6 +20,22 @@ public interface AccountsApi {
     CreatedAccount createForProfessor(CreateAccountCommand command);
 
     /**
+     * Updates the login of the professor's account to the new contact e-mail, in the same
+     * transaction as the edition of the professor (RF016, RN027, D15). If an invitation is still
+     * pending, it is revoked and a new one goes to the new e-mail after the commit (D25).
+     *
+     * @throws br.edu.ucsal.as.scea.shared.exception.ConflictException when the e-mail is already
+     *     the login of another account, ignoring case; the caller's transaction is then undone
+     */
+    void updateLogin(UUID professorId, String newEmail);
+
+    /**
+     * Blocks the login of the professor's account and revokes its pending invitation and reset
+     * links, in the same transaction as the deactivation of the professor (RF017, RN028, D25).
+     */
+    void deactivateAccount(UUID professorId);
+
+    /**
      * Professor linked to an access account (D15).
      *
      * @return empty when the account does not exist or has no professor, like the initial administrator

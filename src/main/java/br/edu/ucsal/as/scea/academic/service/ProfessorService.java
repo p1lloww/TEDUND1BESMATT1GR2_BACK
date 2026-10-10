@@ -1,0 +1,227 @@
+package br.edu.ucsal.as.scea.academic.service;
+
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
+import br.edu.ucsal.as.scea.academic.persistence.Professor;
+import br.edu.ucsal.as.scea.academic.persistence.ProfessorRepository;
+import br.edu.ucsal.as.scea.academic.persistence.ProfessorStatusHistory;
+import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.academic.service.dto.CreateProfessorRequest;
+import br.edu.ucsal.as.scea.academic.service.dto.CreatedProfessorResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.ProfessorResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.ProfessorStatusResponse;
+import br.edu.ucsal.as.scea.academic.service.dto.UpdateProfessorRequest;
+import br.edu.ucsal.as.scea.identity.api.AccountsApi;
+import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
+import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
+import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
+import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Use cases of the professor (EST-04, DOC-01).
+ *
+ * <p>Requirements: RF015 to RF018, RN006, RN008, RN009, RN027 to RN029, RNF017. Decisions: D04,
+ * D07, D15, D25, D30. The rules that depend only on the professor are in {@link Professor} (D24);
+ * here stay the ones that need other records (active CA, unique registration number and e-mail),
+ * the access account through the public API of Identity and Access, in the same transaction (D15,
+ * D16), and the {@link AuditEvent} of every change (RF021).
+ *
+ * <p>When the account refuses an operation (e.g. the new e-mail is already the login of another
+ * account), its exception leaves this transaction and undoes the whole operation.
+ */
+@Service
+public class ProfessorService {
+
+    private static final String PROFESSOR = "Professor";
+
+    private final ProfessorRepository professors;
+    private final AcademicCenterRepository centers;
+    private final AccountsApi accounts;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    public ProfessorService(ProfessorRepository professors, AcademicCenterRepository centers, AccountsApi accounts,
+                            ApplicationEventPublisher events, Clock clock) {
+        this.professors = professors;
+        this.centers = centers;
+        this.accounts = accounts;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    /** Lists the professors ordered by name, optionally filtered by CA and status. */
+    @Transactional(readOnly = true)
+    public List<ProfessorResponse> search(UUID centerId, RegistrationStatus status) {
+        List<Professor> found;
+        if (centerId == null) {
+            found = status == null ? professors.findAllByOrderByFullNameAsc() : professors.findByStatusOrderByFullNameAsc(status);
+        } else {
+            found = status == null
+                    ? professors.findByCenterIdOrderByFullNameAsc(centerId)
+                    : professors.findByCenterIdAndStatusOrderByFullNameAsc(centerId, status);
+        }
+        return found.stream().map(ProfessorService::response).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProfessorResponse get(UUID professorId) {
+        return response(findProfessor(professorId));
+    }
+
+    // ---------------------------------------------------------------- changes
+
+    /**
+     * Registers an active professor with today's date in an active CA (RF015, RN006, RN008) and
+     * creates the access account, without password, in the same transaction (D15, D25). The
+     * invitation goes to the e-mail after the commit (RN029).
+     */
+    @Transactional
+    public CreatedProfessorResponse create(UUID administratorId, CreateProfessorRequest request) {
+        AcademicCenter center = centers.findById(request.centerId())
+                .orElseThrow(() -> new ResourceNotFoundException("CA não encontrado."));
+        center.requireActiveForNewLinks();
+        checkRegistrationNumberIsFree(request.registrationNumber(), null);
+        checkEmailIsFree(request.email(), null);
+
+        Professor professor = professors.saveAndFlush(new Professor(request.registrationNumber(),
+                request.fullName(), request.email(), request.phone(), center, today()));
+        CreatedAccount account = accounts.createForProfessor(
+                new CreateAccountCommand(professor.getId(), professor.getEmail()));
+
+        publish(administratorId, OperationType.CREATE, professor.getId(), Map.of(), values(professor));
+        return new CreatedProfessorResponse(response(professor), account.accountId(), professor.getEmail());
+    }
+
+    /**
+     * Changes the data of the professor (RF016). A new e-mail also changes the login of the
+     * account in the same transaction (RN027, D15); the CA is fixed (D30).
+     */
+    @Transactional
+    public ProfessorResponse update(UUID administratorId, UUID professorId, UpdateProfessorRequest request) {
+        Professor professor = findProfessor(professorId);
+        checkRegistrationNumberIsFree(request.registrationNumber(), professorId);
+        checkEmailIsFree(request.email(), professorId);
+
+        Map<String, String> before = values(professor);
+        boolean emailChanged = professor.isEmailChangedTo(request.email());
+        professor.update(request.registrationNumber(), request.fullName(), request.email(), request.phone());
+        professors.saveAndFlush(professor);
+        if (emailChanged) {
+            accounts.updateLogin(professorId, professor.getEmail());
+        }
+
+        publish(administratorId, OperationType.UPDATE, professorId, before, values(professor));
+        return response(professor);
+    }
+
+    /**
+     * Deactivates the professor with the reason in the history (RF017, RN009) and blocks the
+     * login of the account, revoking its pending links (RN028, D25). Nothing is deleted (D07).
+     */
+    @Transactional
+    public ProfessorResponse deactivate(UUID administratorId, UUID professorId, String reason) {
+        Professor professor = findProfessor(professorId);
+        Map<String, String> before = values(professor);
+        ProfessorStatusHistory entry = professor.deactivate(reason, administratorId, clock.instant());
+        professors.saveAndFlush(professor);
+        accounts.deactivateAccount(professorId);
+
+        Map<String, String> after = new LinkedHashMap<>(values(professor));
+        after.put("reason", entry.getReason());
+        publish(administratorId, OperationType.DEACTIVATE, professorId, before, after);
+        return response(professor);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private Professor findProfessor(UUID professorId) {
+        return professors.findById(professorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Docente não encontrado."));
+    }
+
+    private void checkRegistrationNumberIsFree(String registrationNumber, UUID currentProfessorId) {
+        String number = registrationNumber.strip();
+        boolean taken = currentProfessorId == null
+                ? professors.existsByRegistrationNumber(number)
+                : professors.existsByRegistrationNumberAndIdNot(number, currentProfessorId);
+        if (taken) {
+            throw new ConflictException("registrationNumber", "Já existe um docente com esta matrícula.");
+        }
+    }
+
+    /**
+     * The e-mail is unique among professors, ignoring case (RN027). The account checks it again
+     * among the logins, which also covers the initial administrator (D15).
+     */
+    private void checkEmailIsFree(String email, UUID currentProfessorId) {
+        String address = email.strip();
+        boolean taken = currentProfessorId == null
+                ? professors.existsByEmailIgnoreCase(address)
+                : professors.existsByEmailIgnoreCaseAndIdNot(address, currentProfessorId);
+        if (taken) {
+            throw new ConflictException("email", "Já existe um docente com este e-mail.");
+        }
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    private static ProfessorResponse response(Professor professor) {
+        List<ProfessorStatusResponse> history = professor.getStatusHistory().stream()
+                .map(entry -> new ProfessorStatusResponse(entry.getId(), entry.getStatus(), entry.getReason(),
+                        entry.getChangedAt(), entry.getChangedByAccountId()))
+                .toList();
+        AcademicCenter center = professor.getCenter();
+        return new ProfessorResponse(professor.getId(), center.getId(), center.getName(),
+                professor.getRegistrationNumber(), professor.getFullName(), professor.getEmail(),
+                professor.getPhone(), professor.getRegisteredAt(), professor.getStatus(), history);
+    }
+
+    // ---------------------------------------------------------------- audit (RF021)
+
+    /** Publishes the audit event with the administrator's account; the Audit module listens to it (AUD-01). */
+    private void publish(UUID administratorId, OperationType type, UUID professorId,
+                         Map<String, String> oldValues, Map<String, String> newValues) {
+        events.publishEvent(new AuditEvent(administratorId, clock.instant(), type, PROFESSOR, professorId,
+                oldValues, newValues));
+    }
+
+    private static Map<String, String> values(Professor professor) {
+        return auditMap(
+                "centerId", professor.getCenter().getId(),
+                "registrationNumber", professor.getRegistrationNumber(),
+                "fullName", professor.getFullName(),
+                "email", professor.getEmail(),
+                "phone", professor.getPhone(),
+                "registeredAt", professor.getRegisteredAt(),
+                "status", professor.getStatus());
+    }
+
+    /** Builds the audit map from key/value pairs, skipping null values ({@code Map.copyOf} rejects them). */
+    private static Map<String, String> auditMap(Object... keysAndValues) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            Object value = keysAndValues[i + 1];
+            if (value != null) {
+                map.put((String) keysAndValues[i], Objects.toString(value));
+            }
+        }
+        return map;
+    }
+}
