@@ -43,6 +43,6 @@ class AccountUserDetailsService implements UserDetailsService {
                 .toList();
         String passwordHash = account.hasPassword() ? account.getPasswordHash() : NO_PASSWORD;
         return new AccountPrincipal(account.getId(), account.getLogin(), passwordHash,
-                account.canAuthenticate(), authorities);
+                account.canAuthenticate(), account.getTokenVersion(), authorities);
     }
 }

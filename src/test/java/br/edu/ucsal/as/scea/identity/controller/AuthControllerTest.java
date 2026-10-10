@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -24,12 +25,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP layer of the login (IDA-02): route open without a token, status codes, validation and error
+ * HTTP layer of the login (IDA-02) and the logout (IDA-04): route open without a token, status codes, validation and error
  * format. The service is a mock; its rules are tested in {@code AuthServiceTest}.
  */
 @WebMvcTest(AuthController.class)
@@ -115,5 +117,26 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.error").value("Não autenticado"))
                 .andExpect(jsonPath("$.message").value("Autenticação necessária. Faça login novamente."))
                 .andExpect(jsonPath("$.path").value("/qualquer-rota"));
+    }
+
+    // ---------------------------------------------------------------- logout (IDA-04)
+
+    @Test
+    void logoutReturns204AndEndsTheSessionOfTheTokenAccount() throws Exception {
+        UUID accountId = UUID.randomUUID();
+
+        mvc.perform(post("/auth/logout").with(jwt().jwt(token -> token.subject(accountId.toString()))))
+                .andExpect(status().isNoContent());
+
+        verify(service).logout(accountId);
+    }
+
+    @Test
+    void logoutWithoutTokenReturns401() throws Exception {
+        mvc.perform(post("/auth/logout"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        verifyNoInteractions(service);
     }
 }

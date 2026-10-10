@@ -38,7 +38,7 @@ class TokenServiceTest {
     private final AuthenticationConfig config = new AuthenticationConfig();
     private final SecretKey key = config.jwtSecretKey(properties("segredo-de-teste-com-mais-de-32-bytes!!"));
     private final JwtEncoder encoder = config.jwtEncoder(key);
-    private final JwtDecoder decoder = config.jwtDecoder(key);
+    private final JwtDecoder decoder = AuthenticationConfig.signedTokenDecoder(key);
 
     private static JwtProperties properties(String secret) {
         return new JwtProperties(secret, ONE_HOUR);
@@ -51,7 +51,7 @@ class TokenServiceTest {
     private static AccountPrincipal principal(String... authorities) {
         List<GrantedAuthority> granted = java.util.Arrays.stream(authorities)
                 .<GrantedAuthority>map(SimpleGrantedAuthority::new).toList();
-        return new AccountPrincipal(ACCOUNT_ID, "fulano@ucsal.br", "$2a$10$hash", true, granted);
+        return new AccountPrincipal(ACCOUNT_ID, "fulano@ucsal.br", "$2a$10$hash", true, 3, granted);
     }
 
     @Test
@@ -68,6 +68,20 @@ class TokenServiceTest {
         assertThat(jwt.getClaimAsStringList("roles")).containsExactly("COLLABORATOR", "USER");
         assertThat(jwt.getHeaders().get("alg")).hasToString("HS256");
         assertThat(token.roles()).containsExactly("COLLABORATOR", "USER");
+        // IDA-04: the version of the account, checked on every request.
+        assertThat(((Number) jwt.getClaims().get("ver")).intValue()).isEqualTo(3);
+    }
+
+    @Test
+    void expirationFollowsTheConfiguration() {
+        // RNF014: SCEA_JWT_EXPIRATION sets how long the token lives.
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        TokenService fifteenMinutes = new TokenService(encoder,
+                new JwtProperties("unused", Duration.ofMinutes(15)), Clock.fixed(now, ZoneOffset.UTC));
+
+        IssuedToken token = fifteenMinutes.issue(principal("ROLE_USER"));
+
+        assertThat(decoder.decode(token.value()).getExpiresAt()).isEqualTo(now.plus(Duration.ofMinutes(15)));
     }
 
     @Test
