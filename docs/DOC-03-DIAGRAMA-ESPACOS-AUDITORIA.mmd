@@ -5,6 +5,17 @@
 classDiagram
 direction TB
 
+namespace spaces.controller {
+  class SpaceController {
+    <<controller>>
+    +listByCenter(UUID centerId) List~SpaceResponse~
+    +get(UUID id) SpaceResponse
+    +create(Jwt token, CreateSpaceRequest request) SpaceResponse
+    +update(Jwt token, UUID id, UpdateSpaceRequest request) SpaceResponse
+    +deactivate(Jwt token, UUID id, DeactivateSpaceRequest request) SpaceResponse
+  }
+}
+
 namespace spaces.service {
   class SpaceService {
     <<service>>
@@ -20,6 +31,10 @@ namespace spaces.service {
   class CenterSpacesQueryImpl {
     <<service>>
     +hasActiveSpaces(UUID centerId) boolean
+  }
+  class SpaceActorResolver {
+    <<service>>
+    +resolve(UUID accountId) SpaceActor
   }
   class SpaceActor {
     <<record>>
@@ -37,10 +52,18 @@ namespace academic.api {
   class AcademicApi {
     <<interface>>
     +isCenterActive(UUID centerId) boolean
+    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
   }
   class CenterSpacesQuery {
     <<interface>>
     +hasActiveSpaces(UUID centerId) boolean
+  }
+}
+
+namespace identity.api {
+  class AccountsApi {
+    <<interface>>
+    +findProfessorId(UUID accountId) Optional~UUID~
   }
 }
 
@@ -183,6 +206,11 @@ SpaceService ..> Space : mantém
 SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
+SpaceController ..> SpaceService : chama
+SpaceController ..> SpaceActorResolver : conta do token
+SpaceActorResolver ..> AccountsApi : docente da conta
+SpaceActorResolver ..> AcademicApi : CA do docente ativo
+SpaceActorResolver ..> SpaceActor : monta
 CenterSpacesQueryImpl ..|> CenterSpacesQuery
 CenterSpacesQueryImpl ..> Space : consulta espaços ativos (D28)
 SpacesApiImpl ..|> SpacesApi
@@ -196,7 +224,7 @@ AuditLogService ..> AuditLog : grava e consulta
 
 note for Space "RN012: nasce ACTIVE (disponível). A disponibilidade por<br>data e horário é calculada em Solicitações (D01).<br>RF029: inativar exige motivo; D10: o service alerta<br>sobre reservas futuras antes de inativar.<br>RN013 e D29: CA e tipo fixos após o cadastro"
 note for CenterSpacesQuery "D28: definida em Estrutura Acadêmica e implementada<br>em Espaços. Assim a dependência vai só de<br>spaces para academic (sem ciclo)"
-note for SpaceActor "RN015: o colaborador só mantém espaços do<br>próprio CA. Dublê na S1; ligação real em<br>EST-04 e IDA-07"
+note for SpaceActor "RN015: o colaborador só mantém espaços do<br>próprio CA, que vem da conta do token<br>(conta → docente → CA), nunca do corpo"
 note for ComputerLab "Só para Space do tipo LABORATORY<br>(garantido por FK composta no banco). RN014"
 note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em Solicitações (ver DOC-04). Assim a<br>dependência vai só de requests para spaces"
 note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"

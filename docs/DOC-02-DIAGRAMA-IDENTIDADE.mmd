@@ -48,6 +48,7 @@ namespace identity.service {
     +createForProfessor(CreateAccountCommand command) CreatedAccount
     +updateLogin(UUID professorId, String newEmail) void
     +deactivateAccount(UUID professorId) void
+    +findProfessorId(UUID accountId) Optional~UUID~
   }
   class InitialAdminSeeder {
     <<component>>
@@ -61,6 +62,7 @@ namespace identity.api {
     +createForProfessor(CreateAccountCommand command) CreatedAccount
     +updateLogin(UUID professorId, String newEmail) void
     +deactivateAccount(UUID professorId) void
+    +findProfessorId(UUID accountId) Optional~UUID~
   }
   class CreateAccountCommand {
     <<record>>
