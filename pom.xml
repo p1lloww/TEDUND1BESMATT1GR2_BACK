@@ -62,6 +62,11 @@
       <artifactId>spring-boot-starter-webmvc-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- E-mail of the invite and password reset over SMTP (GES-10, D25, RNF029) -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-mail</artifactId>
+    </dependency>
     <!-- Spring Security (RNF007) with BCrypt (RNF009); JWT signed and validated by Nimbus (IDA-02, D09). -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
