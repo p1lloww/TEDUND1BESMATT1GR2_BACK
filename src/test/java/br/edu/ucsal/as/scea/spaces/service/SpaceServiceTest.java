@@ -6,10 +6,15 @@ import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerLab;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerType;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerTypeRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
@@ -55,6 +60,10 @@ class SpaceServiceTest {
     private AcademicApi academic;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private ComputerLabRepository computerLabs;
+    @Mock
+    private ComputerTypeRepository computerTypes;
 
     private SpaceService service;
 
@@ -65,8 +74,9 @@ class SpaceServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new SpaceService(spaces, academic, events, clock);
+        service = new SpaceService(spaces, academic, events, clock, computerLabs, computerTypes);
         when(spaces.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
+        when(computerLabs.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(academic.isCenterActive(CENTER)).thenReturn(true);
     }
 
@@ -202,7 +212,118 @@ class SpaceServiceTest {
         assertThat(lab.isActive()).isTrue();
     }
 
+    // ---------------------------------------------------------------- computer lab (ESP-02, RF026, D04)
+
+    @Test
+    void setComputerTypeMarksTheLaboratoryAndPublishesCreate() {
+        Space lab = existingSpace("LAB-01");
+        ComputerType desktop = existingComputerType("Desktop");
+
+        ComputerLabResponse response = service.setComputerType(collaborator, lab.getId(), desktop.getId());
+
+        assertThat(response.spaceId()).isEqualTo(lab.getId());
+        assertThat(response.computerTypeId()).isEqualTo(desktop.getId());
+        assertThat(response.computerTypeName()).isEqualTo("Desktop");
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.CREATE);
+        assertThat(event.entityType()).isEqualTo("ComputerLab");
+        assertThat(event.entityId()).isEqualTo(lab.getId());
+    }
+
+    @Test
+    void setComputerTypeChangesTheTypeOfAnExistingComputerLab() {
+        Space lab = existingSpace("LAB-01");
+        ComputerType desktop = existingComputerType("Desktop");
+        ComputerType notebook = existingComputerType("Notebook");
+        when(computerLabs.findById(lab.getId())).thenReturn(Optional.of(ComputerLab.mark(lab, desktop)));
+
+        ComputerLabResponse response = service.setComputerType(collaborator, lab.getId(), notebook.getId());
+
+        assertThat(response.computerTypeId()).isEqualTo(notebook.getId());
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.oldValues()).containsEntry("computerTypeName", "Desktop");
+        assertThat(event.newValues()).containsEntry("computerTypeName", "Notebook");
+    }
+
+    @Test
+    void setComputerTypeWithTheSameTypeChangesNothing() {
+        Space lab = existingSpace("LAB-01");
+        ComputerType desktop = existingComputerType("Desktop");
+        when(computerLabs.findById(lab.getId())).thenReturn(Optional.of(ComputerLab.mark(lab, desktop)));
+
+        service.setComputerType(collaborator, lab.getId(), desktop.getId());
+
+        verify(events, never()).publishEvent(any());
+        verify(computerLabs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void computerTypeIsRequiredForTheComputerLab() {
+        Space lab = existingSpace("LAB-01");
+
+        assertThatThrownBy(() -> service.setComputerType(collaborator, lab.getId(), null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O tipo de computador é obrigatório para laboratório de informática.");
+        verify(computerLabs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void unknownComputerTypeReturnsNotFound() {
+        Space lab = existingSpace("LAB-01");
+        UUID unknown = UUID.randomUUID();
+        when(computerTypes.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.setComputerType(collaborator, lab.getId(), unknown))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Tipo de computador não encontrado.");
+    }
+
+    @Test
+    void inactiveComputerTypeIsRefused() {
+        // RN008
+        Space lab = existingSpace("LAB-01");
+        ComputerType old = existingComputerType("Antigo");
+        old.deactivate();
+
+        assertThatThrownBy(() -> service.setComputerType(collaborator, lab.getId(), old.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O tipo de computador está inativo e não pode receber novos vínculos.");
+        verify(computerLabs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void onlyLaboratoryCanBeComputerLab() {
+        Space room = withId(Space.create(CENTER, "SALA-01", "Sala 1", SpaceType.ROOM, null, 40, "Bloco A",
+                TODAY.minusMonths(1)));
+        when(spaces.findById(room.getId())).thenReturn(Optional.of(room));
+        ComputerType desktop = existingComputerType("Desktop");
+
+        assertThatThrownBy(() -> service.setComputerType(collaborator, room.getId(), desktop.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Só espaço do tipo laboratório pode ser laboratório de informática.");
+        verify(computerLabs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void collaboratorCannotSetTheComputerTypeOfAnotherCenter() {
+        // RN015
+        Space lab = existingSpace("LAB-01");
+        ComputerType desktop = existingComputerType("Desktop");
+
+        assertThatThrownBy(() -> service.setComputerType(otherCenterCollaborator, lab.getId(), desktop.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
+        verify(computerLabs, never()).saveAndFlush(any());
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private ComputerType existingComputerType(String name) {
+        ComputerType type = withId(ComputerType.create(name));
+        when(computerTypes.findById(type.getId())).thenReturn(Optional.of(type));
+        return type;
+    }
 
     private static CreateSpaceRequest createRequest(UUID centerId, String acronym) {
         return new CreateSpaceRequest(centerId, acronym, "Laboratório 1", SpaceType.LABORATORY, null, 30, "Bloco A");

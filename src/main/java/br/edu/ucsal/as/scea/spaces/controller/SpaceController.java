@@ -4,8 +4,10 @@ import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
 import br.edu.ucsal.as.scea.spaces.service.SpaceService;
+import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.DeactivateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.SetComputerTypeRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,7 +33,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * REST endpoints of the academic space, kept by the collaborator (ESP-01, RF025, RF028, RF029).
+ * REST endpoints of the academic space, kept by the collaborator (ESP-01, RF025, RF028, RF029), and
+ * of its computer lab data (ESP-02, RF026).
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link SpaceService} and
  * in the entity (RNF022, D24). There is no DELETE (D07). The changes need the token: the
@@ -83,6 +86,19 @@ public class SpaceController {
     public SpaceResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
                                     @Valid @RequestBody DeactivateSpaceRequest request) {
         return service.deactivate(actor(token), id, request.reason());
+    }
+
+    @PutMapping("/{id}/computer-lab")
+    @Operation(summary = "Marca o laboratório como de informática ou troca o tipo de computador (só espaço do tipo laboratório)")
+    public ComputerLabResponse setComputerType(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                               @Valid @RequestBody SetComputerTypeRequest request) {
+        return service.setComputerType(actor(token), id, request.computerTypeId());
+    }
+
+    @GetMapping("/{id}/computer-lab")
+    @Operation(summary = "Mostra o tipo de computador do laboratório de informática (404 se o espaço não for um)")
+    public ComputerLabResponse computerLab(@PathVariable UUID id) {
+        return service.computerLab(id);
     }
 
     /** The token subject is the account id (IDA-02); the filter already refused requests without token. */

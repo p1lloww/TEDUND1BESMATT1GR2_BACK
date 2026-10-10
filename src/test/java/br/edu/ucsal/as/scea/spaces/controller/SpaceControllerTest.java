@@ -8,6 +8,7 @@ import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
 import br.edu.ucsal.as.scea.spaces.service.SpaceService;
+import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import org.junit.jupiter.api.Test;
@@ -195,6 +196,62 @@ class SpaceControllerTest {
         mvc.perform(get("/spaces/{id}", ID).with(collaborator()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Espaço não encontrado."));
+    }
+
+    // ---------------------------------------------------------------- computer lab (ESP-02)
+
+    @Test
+    void setComputerTypeMarksTheLabWithTheCollaboratorOfTheToken() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.setComputerType(COLLABORATOR, ID, typeId)).thenReturn(new ComputerLabResponse(ID, typeId, "Desktop"));
+
+        mvc.perform(put("/spaces/{id}/computer-lab", ID).with(collaborator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"computerTypeId\": \"%s\"}".formatted(typeId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spaceId").value(ID.toString()))
+                .andExpect(jsonPath("$.computerTypeName").value("Desktop"));
+    }
+
+    @Test
+    void setComputerTypeRequiresTheType() throws Exception {
+        // RF026: the computer type is required for the computer lab.
+        mvc.perform(put("/spaces/{id}/computer-lab", ID).with(collaborator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("computerTypeId"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void setComputerTypeOfARoomReturns422() throws Exception {
+        // RN014: only a LABORATORY space can be a computer lab.
+        UUID typeId = UUID.randomUUID();
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.setComputerType(COLLABORATOR, ID, typeId)).thenThrow(new BusinessRuleException(
+                "type", "Só espaço do tipo laboratório pode ser laboratório de informática."));
+
+        mvc.perform(put("/spaces/{id}/computer-lab", ID).with(collaborator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"computerTypeId\": \"%s\"}".formatted(typeId)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("Só espaço do tipo laboratório pode ser laboratório de informática."));
+    }
+
+    @Test
+    void computerLabOfASpaceThatIsNotOneReturns404() throws Exception {
+        when(service.computerLab(ID)).thenThrow(new ResourceNotFoundException("O espaço não é laboratório de informática."));
+
+        mvc.perform(get("/spaces/{id}/computer-lab", ID).with(collaborator()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("O espaço não é laboratório de informática."));
+    }
+
+    @Test
+    void userWithoutCollaboratorProfileCannotSetTheComputerType() throws Exception {
+        mvc.perform(put("/spaces/{id}/computer-lab", ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"computerTypeId\": \"%s\"}".formatted(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service, actors);
     }
 
     // ---------------------------------------------------------------- helpers

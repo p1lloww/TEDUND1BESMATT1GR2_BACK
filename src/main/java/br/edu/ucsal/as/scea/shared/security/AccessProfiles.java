@@ -23,6 +23,12 @@ public final class AccessProfiles {
     /** User (every active professor): own space and software requests and own reports. */
     public static final String USER = "hasRole('USER')";
 
+    /**
+     * Administrator or collaborator: data kept by the administrator that the collaborator reads to
+     * fill the forms of the CA, such as the list of computer types (ESP-02).
+     */
+    public static final String ADMIN_OR_COLLABORATOR = "hasAnyRole('ADMIN', 'COLLABORATOR')";
+
     /** Any logged-in account, whatever the profile: routes about the session itself, such as the logout. */
     public static final String AUTHENTICATED = "isAuthenticated()";
 
