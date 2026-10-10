@@ -7,6 +7,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -57,9 +58,20 @@ class AuthenticationConfig {
         return NimbusJwtEncoder.withSecretKey(jwtSecretKey).build();
     }
 
-    /** Checks the signature, the expiration and that the token was issued by the SCEA. */
+    /**
+     * Used by the Bearer filter on every request: the checks of {@link #signedTokenDecoder} plus
+     * the token version, so a token revoked by the logout gets 401 (IDA-04).
+     */
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, TokenVersionValidator tokenVersion) {
+        NimbusJwtDecoder decoder = signedTokenDecoder(jwtSecretKey);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(TokenService.ISSUER), tokenVersion));
+        return decoder;
+    }
+
+    /** Checks only the token itself: the signature, the expiration and that it was issued by the SCEA. */
+    static NimbusJwtDecoder signedTokenDecoder(SecretKey jwtSecretKey) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey).macAlgorithm(MacAlgorithm.HS256).build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TokenService.ISSUER));
         return decoder;

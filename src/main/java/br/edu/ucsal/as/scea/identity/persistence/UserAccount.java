@@ -55,6 +55,10 @@ public class UserAccount {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Goes in every login token; adding 1 revokes all the tokens issued before (IDA-04). */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
     // Few values and needed on every login, so loaded with the account.
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "identity_user_account_role", joinColumns = @JoinColumn(name = "account_id"))
@@ -107,6 +111,14 @@ public class UserAccount {
         return isActive() && hasPassword();
     }
 
+    /**
+     * Revokes every login token issued so far (IDA-04, RF003): the next request with any of them
+     * gets 401 and the person logs in again. Used by the logout and when a profile is removed.
+     */
+    public void revokeTokens() {
+        tokenVersion++;
+    }
+
     // ---------------------------------------------------------------- profiles (RF019)
 
     public boolean hasRole(Role role) {
@@ -147,6 +159,8 @@ public class UserAccount {
             throw new BusinessRuleException("role", "A conta precisa ter ao menos um perfil.");
         }
         roles.remove(role);
+        // The tokens already issued still carry the removed profile: they stop working now.
+        revokeTokens();
     }
 
     // ---------------------------------------------------------------- getters
@@ -174,6 +188,10 @@ public class UserAccount {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
     }
 
     public Set<Role> getRoles() {

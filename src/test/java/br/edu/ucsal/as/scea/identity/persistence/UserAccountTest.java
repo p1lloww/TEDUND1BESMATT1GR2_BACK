@@ -109,6 +109,21 @@ class UserAccountTest {
                 .hasMessage("A conta está inativa e não pode receber perfis.");
     }
 
+    // ---------------------------------------------------------------- tokens (IDA-04)
+
+    @Test
+    void newAccountStartsAtTokenVersionZero() {
+        assertThat(professor.getTokenVersion()).isZero();
+    }
+
+    @Test
+    void revokeTokensChangesTheVersionEveryTime() {
+        admin.revokeTokens();
+        admin.revokeTokens();
+
+        assertThat(admin.getTokenVersion()).isEqualTo(2);
+    }
+
     // ---------------------------------------------------------------- revoke (RF019)
 
     @Test
@@ -118,6 +133,16 @@ class UserAccountTest {
         professor.revoke(Role.COLLABORATOR);
 
         assertThat(professor.getRoles()).containsExactly(Role.USER);
+    }
+
+    @Test
+    void revokingAProfileRevokesTheTokensThatStillCarryIt() {
+        professor.grant(Role.COLLABORATOR);
+        int before = professor.getTokenVersion();
+
+        professor.revoke(Role.COLLABORATOR);
+
+        assertThat(professor.getTokenVersion()).isEqualTo(before + 1);
     }
 
     @Test

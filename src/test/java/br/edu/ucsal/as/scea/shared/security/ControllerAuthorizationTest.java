@@ -21,28 +21,30 @@ import static org.assertj.core.api.Assertions.assertThat;
  * so a new endpoint is never open to any logged-in account by accident.
  *
  * <p>The rule is {@code @PreAuthorize} with {@link AccessProfiles}, on the class or on each handler
- * method. The only routes without profile are listed in {@link #PUBLIC_CONTROLLERS}.
+ * method. The only routes without profile are listed in {@link #PUBLIC_ROUTES}.
  */
 class ControllerAuthorizationTest {
 
     private static final String BASE_PACKAGE = "br.edu.ucsal.as.scea";
 
-    /** Login: called before there is a token (IDA-02). */
-    private static final Set<String> PUBLIC_CONTROLLERS = Set.of(
-            "br.edu.ucsal.as.scea.identity.controller.AuthController");
+    /**
+     * Login: called before there is a token (IDA-02). Listed by method, so the other routes of the
+     * same controller (logout, IDA-04) are still checked.
+     */
+    private static final Set<String> PUBLIC_ROUTES = Set.of("AuthController.login");
 
     @Test
     void everyRouteDeclaresTheAllowedProfile() throws Exception {
         List<String> unprotected = new ArrayList<>();
         for (Class<?> controller : controllers()) {
-            if (PUBLIC_CONTROLLERS.contains(controller.getName())
-                    || AnnotatedElementUtils.hasAnnotation(controller, PreAuthorize.class)) {
+            if (AnnotatedElementUtils.hasAnnotation(controller, PreAuthorize.class)) {
                 continue;
             }
             Arrays.stream(controller.getDeclaredMethods())
                     .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
                     .filter(method -> !AnnotatedElementUtils.hasAnnotation(method, PreAuthorize.class))
                     .map(method -> controller.getSimpleName() + "." + method.getName())
+                    .filter(route -> !PUBLIC_ROUTES.contains(route))
                     .forEach(unprotected::add);
         }
 

@@ -14,14 +14,21 @@ import java.util.UUID;
 class AccountPrincipal extends User {
 
     private final UUID accountId;
+    private final int tokenVersion;
 
-    AccountPrincipal(UUID accountId, String login, String passwordHash, boolean enabled,
+    AccountPrincipal(UUID accountId, String login, String passwordHash, boolean enabled, int tokenVersion,
                      Collection<? extends GrantedAuthority> authorities) {
         super(login, passwordHash, enabled, true, true, true, authorities);
         this.accountId = accountId;
+        this.tokenVersion = tokenVersion;
     }
 
     UUID getAccountId() {
         return accountId;
+    }
+
+    /** Version written in the token; the logout changes it in the database (IDA-04). */
+    int getTokenVersion() {
+        return tokenVersion;
     }
 }

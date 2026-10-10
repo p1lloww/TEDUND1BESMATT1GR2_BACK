@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.Map;
@@ -38,6 +39,7 @@ import java.util.UUID;
 public class AuthService {
 
     static final String INVALID_CREDENTIALS = "E-mail ou senha inválidos.";
+    static final String SESSION_ENDED = "Sessão encerrada. Faça login novamente.";
     static final String TOKEN_TYPE = "Bearer";
     static final String ENTITY_TYPE = "UserAccount";
 
@@ -80,6 +82,18 @@ public class AuthService {
         publish(principal.getAccountId(), Map.of("result", "SUCCESS"));
         return new LoginResponse(token.value(), TOKEN_TYPE, token.expiresAt().atZone(ClockConfig.ZONE).toOffsetDateTime(),
                 token.roles());
+    }
+
+    /**
+     * Logout (RF003, IDA-04): revokes on the server every token of the account, so the one in use
+     * and any copy of it get 401 from the next request on. The event goes to the audit log (RF021).
+     */
+    @Transactional
+    public void logout(UUID accountId) {
+        UserAccount account = accounts.findById(accountId)
+                .orElseThrow(() -> new UnauthenticatedException(SESSION_ENDED));
+        account.revokeTokens();
+        publish(accountId, Map.of("result", "LOGOUT"));
     }
 
     /**

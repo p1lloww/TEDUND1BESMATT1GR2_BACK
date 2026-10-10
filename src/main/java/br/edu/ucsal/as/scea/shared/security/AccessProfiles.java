@@ -23,6 +23,9 @@ public final class AccessProfiles {
     /** User (every active professor): own space and software requests and own reports. */
     public static final String USER = "hasRole('USER')";
 
+    /** Any logged-in account, whatever the profile: routes about the session itself, such as the logout. */
+    public static final String AUTHENTICATED = "isAuthenticated()";
+
     private AccessProfiles() {
     }
 }
