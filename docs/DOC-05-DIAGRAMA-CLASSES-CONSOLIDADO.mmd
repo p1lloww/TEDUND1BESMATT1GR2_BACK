@@ -2,6 +2,9 @@
 %% Visão geral dos módulos e das relações por UUID entre módulos
 %% Dependências: DOC-01, DOC-02, DOC-03 e DOC-04
 %% D16: módulos não compartilham entidades nem FKs; integrações ocorrem por APIs e identificadores.
+%%      Dentro do mesmo módulo as entidades usam associações JPA (como no DOC-01 e no código).
+%% D24: a entidade cuida do próprio estado; o service cuida do que depende de outros registros ou módulos.
+%% Visão resumida: atributos, métodos e classes internas completos estão nos DOC-01 a DOC-04.
 %% RNF022: regras de negócio e validações permanecem no back-end.
 
 classDiagram
@@ -14,6 +17,7 @@ namespace identity {
     -UUID professorId
     -String login
     -AccountStatus status
+    +deactivate() void
   }
 
   class AccountsApi {
@@ -27,7 +31,8 @@ namespace identity {
   class AccountsApiImpl {
     <<service>>
   }
-    class AuthenticationService {
+
+  class AuthenticationService {
     <<service>>
   }
 
@@ -44,19 +49,19 @@ namespace academic {
   class AcademicCenter {
     <<entity>>
     -UUID id
-    -UUID institutionId
     -String name
   }
 
   class Professor {
     <<entity>>
     -UUID id
-    -UUID centerId
     -String fullName
     -String email
     -RegistrationStatus status
+    +deactivate(String reason, UUID adminAccountId) void
   }
-    class ProfessorStatusHistory {
+
+  class ProfessorStatusHistory {
     <<entity>>
     -UUID id
     -RegistrationStatus status
@@ -73,7 +78,7 @@ namespace academic {
 
   class ProfessorService {
     <<service>>
-    +create(CreateProfessorRequest request) ProfessorResponse
+    +create(CreateProfessorRequest request) CreatedProfessorResponse
     +update(UUID professorId, UpdateProfessorRequest request) ProfessorResponse
     +deactivate(UUID professorId, String reason) void
   }
@@ -110,12 +115,14 @@ namespace spaces {
     -SpaceType type
     -SpaceStatus status
     -String inactivationReason
+    +deactivate(String reason) void
   }
 
   class ComputerLab {
     <<entity>>
   }
-    class SpaceStatus {
+
+  class SpaceStatus {
     <<enumeration>>
     ACTIVE
     INACTIVE
@@ -136,9 +143,9 @@ namespace spaces {
 
   class SpaceService {
     <<service>>
-    +create(CreateSpaceRequest request) SpaceResponse
-    +update(UUID spaceId, UpdateSpaceRequest request) SpaceResponse
-    +deactivate(UUID spaceId, String reason) SpaceResponse
+    +create(SpaceActor actor, CreateSpaceRequest request) SpaceResponse
+    +update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) SpaceResponse
+    +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
   }
 
   class SpaceActorResolver {
@@ -183,14 +190,24 @@ namespace requests {
     -LocalTime startTime
     -LocalTime endTime
     -ReservationStatus status
+    +approve(UUID reviewerId) void
+    +reject(UUID reviewerId, String justification) void
+    +cancel(UUID requesterId) void
+    +confirmRelease(UUID requesterId) void
+    +overlaps(LocalDate date, LocalTime start, LocalTime end) boolean
   }
 
   class SoftwareRequest {
     <<entity>>
     -UUID computerLabId
     -SoftwareRequestStatus status
+    +approve(UUID reviewerId) void
+    +reject(UUID reviewerId, String justification) void
+    +cancel(UUID requesterId) void
+    +markInstalled() void
   }
-    class SoftwareRequestItem {
+
+  class SoftwareRequestItem {
     <<entity>>
     -UUID id
     -String softwareName
@@ -245,8 +262,8 @@ namespace audit {
 }
 
 %% Relações internas resumidas
-Institution "1" <-- "0..*" AcademicCenter : institutionId
-AcademicCenter "1" <-- "0..*" Professor : centerId
+AcademicCenter "0..*" --> "1" Institution : institution
+Professor "0..*" --> "1" AcademicCenter : center
 Space <|-- ComputerLab
 Request <|-- Reservation
 Request <|-- SoftwareRequest
@@ -263,7 +280,7 @@ SpacesApiImpl ..|> SpacesApi
 SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
 
 %% Chamadas entre módulos somente por contratos públicos
-ProfessorService ..> AccountsApi : cria e atualiza conta
+ProfessorService ..> AccountsApi : cria, atualiza o login e inativa a conta (D15)
 SpaceActorResolver ..> AccountsApi : accountId para professorId
 SpaceService ..> AcademicApi : valida academicCenterId
 SpaceActorResolver ..> AcademicApi : localiza centerId do professor
@@ -298,3 +315,5 @@ note for CenterSpacesQuery "Definida por academic e implementada por spaces (D28
 note for SpaceReservationsQuery "Definida por spaces e implementada por requests (D18).<br>Evita dependência cíclica entre os módulos."
 note for AuditEvent "Contrato em shared.audit.<br>Os módulos publicam eventos sem depender de audit."
 note for Request "Os vínculos externos são armazenados por UUID.<br>Não existem associações JPA entre módulos (D16)."
+note for Professor "Associações JPA só dentro do módulo academic<br>(Professor→AcademicCenter→Institution), como no DOC-01."
+note for Reservation "Transições de status na entidade (D24).<br>Conflito de horário (RN019) fica no ReservationService."
