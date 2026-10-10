@@ -10,12 +10,18 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -25,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Login end to end (IDA-02): real filter chain, BCrypt, JWT and PostgreSQL. Each test runs in a
+ * Login and logout end to end (IDA-02, IDA-04): real filter chain, BCrypt, JWT and PostgreSQL. Each test runs in a
  * transaction rolled back at the end, so the accounts created here do not stay in the database.
  */
 @SpringBootTest
@@ -44,6 +50,8 @@ class LoginIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private JsonMapper jsonMapper;
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     @Test
     void loginIgnoresCaseAndTheTokenIsAcceptedOnTheNextRequests() throws Exception {
@@ -56,13 +64,85 @@ class LoginIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String token = jsonMapper.readTree(body).get("token").asString();
 
+        // The token is accepted (not 401); the USER profile just cannot manage institutions (IDA-03).
         mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         // The token is about the account id, not the e-mail (D15).
         String payload = new String(java.util.Base64.getUrlDecoder().decode(token.split("\\.")[1]));
         org.assertj.core.api.Assertions.assertThat(payload)
                 .contains("\"sub\":\"" + account.getId() + "\"")
                 .doesNotContain("login.teste");
+    }
+
+    @Test
+    void administratorTokenReachesTheAdministratorRoutes() throws Exception {
+        // IDA-03 end to end: real token, real JwtDecoder and @PreAuthorize on the controller.
+        accounts.saveAndFlush(UserAccount.initialAdmin("admin.teste@ucsal.br", passwordEncoder.encode(PASSWORD),
+                Instant.now()));
+        String body = login("admin.teste@ucsal.br", PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = jsonMapper.readTree(body).get("token").asString();
+
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    // ---------------------------------------------------------------- session (IDA-04)
+
+    @Test
+    void afterLogoutTheSameTokenIsRefused() throws Exception {
+        String token = adminToken();
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        // Still inside its expiration time, but revoked on the server.
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+        // A new login gets a new token that works.
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void tokenOfAnAccountDeactivatedLaterIsRefused() throws Exception {
+        String token = adminToken();
+        UserAccount admin = accounts.findByLoginIgnoreCase("admin.teste@ucsal.br").orElseThrow();
+
+        ReflectionTestUtils.setField(admin, "status", AccountStatus.INACTIVE);
+        accounts.saveAndFlush(admin);
+
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void expiredTokenIsRefused() throws Exception {
+        adminToken();
+        UserAccount admin = accounts.findByLoginIgnoreCase("admin.teste@ucsal.br").orElseThrow();
+        // Same key and claims as a real token, but expired 2 hours ago (beyond the clock skew).
+        Instant issuedAt = Instant.now().minus(Duration.ofHours(3));
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("scea")
+                .subject(admin.getId().toString())
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plus(Duration.ofHours(1)))
+                .claim("roles", java.util.List.of("ADMIN"))
+                .claim("ver", admin.getTokenVersion())
+                .build();
+        String expired = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+
+        mvc.perform(get("/institutions").header(HttpHeaders.AUTHORIZATION, "Bearer " + expired))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void routeWithoutTokenIsRefused() throws Exception {
+        mvc.perform(get("/institutions")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -95,6 +175,17 @@ class LoginIntegrationTest {
         // 72 characters pass @Size, but accented letters take 2 bytes each in UTF-8: 144 bytes.
         login("login.teste@ucsal.br", "é".repeat(72)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value(GENERIC));
+    }
+
+    /** Creates the test administrator on the first call and logs in. */
+    private String adminToken() throws Exception {
+        if (accounts.findByLoginIgnoreCase("admin.teste@ucsal.br").isEmpty()) {
+            accounts.saveAndFlush(UserAccount.initialAdmin("admin.teste@ucsal.br",
+                    passwordEncoder.encode(PASSWORD), Instant.now()));
+        }
+        String body = login("admin.teste@ucsal.br", PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return jsonMapper.readTree(body).get("token").asString();
     }
 
     private ResultActions login(String email, String password) throws Exception {

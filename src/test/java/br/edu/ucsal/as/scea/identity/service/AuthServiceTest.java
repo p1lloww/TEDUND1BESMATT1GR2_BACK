@@ -206,6 +206,34 @@ class AuthServiceTest {
         verify(passwordEncoder, never()).matches(any(), eq(DUMMY_HASH));
     }
 
+    // ---------------------------------------------------------------- logout (IDA-04)
+
+    @Test
+    void logoutChangesTheTokenVersionAndIsAudited() {
+        UserAccount account = account(true, AccountStatus.ACTIVE);
+        int before = account.getTokenVersion();
+        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+
+        service.logout(ACCOUNT_ID);
+
+        // Every token issued before carries the old version and is refused from now on.
+        assertThat(account.getTokenVersion()).isEqualTo(before + 1);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.AUTHENTICATION);
+        assertThat(event.userId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.newValues()).containsExactlyEntriesOf(java.util.Map.of("result", "LOGOUT"));
+    }
+
+    @Test
+    void logoutOfAnUnknownAccountIsUnauthenticated() {
+        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.logout(ACCOUNT_ID))
+                .isInstanceOf(UnauthenticatedException.class)
+                .hasMessage(AuthService.SESSION_ENDED);
+        verify(events, never()).publishEvent(any());
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private void assertGenericRefusal() {
@@ -221,7 +249,7 @@ class AuthServiceTest {
     }
 
     private static AccountPrincipal principal(String... authorities) {
-        return new AccountPrincipal(ACCOUNT_ID, EMAIL, "$2a$10$hash", true,
+        return new AccountPrincipal(ACCOUNT_ID, EMAIL, "$2a$10$hash", true, 0,
                 java.util.Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList());
     }
 

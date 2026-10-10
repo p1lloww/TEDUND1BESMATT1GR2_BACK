@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.spaces.controller;
 
-import br.edu.ucsal.as.scea.shared.exception.UnauthenticatedException;
+import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
 import br.edu.ucsal.as.scea.spaces.service.SpaceService;
@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,10 +35,11 @@ import java.util.UUID;
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link SpaceService} and
  * in the entity (RNF022, D24). There is no DELETE (D07). The changes need the token: the
- * collaborator and their CA come from the logged-in account (RN015), never from the body. The
- * check of the Colaborador profile per route comes with IDA-03.
+ * collaborator and their CA come from the logged-in account (RN015), never from the body. Every
+ * route is of the Colaborador profile (IDA-03); without a token the filter refuses with 401.
  */
 @RestController
+@PreAuthorize(AccessProfiles.COLLABORATOR)
 @RequestMapping("/spaces")
 @Tag(name = "Espaço acadêmico", description = "Espaços acadêmicos do CA do colaborador (RF025, RF028, RF029)")
 public class SpaceController {
@@ -83,11 +85,8 @@ public class SpaceController {
         return service.deactivate(actor(token), id, request.reason());
     }
 
-    /** The token subject is the account id (IDA-02). Without a token there is no collaborator. */
+    /** The token subject is the account id (IDA-02); the filter already refused requests without token. */
     private SpaceActor actor(Jwt token) {
-        if (token == null) {
-            throw new UnauthenticatedException("Entre no sistema para manter espaços acadêmicos.");
-        }
         return actors.resolve(UUID.fromString(token.getSubject()));
     }
 }

@@ -192,6 +192,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | Usuário (conta de acesso), Perfil | `UserAccount`, `Role` |
 | situação da conta (ativa / inativa; inativa não autentica, RN028) | `AccountStatus`: `ACTIVE` / `INACTIVE` |
 | Administrador / Colaborador / Usuário (perfis) | `ADMIN` / `COLLABORATOR` / `USER` |
+| regra de acesso por perfil (IDA-03) | `AccessProfiles` (`@PreAuthorize`) |
 | ~~troca de senha obrigatória (`deveTrocarSenha`, D15)~~ (removida pela D25) | ~~`mustChangePassword`~~ |
 | token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |

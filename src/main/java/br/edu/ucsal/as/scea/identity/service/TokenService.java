@@ -17,7 +17,9 @@ import java.util.List;
  * Issues the login token (IDA-02, D09): a JWT signed with HS256.
  *
  * <p>Claims: {@code iss} = {@value #ISSUER}, {@code sub} = account id (never the e-mail, which can
- * change, D15), {@code iat}, {@code exp} and {@code roles} with the accumulated profiles (D04).
+ * change, D15), {@code iat}, {@code exp} (login time + {@code SCEA_JWT_EXPIRATION}, RNF014),
+ * {@code roles} with the accumulated profiles (D04) and {@code ver} with the token version of the
+ * account, checked on every request so the logout can revoke the token (IDA-04).
  * The payload is readable by anyone, so it carries nothing secret.
  */
 @Service
@@ -51,6 +53,7 @@ class TokenService {
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim(AuthenticationConfig.ROLES_CLAIM, roles)
+                .claim(TokenVersionValidator.VERSION_CLAIM, principal.getTokenVersion())
                 .build();
         // The header must name the algorithm: without it Nimbus would try RS256.
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
