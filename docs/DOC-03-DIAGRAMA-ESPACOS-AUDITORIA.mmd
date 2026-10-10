@@ -1,5 +1,5 @@
 %% DOC-03 · Diagrama de Classes: Espaços e Auditoria (módulos spaces e audit, contrato em shared)
-%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29
+%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D04, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29
 %% Nomes conforme o glossário (GUIA_DO_SISTEMA.md), as migrations spaces e audit (GES-05) e o código de shared.audit.
 %% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
 classDiagram
@@ -23,10 +23,18 @@ namespace spaces.service {
     +update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) SpaceResponse
     +reservationsAffectedByDeactivation(UUID spaceId) List~ReservedPeriod~
     +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
-    +setComputerType(UUID computerLabId, UUID computerTypeId) void
+    +setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) ComputerLabResponse
+    +computerLab(UUID spaceId) ComputerLabResponse
     +registerSoftware(UUID computerLabId, InstalledSoftwareRequest request) void
     +updateSoftware(UUID softwareId, InstalledSoftwareRequest request) void
     +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
+  }
+  class ComputerTypeService {
+    <<service>>
+    +create(UUID accountId, String name) ComputerTypeResponse
+    +deactivate(UUID accountId, UUID typeId) void
+    +listActive() List~ComputerTypeResponse~
+    +listAll() List~ComputerTypeResponse~
   }
   class CenterSpacesQueryImpl {
     <<service>>
@@ -127,6 +135,9 @@ namespace spaces.persistence {
   }
   class ComputerLab {
     <<entity>>
+    -UUID spaceId
+    +mark(Space space, ComputerType computerType)$ ComputerLab
+    +changeComputerType(Space space, ComputerType computerType) void
     +installSoftware(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) InstalledSoftware
   }
   class ComputerType {
@@ -134,6 +145,9 @@ namespace spaces.persistence {
     -UUID id
     -String name
     -SpaceStatus status
+    +create(String name)$ ComputerType
+    +deactivate() void
+    +isActive() boolean
   }
   class InstalledSoftware {
     <<entity>>
@@ -198,11 +212,14 @@ namespace audit.persistence {
 }
 
 %% Espaços
-Space <|-- ComputerLab
+ComputerLab "0..1" --> "1" Space : space (mesmo id)
 ComputerLab "0..*" --> "1" ComputerType : computerType
 ComputerLab "1" *-- "0..*" InstalledSoftware : installedSoftware
 
 SpaceService ..> Space : mantém
+SpaceService ..> ComputerLab : marca e troca o tipo de computador (ESP-02)
+ComputerTypeService ..> ComputerType : mantém a lista (D04)
+ComputerTypeService ..> AuditEvent : publica
 SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
@@ -225,7 +242,7 @@ AuditLogService ..> AuditLog : grava e consulta
 note for Space "RN012: nasce ACTIVE (disponível). A disponibilidade por<br>data e horário é calculada em Solicitações (D01).<br>RF029: inativar exige motivo; D10: o service alerta<br>sobre reservas futuras antes de inativar.<br>RN013 e D29: CA e tipo fixos após o cadastro"
 note for CenterSpacesQuery "D28: definida em Estrutura Acadêmica e implementada<br>em Espaços. Assim a dependência vai só de<br>spaces para academic (sem ciclo)"
 note for SpaceActor "RN015: o colaborador só mantém espaços do<br>próprio CA, que vem da conta do token<br>(conta → docente → CA), nunca do corpo"
-note for ComputerLab "Só para Space do tipo LABORATORY<br>(garantido por FK composta no banco). RN014"
+note for ComputerLab "Só para Space do tipo LABORATORY (FK composta<br>no banco). Usa o mesmo id do espaço: o laboratório<br>só vira de informática ao receber o tipo de<br>computador (ESP-02, RF026), que é obrigatório. RN014"
 note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em Solicitações (ver DOC-04). Assim a<br>dependência vai só de requests para spaces"
 note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"
 note for AuditLog "RNF016: somente inclusão; um gatilho no banco<br>bloqueia UPDATE e DELETE"

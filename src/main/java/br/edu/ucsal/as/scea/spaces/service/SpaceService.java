@@ -6,8 +6,13 @@ import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerLab;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerType;
+import br.edu.ucsal.as.scea.spaces.persistence.ComputerTypeRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
+import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
@@ -21,13 +26,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Use cases of the academic space (ESP-01, DOC-03).
  *
- * <p>Requirements: RF025, RF028, RF029, RN007, RN008, RN011 to RN013, RN015. Decisions: D01, D07,
- * D24, D28, D29. The rules that depend only on the space are in {@link Space} (D24); here stay the
+ * <p>Requirements: RF025, RF026, RF028, RF029, RN007, RN008, RN011 to RN013, RN015. Decisions: D01, D04,
+ * D07, D24, D28, D29. The rules that depend only on the space are in {@link Space} (D24); here stay the
  * ones that need other records (active CA through the public API of Academic Structure, unique
  * acronym in the CA, scope of the collaborator), the transaction and the {@link AuditEvent} of
  * every change (RF021).
@@ -36,17 +42,23 @@ import java.util.UUID;
 public class SpaceService {
 
     private static final String SPACE = "Space";
+    private static final String COMPUTER_LAB = "ComputerLab";
 
     private final SpaceRepository spaces;
     private final AcademicApi academic;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final ComputerLabRepository computerLabs;
+    private final ComputerTypeRepository computerTypes;
 
-    public SpaceService(SpaceRepository spaces, AcademicApi academic, ApplicationEventPublisher events, Clock clock) {
+    public SpaceService(SpaceRepository spaces, AcademicApi academic, ApplicationEventPublisher events, Clock clock,
+                        ComputerLabRepository computerLabs, ComputerTypeRepository computerTypes) {
         this.spaces = spaces;
         this.academic = academic;
         this.events = events;
         this.clock = clock;
+        this.computerLabs = computerLabs;
+        this.computerTypes = computerTypes;
     }
 
     // ---------------------------------------------------------------- queries
@@ -113,6 +125,48 @@ public class SpaceService {
         return response(space);
     }
 
+    // ---------------------------------------------------------------- computer lab (RF026, D04)
+
+    /**
+     * Marks a LABORATORY space of the collaborator's own CA as a computer lab, or changes its computer
+     * type (RF026, RN015). The type is required and comes from the configurable list, only among the
+     * active ones (RN008).
+     */
+    @Transactional
+    public ComputerLabResponse setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) {
+        Space space = findSpace(spaceId);
+        requireOwnCenter(actor, space.getAcademicCenterId());
+        if (computerTypeId == null) {
+            throw new BusinessRuleException("computerTypeId",
+                    "O tipo de computador é obrigatório para laboratório de informática.");
+        }
+        ComputerType type = computerTypes.findById(computerTypeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tipo de computador não encontrado."));
+
+        Optional<ComputerLab> existing = computerLabs.findById(spaceId);
+        if (existing.isEmpty()) {
+            ComputerLab saved = computerLabs.saveAndFlush(ComputerLab.mark(space, type));
+            publishLab(actor, OperationType.CREATE, saved, Map.of(), labValues(saved));
+            return labResponse(saved);
+        }
+        ComputerLab lab = existing.get();
+        if (Objects.equals(lab.getComputerType().getId(), type.getId())) {
+            return labResponse(lab);
+        }
+        Map<String, String> before = labValues(lab);
+        lab.changeComputerType(space, type);
+        computerLabs.saveAndFlush(lab);
+        publishLab(actor, OperationType.UPDATE, lab, before, labValues(lab));
+        return labResponse(lab);
+    }
+
+    @Transactional(readOnly = true)
+    public ComputerLabResponse computerLab(UUID spaceId) {
+        return computerLabs.findById(spaceId)
+                .map(SpaceService::labResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("O espaço não é laboratório de informática."));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Space findSpace(UUID spaceId) {
@@ -144,6 +198,11 @@ public class SpaceService {
                 space.getRegisteredAt(), space.getStatus(), space.getInactivationReason());
     }
 
+    private static ComputerLabResponse labResponse(ComputerLab lab) {
+        return new ComputerLabResponse(lab.getSpaceId(), lab.getComputerType().getId(),
+                lab.getComputerType().getName());
+    }
+
     // ---------------------------------------------------------------- audit (RF021)
 
     /** Publishes the audit event with the collaborator's account; the Audit module listens to it (AUD-01). */
@@ -151,6 +210,19 @@ public class SpaceService {
                          Map<String, String> oldValues, Map<String, String> newValues) {
         events.publishEvent(new AuditEvent(actor.accountId(), clock.instant(), type, SPACE, spaceId,
                 oldValues, newValues));
+    }
+
+    private void publishLab(SpaceActor actor, OperationType type, ComputerLab lab,
+                            Map<String, String> oldValues, Map<String, String> newValues) {
+        events.publishEvent(new AuditEvent(actor.accountId(), clock.instant(), type, COMPUTER_LAB,
+                lab.getSpaceId(), oldValues, newValues));
+    }
+
+    private static Map<String, String> labValues(ComputerLab lab) {
+        return auditMap(
+                "spaceId", lab.getSpaceId(),
+                "computerTypeId", lab.getComputerType().getId(),
+                "computerTypeName", lab.getComputerType().getName());
     }
 
     private static Map<String, String> values(Space space) {
