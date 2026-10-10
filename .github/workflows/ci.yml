@@ -32,12 +32,12 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # Same database as local development: docker-compose.yml + override (port on 127.0.0.1)
+      # Same database and Mailpit as local development: docker-compose.yml + override (ports on 127.0.0.1)
       # and the init script that creates the application user. Test-only passwords from .env.example.
-      - name: Sobe o PostgreSQL
+      - name: Sobe o PostgreSQL e o Mailpit
         run: |
           cp .env.example .env
-          docker compose up -d --wait db
+          docker compose up -d --wait db mailpit
 
       - name: Build e testes
         run: ./mvnw -B verify

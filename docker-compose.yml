@@ -1,4 +1,4 @@
-# Local infrastructure for SCEA (GES-04, D09, RNF012, RNF020).
+# Local infrastructure for SCEA (GES-04, GES-10, D09, D25, RNF012, RNF020, RNF029).
 # Values come from .env (template in .env.example).
 # The database lives only on the internal network, with no published port:
 # only the back-end can reach it. For local development, see docker-compose.override.yml.
@@ -30,8 +30,28 @@ services:
       - internal
     # No "ports": the database is not reachable from outside the internal network.
 
+  # Local SMTP server (GES-10, D25, RNF029): catches every e-mail and shows them in a web inbox,
+  # delivering nothing outside. The back-end reaches it at mailpit:1025 on the "mail" network.
+  mailpit:
+    image: axllent/mailpit:v1.31
+    restart: unless-stopped
+    environment:
+      # Keeps only the latest messages, so the inbox does not grow forever.
+      MP_MAX_MESSAGES: 500
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - mail
+    # No "ports": SMTP and the web inbox are published only in development, on 127.0.0.1.
+
 networks:
   internal:
+    internal: true
+  # Back-end and Mailpit only; no way out to the internet (D25).
+  mail:
     internal: true
 
 volumes:

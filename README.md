@@ -20,9 +20,11 @@ Leia antes de codar:
 
 ## Como rodar
 
-Pré-requisito: JDK 21 ou superior. Maven não precisa estar instalado (use o wrapper).
+Pré-requisito: JDK 21 ou superior e Docker. Maven não precisa estar instalado (use o wrapper).
 
 ```bash
+cp .env.example .env     # uma vez; troque as senhas
+docker compose up -d     # PostgreSQL e Mailpit (os testes usam os dois)
 ./mvnw verify            # compila e roda os testes
 ./mvnw spring-boot:run   # sobe a aplicação em http://localhost:8080
 ```
@@ -30,6 +32,8 @@ Pré-requisito: JDK 21 ou superior. Maven não precisa estar instalado (use o wr
 No Windows, use `mvnw.cmd` no lugar de `./mvnw`. Pela IDE, rode a classe `br.edu.ucsal.as.scea.SceaApplication`.
 
 Ainda não há endpoints: um `404` em `http://localhost:8080/` é o esperado neste momento.
+
+**E-mails em desenvolvimento** (GES-10, D25, RNF029): o back-end envia o convite e a redefinição de senha por SMTP para o **Mailpit** do Docker Compose, que guarda as mensagens e não entrega nada para fora. Para ler os e-mails e clicar nos links, abra a caixa web em `http://localhost:8025`. O servidor SMTP vem só das variáveis `SMTP_*` do `.env`.
 
 ## Mapa do código
 
@@ -76,6 +80,7 @@ Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para 
 - **Implementações da `api` sem `public`**: a classe `XxxApiImpl` fica no `service` como package-private. Outros módulos só enxergam a interface.
 - **DTOs como `record`**, com entrada e saída separadas (ex.: `CreateAccountCommand` → `CreatedAccount`).
 - **Regra de negócio e validação só no back-end** (RNF022), na camada `service`.
+- **Envio de e-mail** (GES-10): use `EmailSender.send(new EmailMessage(para, assunto, corpo))`, de `shared.mail`, sempre **depois do commit**. O método nunca lança exceção: devolve `false` se o SMTP falhar (fica no log, sem o corpo), e quem chamou decide o aviso (D25).
 - **Dados sensíveis fora dos logs**: senhas e hashes nunca aparecem em `toString`, logs ou eventos de auditoria (RNF009, RN026).
 - **Autorização** (IDA-03, RNF010): toda rota exige token, exceto o login. Cada controller declara o perfil com `@PreAuthorize(AccessProfiles.ADMIN | COLLABORATOR | USER)`, na classe ou em cada método; o `ControllerAuthorizationTest` falha se uma rota nova ficar sem perfil. O CORS aceita só a origem do front (`SCEA_FRONT_ORIGIN`, padrão `http://localhost:4200`).
 - **Sessão e logout** (IDA-04, RF003, RNF014): o token expira em `SCEA_JWT_EXPIRATION` (padrão 1 hora). Cada conta tem uma versão de token (`token_version`), gravada no token na claim `ver`; a cada requisição o `TokenVersionValidator` confere se a conta existe, está ativa e ainda tem essa versão. `POST /auth/logout` soma 1 à versão e revoga todos os tokens já emitidos da conta (o mesmo acontece ao revogar um perfil). Token expirado, revogado ou de conta inativada recebe 401.
@@ -96,7 +101,7 @@ Todo PR, e todo push na `main`, roda o workflow [CI](.github/workflows/ci.yml) n
 PR aberto ou atualizado
    │
    ▼
-sobe o PostgreSQL (mesmo docker-compose do desenvolvimento local)
+sobe o PostgreSQL e o Mailpit (mesmo docker-compose do desenvolvimento local)
    │
    ▼
 ./mvnw verify ──▶ compila ──▶ roda todos os testes (inclusive os que usam o banco real)
