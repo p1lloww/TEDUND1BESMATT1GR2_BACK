@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
 import br.edu.ucsal.as.scea.identity.persistence.AccountStatus;
 import br.edu.ucsal.as.scea.identity.persistence.PasswordTokenPurpose;
+import br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId;
 import br.edu.ucsal.as.scea.identity.persistence.Role;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
@@ -20,7 +21,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -178,6 +182,28 @@ class AccountsApiImplTest {
         when(accounts.findById(unknown)).thenReturn(Optional.empty());
 
         assertThat(api.findProfessorId(unknown)).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- findAccountIds (EST-11)
+
+    @Test
+    void findAccountIdsMapsEachProfessorToItsAccount() {
+        UUID otherProfessor = UUID.randomUUID();
+        UUID anaAccount = UUID.randomUUID();
+        UUID brunoAccount = UUID.randomUUID();
+        UUID withoutAccount = UUID.randomUUID();
+        Set<UUID> professors = Set.of(PROFESSOR_ID, otherProfessor, withoutAccount);
+        when(accounts.findAccountIdsByProfessorIdIn(professors)).thenReturn(List.of(
+                new ProfessorAccountId(PROFESSOR_ID, anaAccount), new ProfessorAccountId(otherProfessor, brunoAccount)));
+
+        assertThat(api.findAccountIds(professors))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(PROFESSOR_ID, anaAccount, otherProfessor, brunoAccount));
+    }
+
+    @Test
+    void findAccountIdsOfAnEmptyPageDoesNotQuery() {
+        assertThat(api.findAccountIds(Set.of())).isEmpty();
+        verifyNoInteractions(accounts);
     }
 
     private static UserAccount professorAccount() {

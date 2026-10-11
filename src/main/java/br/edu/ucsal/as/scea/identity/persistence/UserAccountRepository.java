@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,14 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     /** Account of the professor; at most one, by the unique index on {@code professor_id} (D15). */
     Optional<UserAccount> findByProfessorId(UUID professorId);
+
+    /**
+     * Account ids of several professors at once, for a page of professors (EST-11). Only the ids:
+     * loading the accounts would bring the profiles of each one in a query of its own.
+     */
+    @Query("select new br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId(a.professorId, a.id) "
+            + "from UserAccount a where a.professorId in :professorIds")
+    List<ProfessorAccountId> findAccountIdsByProfessorIdIn(Collection<UUID> professorIds);
 
     /** Whether any account has the profile, e.g. an administrator already exists (D15). */
     boolean existsByRolesContaining(Role role);

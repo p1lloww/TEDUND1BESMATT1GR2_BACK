@@ -41,7 +41,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +54,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -108,6 +111,7 @@ class ProfessorServiceTest {
         assertThat(professor.statusHistory()).isEmpty();
         // D25: the response says where the invitation goes and carries no password.
         assertThat(registered.accountId()).isEqualTo(ACCOUNT);
+        assertThat(professor.accountId()).isEqualTo(ACCOUNT);
         assertThat(registered.invitationSentTo()).isEqualTo("ana@ucsal.br");
         verify(accounts).createForProfessor(new CreateAccountCommand(professor.id(), "ana@ucsal.br"));
     }
@@ -348,6 +352,42 @@ class ProfessorServiceTest {
         verify(professors).findAll(any(Specification.class), pageable.capture());
         assertThat(pageable.getValue().getSort().stream().map(order -> order.getProperty()).toList())
                 .containsExactly("fullName", "id");
+    }
+
+    @Test
+    void searchBringsTheAccountOfEveryProfessorInOneCall() {
+        // EST-11: the screen needs the account id for the profile and password-link routes.
+        Professor ana = existingProfessor("M-1", "Ana", "ana@ucsal.br");
+        Professor bruno = existingProfessor("M-2", "Bruno", "bruno@ucsal.br");
+        UUID anaAccount = UUID.randomUUID();
+        UUID brunoAccount = UUID.randomUUID();
+        when(professors.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(ana, bruno), PageRequest.of(0, 20), 2));
+        when(accounts.findAccountIds(Set.of(ana.getId(), bruno.getId())))
+                .thenReturn(Map.of(ana.getId(), anaAccount, bruno.getId(), brunoAccount));
+
+        PageResponse<ProfessorResponse> page = service.search(null, null, null, null, 0, 20);
+
+        assertThat(page.content()).extracting(ProfessorResponse::accountId).containsExactly(anaAccount, brunoAccount);
+        verify(accounts, times(1)).findAccountIds(any());
+    }
+
+    @Test
+    void getBringsTheAccountOfTheProfessor() {
+        Professor ana = existingProfessor("M-1", "Ana", "ana@ucsal.br");
+        when(accounts.findAccountIds(Set.of(ana.getId()))).thenReturn(Map.of(ana.getId(), ACCOUNT));
+
+        assertThat(service.get(ana.getId()).accountId()).isEqualTo(ACCOUNT);
+    }
+
+    @Test
+    void updateAndDeactivateAnswerWithTheAccount() {
+        Professor ana = existingProfessor("M-1", "Ana", "ana@ucsal.br");
+        when(accounts.findAccountIds(Set.of(ana.getId()))).thenReturn(Map.of(ana.getId(), ACCOUNT));
+
+        assertThat(service.update(ADMIN, ana.getId(), new UpdateProfessorRequest("M-1", "Ana Souza", "ana@ucsal.br",
+                "71999990000")).accountId()).isEqualTo(ACCOUNT);
+        assertThat(service.deactivate(ADMIN, ana.getId(), "Afastamento").accountId()).isEqualTo(ACCOUNT);
     }
 
     @Test
