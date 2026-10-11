@@ -1,0 +1,68 @@
+# Reverse proxy of SCEA (GES-09, D23, RNF013): the only way into the system.
+# Ends the HTTPS, serves the Angular build and forwards /api/** to the back-end.
+# ${PUBLIC_HTTPS_PORT} is replaced when the container starts; every other $variable belongs to Nginx.
+
+# Port shown in the redirect, left out when it is the default one of HTTPS.
+map "${PUBLIC_HTTPS_PORT}" $https_port_suffix {
+    default ":${PUBLIC_HTTPS_PORT}";
+    "443"   "";
+}
+
+# Port 80 serves nothing: it only sends the browser to HTTPS.
+server {
+    listen 80;
+    server_name _;
+    return 301 https://$host$https_port_suffix$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name _;
+
+    # Local certificate, created by 10-generate-certificate.sh or placed in docker/proxy/certs.
+    ssl_certificate     /etc/nginx/certs/scea.crt;
+    ssl_certificate_key /etc/nginx/certs/scea.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    # No Strict-Transport-Security: HSTS is kept per host name, not per port, so it would also force
+    # HTTPS on http://localhost:4200 (ng serve) and http://localhost:8025 (Mailpit) of the same machine.
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    root /usr/share/nginx/html;
+
+    # Docker's DNS, asked again from time to time: the back-end may come back with another address.
+    resolver 127.0.0.11 valid=10s;
+    set $backend http://backend:8080;
+
+    # /api/auth/login reaches the back-end as /auth/login, like proxy.conf.json of ng serve does.
+    location /api/ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    # ng build puts a hash in these names: a new version has new names, so the copy never goes stale.
+    location ~* \.(js|css)$ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # index.html points to the hashed names, so the browser always checks it again.
+    location = /index.html {
+        expires -1;
+    }
+
+    # Routes of the SPA (/login, /institutions) are not files: fall back to index.html, which draws them.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

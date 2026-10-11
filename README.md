@@ -36,6 +36,31 @@ Ainda não há endpoints: um `404` em `http://localhost:8080/` é o esperado nes
 
 **E-mails em desenvolvimento** (GES-10, D25, RNF029): o back-end envia o convite e a redefinição de senha por SMTP para o **Mailpit** do Docker Compose, que guarda as mensagens e não entrega nada para fora. Para ler os e-mails e clicar nos links, abra a caixa web em `http://localhost:8025`. O servidor SMTP vem só das variáveis `SMTP_*` do `.env`.
 
+## Rodar o sistema completo, em HTTPS
+
+É o **modo entrega** (GES-09, D23, RNF013): front, back, banco e Mailpit em containers, com o proxy Nginx como única porta de entrada. Precisa só do Docker e do [repositório do front](https://github.com/p1lloww/TEDUND1BESMATT1GR2_FRONT) clonado na pasta ao lado (ou em outro lugar, apontado por `FRONT_DIR` no `.env`).
+
+```bash
+cp .env.example .env                                         # uma vez; troque as senhas
+docker compose -f docker-compose.yml up -d --build --wait    # o -f é o que escolhe o modo entrega
+docker compose -f docker-compose.yml down                    # desliga
+```
+
+```
+navegador ──http://localhost──▶ proxy ──▶ 301 para https://localhost
+navegador ──https://localhost─▶ proxy (Nginx, TLS)
+                                  ├─▶ /        → arquivos do Angular (rota do SPA cai no index.html)
+                                  └─▶ /api/**  → back-end, sem o /api ──▶ banco e Mailpit
+```
+
+- **Endereço:** `https://localhost`. O certificado é autoassinado, criado na primeira subida em `docker/proxy/certs/` (fora do git). O navegador mostra um aviso uma vez: avance. Para não ter o aviso, coloque nessa pasta um par do [mkcert](https://github.com/FiloSottile/mkcert) como `scea.crt` e `scea.key`.
+- **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão. Se a 80 ou a 443 estiverem ocupadas, use `HTTP_PORT`, `HTTPS_PORT` e `SCEA_PUBLIC_URL` do `.env`.
+- **E-mails:** a caixa do Mailpit fica em `http://localhost:8025`, acessível só desta máquina (D33). Os links do convite e da redefinição já apontam para `https://localhost`.
+- **Swagger:** desligado neste modo (perfil `prod`).
+- **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md).
+
+Sem o `-f`, o `docker compose up` mescla o `docker-compose.override.yml` e sobe o **modo desenvolvimento** da seção anterior: só banco e Mailpit, com portas em `127.0.0.1`, para o back-end na IDE e o front no `ng serve`.
+
 ## Mapa do código
 
 O back-end é um **monolito modular** (D16): uma única aplicação dividida em módulos com fronteiras claras, para que cada um possa virar um microsserviço na 2ª unidade.
