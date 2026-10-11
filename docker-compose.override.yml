@@ -4,17 +4,24 @@
 # To run without this file (as in delivery): docker compose -f docker-compose.yml up
 
 services:
+  # In development the back-end runs in the IDE and the front-end in ng serve, so these two stay
+  # off: a service with a profile only starts when the profile is asked for (GES-09).
+  proxy:
+    profiles: ["delivery"]
+  backend:
+    profiles: ["delivery"]
+
   db:
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     networks:
       - dev
 
-  # Mailpit (GES-10, D25): SMTP for the back-end in the IDE and the web inbox at http://localhost:8025.
+  # Mailpit (GES-10, D25): SMTP for the back-end in the IDE. The web inbox at http://localhost:8025
+  # is already published by docker-compose.yml (D33).
   mailpit:
     ports:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - dev
 

@@ -197,6 +197,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
 | API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
+| novo software a instalar (enviado por Solicitações, RF036) | `NewInstalledSoftware` |
 | tipo de espaço: laboratório / sala / auditório (RN011) | `LABORATORY` / `ROOM` / `AUDITORIUM` |
 | situação do cadastro do espaço (ACTIVE = "disponível", RN012) | `SpaceStatus`: `ACTIVE` / `INACTIVE` |
 | quem opera em Espaços (conta e CA do colaborador, RN015) | `SpaceActor` |
@@ -206,6 +207,8 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | disciplina que usa o software (RF027) | `subject` (`subjects`) |
 | tipo do software: Proprietário / Software Livre (RN014) | `LicenseType`: `PROPRIETARY` / `FREE` |
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |
+| solicitante (docente ativo da conta, com CA e IES; RF039, RN030) | `ProfessorSummary` (`AcademicApi.findActiveAccountProfessor`) |
+| data de uso, hora inicial, hora final, data da solicitação | `usageDate`, `startTime`, `endTime`, `requestDate` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |
 | Pendente / Aprovada / Reprovada / Cancelada / Finalizada / Instalada (D11) | `PENDING` / `APPROVED` / `REJECTED` / `CANCELED` / `FINISHED` / `INSTALLED` |
 | solicitação (base comum), item da solicitação de software | `Request`, `SoftwareRequestItem` |

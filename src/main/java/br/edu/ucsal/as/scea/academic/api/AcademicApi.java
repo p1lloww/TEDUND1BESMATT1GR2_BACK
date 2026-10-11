@@ -32,4 +32,13 @@ public interface AcademicApi {
      *     professor is inactive
      */
     Optional<UUID> findActiveAccountCenterId(UUID accountId);
+
+    /**
+     * Active professor linked to an access account, with the CA and the IES (RN006, D15). Requests
+     * uses it to fill the requester (RF039) and to check the IES of the space (RN030, D26).
+     *
+     * @return empty when the account has no professor (e.g. the initial administrator) or the
+     *     professor is inactive: such an account does not register requests (RN030)
+     */
+    Optional<ProfessorSummary> findActiveAccountProfessor(UUID accountId);
 }

@@ -110,7 +110,7 @@ namespace spaces.api {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
-    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+    +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {
     <<interface>>
@@ -127,7 +127,8 @@ namespace spaces.api {
 namespace academic.api {
   class AcademicApi {
     <<interface>>
-    +findProfessor(UUID professorId) Optional~ProfessorSummary~
+    +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
   }
 }
 
@@ -142,7 +143,7 @@ SoftwareRequestService ..> SoftwareRequest : mantém
 RequestReportService ..> Request : lê
 ReservationService ..> SpacesApi : espaço existe e está ativo (RN018)
 SoftwareRequestService ..> SpacesApi : laboratório ativo (RN025) e instalação (RF036)
-ReservationService ..> AcademicApi : solicitante e CA (RF039)
+ReservationService ..> AcademicApi : solicitante e CA (RF039), mesma IES (RN030)
 SoftwareRequestService ..> AcademicApi : solicitante e CA
 SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
 

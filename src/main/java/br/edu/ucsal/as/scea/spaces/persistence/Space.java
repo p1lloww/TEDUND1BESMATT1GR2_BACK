@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

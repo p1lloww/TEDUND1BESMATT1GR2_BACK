@@ -36,6 +36,31 @@ Ainda não há endpoints: um `404` em `http://localhost:8080/` é o esperado nes
 
 **E-mails em desenvolvimento** (GES-10, D25, RNF029): o back-end envia o convite e a redefinição de senha por SMTP para o **Mailpit** do Docker Compose, que guarda as mensagens e não entrega nada para fora. Para ler os e-mails e clicar nos links, abra a caixa web em `http://localhost:8025`. O servidor SMTP vem só das variáveis `SMTP_*` do `.env`.
 
+## Rodar o sistema completo, em HTTPS
+
+É o **modo entrega** (GES-09, D23, RNF013): front, back, banco e Mailpit em containers, com o proxy Nginx como única porta de entrada. Precisa só do Docker e do [repositório do front](https://github.com/p1lloww/TEDUND1BESMATT1GR2_FRONT) clonado na pasta ao lado (ou em outro lugar, apontado por `FRONT_DIR` no `.env`).
+
+```bash
+cp .env.example .env                                         # uma vez; troque as senhas
+docker compose -f docker-compose.yml up -d --build --wait    # o -f é o que escolhe o modo entrega
+docker compose -f docker-compose.yml down                    # desliga
+```
+
+```
+navegador ──http://localhost──▶ proxy ──▶ 301 para https://localhost
+navegador ──https://localhost─▶ proxy (Nginx, TLS)
+                                  ├─▶ /        → arquivos do Angular (rota do SPA cai no index.html)
+                                  └─▶ /api/**  → back-end, sem o /api ──▶ banco e Mailpit
+```
+
+- **Endereço:** `https://localhost`. O certificado é autoassinado, criado na primeira subida em `docker/proxy/certs/` (fora do git). O navegador mostra um aviso uma vez: avance. Para não ter o aviso, coloque nessa pasta um par do [mkcert](https://github.com/FiloSottile/mkcert) como `scea.crt` e `scea.key`.
+- **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão. Se a 80 ou a 443 estiverem ocupadas, use `HTTP_PORT`, `HTTPS_PORT` e `SCEA_PUBLIC_URL` do `.env`.
+- **E-mails:** a caixa do Mailpit fica em `http://localhost:8025`, acessível só desta máquina (D33). Os links do convite e da redefinição já apontam para `https://localhost`.
+- **Swagger:** desligado neste modo (perfil `prod`).
+- **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md).
+
+Sem o `-f`, o `docker compose up` mescla o `docker-compose.override.yml` e sobe o **modo desenvolvimento** da seção anterior: só banco e Mailpit, com portas em `127.0.0.1`, para o back-end na IDE e o front no `ng serve`.
+
 ## Mapa do código
 
 O back-end é um **monolito modular** (D16): uma única aplicação dividida em módulos com fronteiras claras, para que cada um possa virar um microsserviço na 2ª unidade.
@@ -85,6 +110,7 @@ Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. O `Mo
 - **Dados sensíveis fora dos logs**: senhas e hashes nunca aparecem em `toString`, logs ou eventos de auditoria (RNF009, RN026).
 - **Autorização** (IDA-03, RNF010): toda rota exige token, exceto o login e a definição de senha pelo link do e-mail (`POST /auth/password`). Cada controller declara o perfil com `@PreAuthorize(AccessProfiles.ADMIN | COLLABORATOR | USER)`, na classe ou em cada método; o `ControllerAuthorizationTest` falha se uma rota nova ficar sem perfil. O CORS aceita só a origem do front (`SCEA_FRONT_ORIGIN`, padrão `http://localhost:4200`).
 - **Sessão e logout** (IDA-04, RF003, RNF014): o token expira em `SCEA_JWT_EXPIRATION` (padrão 1 hora). Cada conta tem uma versão de token (`token_version`), gravada no token na claim `ver`; a cada requisição o `TokenVersionValidator` confere se a conta existe, está ativa e ainda tem essa versão. `POST /auth/logout` soma 1 à versão e revoga todos os tokens já emitidos da conta (o mesmo acontece ao revogar um perfil). Token expirado, revogado ou de conta inativada recebe 401.
+- **Solicitação de reserva** (SOL-02, RF039, RN016 a RN018, RN030): `POST /reservations`, perfil Usuário. O corpo traz só o espaço, a data de uso e as horas; o solicitante, o nome, o CA e a data da solicitação vêm da conta do token pela `AcademicApi` (D06). O espaço deve existir, estar ativo e ser da mesma IES do CA do docente (D26); conta sem docente ativo não solicita. Hora final > hora inicial e data de uso >= hoje são regras da entidade `Reservation` (D24), repetidas por `CHECK` no banco. A reserva nasce Pendente.
 - **Convite e definição de senha** (IDA-07, D25, RN026): o cadastro do docente cria a conta sem senha pela `AccountsApi`, na mesma transação, e o `PasswordTokenService` gera o token do convite (aleatório, 48 h, uso único). No banco fica só o SHA-256 do token. Depois do commit, o `PasswordLinkMailer` envia o link `SCEA_FRONT_URL/definir-senha?token=...` (padrão `http://localhost:4200`); a falha no envio não desfaz o cadastro e fica na auditoria. O docente define a senha em `POST /auth/password` (8 a 72 caracteres, D31). Um link novo, a troca de e-mail e a inativação revogam os links pendentes.
 - **Padrão de API** (GES-06): DTOs com Bean Validation, erros no formato `ApiError` com mensagens em português, sanitização automática e Swagger em `/swagger-ui.html`. Detalhes em [docs/PADRAO_API.md](docs/PADRAO_API.md).
 - **Cite os requisitos e as decisões** no Javadoc quando a regra vier deles (ex.: `(RF015, D15)`).
