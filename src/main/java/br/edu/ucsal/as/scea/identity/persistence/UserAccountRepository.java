@@ -45,4 +45,12 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<UserAccount> findByRolesContainingAndStatusOrderById(Role role, AccountStatus status);
+
+    /**
+     * Number of accounts with the profile and the status. Called after the lock above: a request that
+     * waited for the lock gets the rows of the locking query as they were when it started (the
+     * profiles are in another table, which the lock does not cover), while this new query already
+     * sees what the other request committed (RF019).
+     */
+    long countByRolesContainingAndStatus(Role role, AccountStatus status);
 }

@@ -3,6 +3,7 @@ package br.edu.ucsal.as.scea.identity.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +28,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -174,6 +176,7 @@ class AccountRolesServiceTest {
         UserAccount admin = initialAdmin();
         when(accounts.findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE))
                 .thenReturn(List.of(admin));
+        when(accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE)).thenReturn(1L);
 
         BusinessRuleException refusal = assertThrows(BusinessRuleException.class,
                 () -> service.revoke(administrator, admin.getId(), Role.ADMIN));
@@ -192,11 +195,36 @@ class AccountRolesServiceTest {
         UserAccount other = initialAdmin();
         when(accounts.findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE))
                 .thenReturn(List.of(professor, other));
+        when(accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE)).thenReturn(2L);
 
         AccountRolesResponse response = service.revoke(administrator, professor.getId(), Role.ADMIN);
 
         assertEquals(List.of(Role.USER), response.roles());
         assertEquals(1, professor.getTokenVersion());
+        // The count comes after the lock, so it sees what a request that held the lock committed.
+        InOrder order = inOrder(accounts);
+        order.verify(accounts).findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE);
+        order.verify(accounts).countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE);
+    }
+
+    @Test
+    void theCountAfterTheLockWinsOverTheRowsTheLockReturned() {
+        // Two administrators revoking each other: this request waited for the lock, which returns both
+        // rows as they were when it started; the other request has already removed the other one's
+        // profile, and only the new count sees it.
+        UserAccount professor = professorAccount();
+        professor.grant(Role.ADMIN);
+        UserAccount other = initialAdmin();
+        when(accounts.findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE))
+                .thenReturn(List.of(professor, other));
+        when(accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE)).thenReturn(1L);
+
+        BusinessRuleException refusal = assertThrows(BusinessRuleException.class,
+                () -> service.revoke(administrator, professor.getId(), Role.ADMIN));
+
+        assertEquals(AccountRolesService.LAST_ADMINISTRATOR, refusal.getMessage());
+        verify(accounts, never()).saveAndFlush(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -209,6 +237,7 @@ class AccountRolesServiceTest {
 
         // An inactive administrator never counted as one, so the group is not checked or locked.
         verify(accounts, never()).findByRolesContainingAndStatusOrderById(any(), any());
+        verify(accounts, never()).countByRolesContainingAndStatus(any(), any());
         verify(events).publishEvent(any(AuditEvent.class));
     }
 

@@ -72,9 +72,14 @@ public class AccountRolesService {
         return accounts.findById(accountId).orElseThrow(() -> new ResourceNotFoundException(ACCOUNT_NOT_FOUND));
     }
 
-    /** Locks the active administrators first, so two simultaneous revocations cannot empty the group. */
+    /**
+     * Locks the active administrators first, so two simultaneous revocations run one after the other,
+     * and only then counts them with a new query: the locked rows may be stale for the request that
+     * waited, and the count already sees the profile the other request removed.
+     */
     private void requireAnotherActiveAdministrator() {
-        if (accounts.findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE).size() <= 1) {
+        accounts.findByRolesContainingAndStatusOrderById(Role.ADMIN, AccountStatus.ACTIVE);
+        if (accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE) <= 1) {
             throw new BusinessRuleException("role", LAST_ADMINISTRATOR);
         }
     }

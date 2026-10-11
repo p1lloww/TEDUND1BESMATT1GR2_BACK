@@ -41,5 +41,7 @@ class UserAccountRolesRepositoryTest {
         // PostgreSQL orders uuid byte by byte, unsigned; UUID.compareTo in Java is signed and would
         // disagree for ids starting with 8 to f. The hex text orders like the database does.
         assertThat(found).extracting(account -> account.getId().toString()).isSorted();
+        // The count the service checks after the lock follows the same criteria.
+        assertThat(accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE)).isEqualTo(found.size());
     }
 }
