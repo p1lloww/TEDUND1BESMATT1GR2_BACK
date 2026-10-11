@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
 import br.edu.ucsal.as.scea.identity.persistence.PasswordTokenPurpose;
+import br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
@@ -89,8 +90,8 @@ class AccountsApiImpl implements AccountsApi {
         if (professorIds.isEmpty()) {
             return Map.of();
         }
-        return accounts.findByProfessorIdIn(professorIds).stream()
-                .collect(Collectors.toMap(account -> account.getProfessorId().orElseThrow(), UserAccount::getId));
+        return accounts.findAccountIdsByProfessorIdIn(professorIds).stream()
+                .collect(Collectors.toMap(ProfessorAccountId::professorId, ProfessorAccountId::accountId));
     }
 
     private UserAccount findByProfessor(UUID professorId) {

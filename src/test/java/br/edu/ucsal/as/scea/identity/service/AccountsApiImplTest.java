@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
 import br.edu.ucsal.as.scea.identity.persistence.AccountStatus;
 import br.edu.ucsal.as.scea.identity.persistence.PasswordTokenPurpose;
+import br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId;
 import br.edu.ucsal.as.scea.identity.persistence.Role;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
@@ -186,16 +187,17 @@ class AccountsApiImplTest {
     // ---------------------------------------------------------------- findAccountIds (EST-11)
 
     @Test
-    void findAccountIdsMapsEachProfessorToItsAccountInOneQuery() {
+    void findAccountIdsMapsEachProfessorToItsAccount() {
         UUID otherProfessor = UUID.randomUUID();
-        UserAccount ana = professorAccount();
-        UserAccount bruno = withId(UserAccount.forProfessor(otherProfessor, "bruno@ucsal.br", NOW));
+        UUID anaAccount = UUID.randomUUID();
+        UUID brunoAccount = UUID.randomUUID();
         UUID withoutAccount = UUID.randomUUID();
         Set<UUID> professors = Set.of(PROFESSOR_ID, otherProfessor, withoutAccount);
-        when(accounts.findByProfessorIdIn(professors)).thenReturn(List.of(ana, bruno));
+        when(accounts.findAccountIdsByProfessorIdIn(professors)).thenReturn(List.of(
+                new ProfessorAccountId(PROFESSOR_ID, anaAccount), new ProfessorAccountId(otherProfessor, brunoAccount)));
 
         assertThat(api.findAccountIds(professors))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(PROFESSOR_ID, ana.getId(), otherProfessor, bruno.getId()));
+                .containsExactlyInAnyOrderEntriesOf(Map.of(PROFESSOR_ID, anaAccount, otherProfessor, brunoAccount));
     }
 
     @Test

@@ -48,7 +48,7 @@ public class AccountController {
     @Operation(summary = "Atribui um perfil (ADMIN, COLLABORATOR ou USER) à conta. O Colaborador é sempre "
             + "atribuído à mão; conta sem docente só pode ser Administrador")
     public AccountResponse grant(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
-                                      @PathVariable Role role) {
+                                 @PathVariable Role role) {
         return service.grant(administrator(token), id, role);
     }
 
@@ -56,7 +56,7 @@ public class AccountController {
     @Operation(summary = "Retira um perfil da conta e encerra as sessões dela. Não deixa o sistema sem "
             + "administrador ativo, nem o docente sem o perfil Usuário")
     public AccountResponse revoke(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
-                                       @PathVariable Role role) {
+                                  @PathVariable Role role) {
         return service.revoke(administrator(token), id, role);
     }
 

@@ -35,8 +35,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     /** Account of the professor; at most one, by the unique index on {@code professor_id} (D15). */
     Optional<UserAccount> findByProfessorId(UUID professorId);
 
-    /** Accounts of several professors at once, for a page of professors (EST-11), in one query. */
-    List<UserAccount> findByProfessorIdIn(Collection<UUID> professorIds);
+    /**
+     * Account ids of several professors at once, for a page of professors (EST-11). Only the ids:
+     * loading the accounts would bring the profiles of each one in a query of its own.
+     */
+    @Query("select new br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId(a.professorId, a.id) "
+            + "from UserAccount a where a.professorId in :professorIds")
+    List<ProfessorAccountId> findAccountIdsByProfessorIdIn(Collection<UUID> professorIds);
 
     /** Whether any account has the profile, e.g. an administrator already exists (D15). */
     boolean existsByRolesContaining(Role role);
