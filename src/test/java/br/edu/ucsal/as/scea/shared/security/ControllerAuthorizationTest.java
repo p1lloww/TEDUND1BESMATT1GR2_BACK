@@ -28,10 +28,11 @@ class ControllerAuthorizationTest {
     private static final String BASE_PACKAGE = "br.edu.ucsal.as.scea";
 
     /**
-     * Login: called before there is a token (IDA-02). Listed by method, so the other routes of the
-     * same controller (logout, IDA-04) are still checked.
+     * Login (IDA-02) and password definition by the e-mail link (IDA-07): called before there is a
+     * token. Listed by method, so the other routes of the same controller (logout, IDA-04) are
+     * still checked.
      */
-    private static final Set<String> PUBLIC_ROUTES = Set.of("AuthController.login");
+    private static final Set<String> PUBLIC_ROUTES = Set.of("AuthController.login", "AuthController.definePassword");
 
     @Test
     void everyRouteDeclaresTheAllowedProfile() throws Exception {

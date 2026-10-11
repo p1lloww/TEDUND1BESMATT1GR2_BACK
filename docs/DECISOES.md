@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 10/10/2026 (D30 nova: CA do docente fixo após o cadastro)
+Última atualização: 10/10/2026 (D31 nova: tamanho da senha)
 
 ---
 
@@ -269,6 +269,14 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF016 e RN006 (sem mudança de texto).
 - **Situação:** fechada.
 
+## D31 — Tamanho da senha: de 8 a 72 caracteres
+- **Origem:** implementação do IDA-07 em 10/10/2026. Com a D25, o próprio docente define a senha pelo link, mas nem o cenário nem o Documento de Requisitos dizem que senha é aceita. A tela do IDA-08 já prevê o erro de "senha fraca".
+- **Opções avaliadas:** (1) só obrigatória, sem tamanho mínimo; (2) tamanho mínimo, sem regra de composição; (3) tamanho mínimo e composição obrigatória (maiúscula, número, símbolo).
+- **Decisão (10/10/2026, Robson):** opção 2. A senha tem de **8 a 72 caracteres**, sem exigência de composição, como recomenda o NIST (SP 800-63B): regras de composição levam a senhas previsíveis e não aumentam a segurança. O limite de 72 vem do BCrypt (RNF009), que só lê 72 bytes; uma senha com acentos que passe de 72 bytes é recusada com mensagem própria. A senha chega ao back exatamente como digitada (sem sanitização nem `trim`).
+- **Onde vale:** na definição da senha pelo convite (IDA-07) e pela redefinição (IDA-09), ambas pelo `POST /auth/password`. O login continua aceitando qualquer senha até 72 caracteres, para não recusar a do admin inicial (D15), que vem de variável de ambiente.
+- **Documento:** RF048 e RNF009 (sem mudança de texto).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -283,6 +291,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **10/10/2026 — D31 nova:** senha de 8 a 72 caracteres, sem regra de composição (IDA-07).
 - **10/10/2026 — D30 nova:** o CA do docente é definido no cadastro e não é editado (EST-04).
 - **09/10/2026 — D29 nova:** o tipo do espaço é definido no cadastro e não é editado (PR #86, ESP-01), por causa da FK composta dos dados de laboratório.
 - **08/10/2026 — D28 nova:** inativação de IES e CA recusada enquanto houver vínculos ativos, de baixo para cima e sem cascata; espaços pela porta `CenterSpacesQuery` (inversão de dependência, como na D18).

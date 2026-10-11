@@ -1,8 +1,12 @@
 package br.edu.ucsal.as.scea.identity.controller;
 
+import br.edu.ucsal.as.scea.identity.persistence.PasswordToken;
 import br.edu.ucsal.as.scea.identity.service.AuthService;
+import br.edu.ucsal.as.scea.identity.service.PasswordTokenService;
+import br.edu.ucsal.as.scea.identity.service.dto.DefinePasswordRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginResponse;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.UnauthenticatedException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,8 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP layer of the login (IDA-02) and the logout (IDA-04): route open without a token, status codes, validation and error
- * format. The service is a mock; its rules are tested in {@code AuthServiceTest}.
+ * HTTP layer of the login (IDA-02), the logout (IDA-04) and the password definition (IDA-07): routes open without a token, status codes, validation and error
+ * format. The services are mocks; their rules are tested in {@code AuthServiceTest} and {@code PasswordTokenServiceTest}.
  */
 @WebMvcTest(AuthController.class)
 @Import(WebSecurityTestConfig.class)
@@ -46,6 +51,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService service;
+
+    @MockitoBean
+    private PasswordTokenService passwordTokens;
 
     @Test
     void loginReturns200WithTokenAndRolesWithoutAnyToken() throws Exception {
@@ -138,5 +146,49 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.status").value(401));
 
         verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- password definition (IDA-07)
+
+    @Test
+    void definePasswordReturns204WithoutAnyTokenAndKeepsThePasswordAsTyped() throws Exception {
+        mvc.perform(post("/auth/password").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"token": "abc_DEF-123", "newPassword": " Senha Nova 1 "}"""))
+                .andExpect(status().isNoContent());
+
+        ArgumentCaptor<DefinePasswordRequest> sent = ArgumentCaptor.forClass(DefinePasswordRequest.class);
+        verify(passwordTokens).definePassword(sent.capture());
+        assertThat(sent.getValue().token()).isEqualTo("abc_DEF-123");
+        assertThat(sent.getValue().newPassword()).isEqualTo(" Senha Nova 1 ");
+    }
+
+    @Test
+    void staleLoginTokenDoesNotBlockThePasswordDefinition() throws Exception {
+        mvc.perform(post("/auth/password").header(HttpHeaders.AUTHORIZATION, "Bearer token-expirado")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"token": "abc", "newPassword": "Senha-Nova-123"}"""))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void invalidLinkReturns422WithTheGenericMessage() throws Exception {
+        doThrow(new BusinessRuleException("token", PasswordToken.INVALID_LINK))
+                .when(passwordTokens).definePassword(any());
+
+        mvc.perform(post("/auth/password").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"token": "usado", "newPassword": "Senha-Nova-123"}"""))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value(PasswordToken.INVALID_LINK));
+    }
+
+    @Test
+    void shortPasswordReturns400WithoutCallingTheService() throws Exception {
+        mvc.perform(post("/auth/password").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"token": "abc", "newPassword": "curta"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("newPassword")))
+                .andExpect(jsonPath("$.fields[*].message").value(hasItem("A senha deve ter de 8 a 72 caracteres.")));
+
+        verifyNoInteractions(passwordTokens);
     }
 }

@@ -20,7 +20,7 @@ System_Ext(email, "Servidor de e-mail", "SMTP. Em desenvolvimento, o Mailpit.")
 
 Container_Boundary(api, "Back-End Application (Java 21, Spring Boot 4.1)") {
 
-  Component(seguranca, "Segurança", "Spring Security, JWT HS256, shared.security", "Exige token em toda rota, exceto POST /auth/login, POST /auth/password (definir a senha pelo link do e-mail), Swagger e /error. CORS só para a origem do front. Perfil de cada rota por @PreAuthorize (AccessProfiles).")
+  Component(seguranca, "Segurança", "Spring Security, JWT HS256, shared.security", "Exige token em toda rota, exceto POST /auth/login, POST /auth/password (definir a senha pelo link do e-mail), POST /auth/password/forgot (esqueci minha senha, RF050), Swagger e /error. CORS só para a origem do front. Perfil de cada rota por @PreAuthorize (AccessProfiles).")
   Component(webcomum, "Padrão de API", "shared.web, shared.exception", "Formato único de erro ApiError em português, exceções de negócio (404, 409, 422), sanitização das entradas e Swagger/OpenAPI (desligado no perfil prod). Usado por todos os controllers.")
 
   Boundary(modulos, "Módulos de negócio: cada um com api, controller, service e persistence (RNF027)") {
