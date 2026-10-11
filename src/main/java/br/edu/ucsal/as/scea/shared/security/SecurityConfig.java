@@ -51,8 +51,13 @@ public class SecurityConfig {
     /** Definition of the password through the e-mail link (IDA-07, D25): whoever has the link has no login yet. */
     public static final String PASSWORD_PATH = "/auth/password";
 
+    /** "Forgot my password" (IDA-09, RF050): asked by someone who cannot log in. */
+    public static final String FORGOT_PASSWORD_PATH = "/auth/password/forgot";
+
     private static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
     private static final RequestMatcher PASSWORD = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, PASSWORD_PATH);
+
+    private static final RequestMatcher FORGOT_PASSWORD = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, FORGOT_PASSWORD_PATH);
 
     /** Swagger (GES-06): open in development; the {@code prod} profile turns it off (404). */
     private static final String[] SWAGGER = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
@@ -69,7 +74,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(LOGIN, PASSWORD).permitAll()
+                        .requestMatchers(LOGIN, PASSWORD, FORGOT_PASSWORD).permitAll()
                         .requestMatchers(SWAGGER).permitAll()
                         // Error dispatches of the servlet container carry the original status.
                         .requestMatchers("/error").permitAll()
@@ -114,6 +119,6 @@ public class SecurityConfig {
      */
     private static BearerTokenResolver ignoringPublicRoutes() {
         DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
-        return request -> LOGIN.matches(request) || PASSWORD.matches(request) ? null : resolver.resolve(request);
+        return request -> LOGIN.matches(request) || PASSWORD.matches(request) || FORGOT_PASSWORD.matches(request) ? null : resolver.resolve(request);
     }
 }

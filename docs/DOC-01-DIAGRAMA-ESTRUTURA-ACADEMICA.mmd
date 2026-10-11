@@ -50,7 +50,7 @@ namespace academic.service {
     +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
-    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
   }
 }
 
@@ -60,7 +60,7 @@ namespace academic.api {
     +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
-    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
   }
   class CenterSpacesQuery {
     <<interface>>
@@ -81,6 +81,7 @@ namespace identity.api {
     +createForProfessor(CreateAccountCommand command) CreatedAccount
     +updateLogin(UUID professorId, String newEmail) void
     +deactivateAccount(UUID professorId) void
+    +findProfessorId(UUID accountId) Optional~UUID~
   }
 }
 
@@ -222,6 +223,7 @@ ProfessorService ..> AccountsApi : cria a conta, atualiza o login e bloqueia a c
 AcademicCenterService ..> CenterSpacesQuery : recusa inativar CA com espaço ativo (D28)
 AcademicReportService ..> Institution : lê
 AcademicApiImpl ..|> AcademicApi
+AcademicApiImpl ..> AccountsApi : docente da conta, para achar o CA (RN015)
 AcademicApiImpl ..> ProfessorSummary : devolve
 
 note for Rector "RN001 e RN002: no máximo um vigente<br>(endedAt vazio); os anteriores ficam no histórico"
