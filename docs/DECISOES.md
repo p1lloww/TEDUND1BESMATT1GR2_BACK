@@ -82,12 +82,12 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Decisão:** Kanban em um GitHub Project de usuário (conta do Scrum Master) que agrega os dois repositórios. Issues de back-end, modelagem e documentação ficam no repo BACK; issues de front-end e design ficam no repo FRONT; issues que cruzam os dois lados (C4, Requisitos, Distribuição de Tarefas, Formulário) ficam no BACK.
 - **Sprints:** campo "Sprint" no próprio Project (não milestones, que são por repositório). Issues criadas em lote via `gh`.
 - **Acesso:** devs e professor (fcatv) são colaboradores nos dois repos e no Project.
-- **Complementada por:** D17 (distribuição dinâmica de responsáveis).
+- **Complementada por:** D17 (distribuição dinâmica de responsáveis) e D32 (fluxo contínuo a partir de 07/10/2026).
 - **Situação:** fechada.
 
 ## D14 — Escopo e prazo da 1ª unidade
 - **Origem:** informação do grupo em 01/10/2026.
-- **Decisão:** a 1ª unidade entrega o sistema completo conforme o cenário (back-end, front-end e banco), além dos 4 artefatos do formulário. Prazo final: **16/10/2026**. O trabalho é dividido em mini sprints no GitHub Project (D13), com atividades distribuídas entre os 4 devs e o Scrum Master.
+- **Decisão:** a 1ª unidade entrega o sistema completo conforme o cenário (back-end, front-end e banco), além dos 4 artefatos do formulário. Prazo final: **16/10/2026**. ~~O trabalho é dividido em mini sprints no GitHub Project (D13),~~ Substituído em parte pela D32 (fluxo contínuo a partir de 07/10/2026; as sprints viram janelas de tempo). As atividades continuam distribuídas entre os 4 devs e o Scrum Master.
 - **Observação:** a lista de entregáveis do formulário cita só documentos; o código é entregue pelos repositórios BACK e FRONT (RNF023). Se surgir dúvida sobre o que é avaliado em código, perguntar ao professor pelo classroom.
 - **Situação:** fechada como premissa do grupo.
 
@@ -135,7 +135,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 ## D17 — Distribuição dinâmica de tarefas por sprint
 - **Origem:** definição do Scrum Master em 01/10/2026, para que o time escolha as tarefas de cada sprint em vez de receber uma divisão fixa.
 - **Conflito a observar:** o cenário diz que o Scrum Master distribui e controla as atividades. A escolha pelos devs é compatível desde que o Scrum Master valide e feche a distribuição de cada sprint.
-- **Decisão:** os cards são criados **sem responsável**. No planning de cada sprint (conduzido pelo Scrum Master), cada dev se atribui aos cards que se compromete a entregar, e o Scrum Master valida e fecha a distribuição.
+- **Decisão:** os cards são criados **sem responsável**. ~~No planning de cada sprint (conduzido pelo Scrum Master), cada dev se atribui aos cards que se compromete a entregar, e o Scrum Master valida e fecha a distribuição.~~ Substituído em parte pela D32 a partir de 07/10/2026: cada dev se atribui ao puxar o card, e o planning é diário. O Scrum Master continua validando e fechando a distribuição.
 - **Acordo de planning:**
   - antes da sprint, os cards têm Sprint planejada e nenhum responsável; ~~a capacidade em pontos de cada dev é definida antes;~~ (substituído em 02/10/2026, ver ajuste abaixo)
   - 1 assignee por card; trocas durante a sprint são comentadas na issue e o assignee é atualizado. **O assignee final é quem entregou** e alimenta o artefato 4;
@@ -278,6 +278,16 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF048 e RNF009 (sem mudança de texto).
 - **Situação:** fechada.
 
+## D32 — Fluxo contínuo com meta diária, a partir de 07/10/2026
+- **Origem:** o planning por sprint da D17 funcionou na Sprint 1 (fundação e modelagem). A partir de 07/10/2026, com o backlog liberado pelas dependências, o time passou a puxar os cards um a um assim que terminava o anterior, e o planning por sprint deixou de refletir o trabalho. Registrada em 11/10/2026.
+- **Decisão (07/10/2026, Robson):** Kanban em **fluxo contínuo**, com meta de **cerca de 9 cards concluídos por dia** pelo time.
+  - Cada dev se atribui ao card quando o puxa. Continua valendo da D17: 1 assignee por card, o assignee final é quem entregou, cards do caminho crítico primeiro, limite de 2 cards "Em andamento" por pessoa, e o Scrum Master acompanha a carga e fecha a distribuição.
+  - O planning passa a ser **diário**: o Scrum Master confere o que fechou no dia, o que está bloqueado e se a carga continua equilibrada.
+  - As sprints viram **janelas de tempo** para o registro: o campo Sprint de um card concluído é a iteração que contém a data de conclusão (S1 01–06/10, S2 07–12/10, S3 13–14/10, S4 15–16/10).
+- **Substitui em parte:** D14 (divisão em mini sprints) e D17 (planning por sprint). O resto das duas continua valendo.
+- **Consequência no artefato 4 (DOC-12):** o Documento de Distribuição de Tarefas traz o método (D13, D17 e esta decisão), a distribuição por responsável, a cronologia dos cards concluídos por dia e o resumo de cada integrante por módulo, camada e entregável. Ele é gerado a partir do GitHub Project, então bate com os prints e com as funções macro do formulário (DOC-13).
+- **Situação:** fechada.
+
 ---
 
 ## Pontos a conferir
@@ -292,6 +302,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## Histórico de mudanças
+- **11/10/2026 — D32 nova (vale desde 07/10/2026):** fluxo contínuo com meta de cerca de 9 cards por dia; planning diário; sprints como janelas de tempo para o registro. D14 e D17 substituídas em parte.
 - **10/10/2026 — D31 nova:** senha de 8 a 72 caracteres, sem regra de composição (IDA-07).
 - **10/10/2026 — D30 nova:** o CA do docente é definido no cadastro e não é editado (EST-04).
 - **09/10/2026 — D29 nova:** o tipo do espaço é definido no cadastro e não é editado (PR #86, ESP-01), por causa da FK composta dos dados de laboratório.
