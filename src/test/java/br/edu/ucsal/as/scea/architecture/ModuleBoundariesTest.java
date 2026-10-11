@@ -10,6 +10,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -26,9 +28,24 @@ class ModuleBoundariesTest {
     static final String ROOT = "br.edu.ucsal.as.scea";
     private static final List<String> MODULES = List.of("academic", "identity", "spaces", "requests", "audit");
 
+    /**
+     * Dependencies allowed between modules, as listed in the README (D15, D16, D18, D26). Any other one
+     * is refused even through the api: to say that something happened, a module publishes an event.
+     */
+    private static final Map<String, Set<String>> ALLOWED = Map.of(
+            "academic", Set.of("identity"),
+            "identity", Set.of(),
+            "spaces", Set.of("academic"),
+            "requests", Set.of("spaces", "academic"),
+            "audit", Set.of());
+
     /** A module reaches another only through its {@code api} package (D16). */
     @ArchTest
     static final ArchRule modulesOnlyUseTheApiOfOtherModules = classes().should(onlyUseOtherModulesThroughApi());
+
+    /** A module depends only on the modules the README allows (D16), e.g. never spaces → identity. */
+    @ArchTest
+    static final ArchRule modulesOnlyDependOnTheAllowedModules = classes().should(onlyDependOnAllowedModules());
 
     /** No cycles between modules (RNF027). */
     @ArchTest
@@ -79,6 +96,31 @@ class ModuleBoundariesTest {
         return MODULES.contains(module) ? module : null;
     }
 
+    /** The {@code api} package of the module or a subpackage of it, never e.g. {@code apiinternal}. */
+    private static boolean isApiPackage(String packageName, String module) {
+        String api = ROOT + "." + module + ".api";
+        return packageName.equals(api) || packageName.startsWith(api + ".");
+    }
+
+    private static ArchCondition<JavaClass> onlyDependOnAllowedModules() {
+        return new ArchCondition<>("only depend on the modules allowed by the README") {
+            @Override
+            public void check(JavaClass origin, ConditionEvents events) {
+                String from = moduleOf(origin);
+                if (from == null) {
+                    return;
+                }
+                origin.getDirectDependenciesFromSelf().forEach(dependency -> {
+                    String to = moduleOf(dependency.getTargetClass());
+                    if (to != null && !to.equals(from) && !ALLOWED.get(from).contains(to)) {
+                        events.add(SimpleConditionEvent.violated(dependency,
+                                from + " -> " + to + " is not allowed: " + dependency.getDescription()));
+                    }
+                });
+            }
+        };
+    }
+
     private static ArchCondition<JavaClass> onlyUseOtherModulesThroughApi() {
         return new ArchCondition<>("only use other modules through their api package") {
             @Override
@@ -90,7 +132,7 @@ class ModuleBoundariesTest {
                 origin.getDirectDependenciesFromSelf().forEach(dependency -> {
                     JavaClass target = dependency.getTargetClass();
                     String to = moduleOf(target);
-                    if (to != null && !to.equals(from) && !target.getPackageName().startsWith(ROOT + "." + to + ".api")) {
+                    if (to != null && !to.equals(from) && !isApiPackage(target.getPackageName(), to)) {
                         events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
                     }
                 });

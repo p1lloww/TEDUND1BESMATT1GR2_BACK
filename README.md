@@ -71,7 +71,7 @@ spaces   ──▶ academic    CA ativo e IES do CA (RN015, D26)
 todos    ──▶ shared      contrato do evento de auditoria
 ```
 
-Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. Para avisar que algo aconteceu sem depender de outro módulo, publique um evento. A auditoria funciona assim. Detalhes nas seções 3 a 8 do [Guia do Sistema](docs/GUIA_DO_SISTEMA.md).
+Qualquer outra dependência entre módulos (e qualquer ciclo) é proibida. O `ModuleBoundariesTest` (QUA-03, ArchUnit) confere esta lista, o acesso só pelo pacote `api` e a ausência de ciclos: ao mudar a lista, mude o teste junto. Para avisar que algo aconteceu sem depender de outro módulo, publique um evento. A auditoria funciona assim. Detalhes nas seções 3 a 8 do [Guia do Sistema](docs/GUIA_DO_SISTEMA.md).
 
 ## Padrões de código
 
