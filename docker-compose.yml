@@ -1,11 +1,90 @@
-# Local infrastructure for SCEA (GES-04, GES-10, D09, D25, RNF012, RNF020, RNF029).
+# SCEA in containers (GES-04, GES-09, GES-10, D09, D23, D25, D33; RNF012, RNF013, RNF019, RNF020, RNF029).
 # Values come from .env (template in .env.example).
-# The database lives only on the internal network, with no published port:
-# only the back-end can reach it. For local development, see docker-compose.override.yml.
+#
+# Delivery mode, the whole system behind HTTPS:  docker compose -f docker-compose.yml up -d --build --wait
+# Development (database and Mailpit only):       docker compose up -d   (merges docker-compose.override.yml)
+#
+#   browser --HTTPS--> proxy --HTTP, "app"--> backend --"internal"--> db
+#                                                     \--"mail"-----> mailpit
+#
+# Only the proxy publishes the ports of the system. The database lives only on the internal network:
+# only the back-end can reach it.
 
 name: scea
 
 services:
+  # Only way into the system (D23): ends the HTTPS, serves the Angular build and forwards /api/** to
+  # the back-end. Port 80 only redirects to HTTPS. It shares no network with the database.
+  proxy:
+    build:
+      context: ./docker/proxy
+      additional_contexts:
+        # Clone of the front-end repository, built into the image (see docker/proxy/Dockerfile).
+        front: ${FRONT_DIR:-../TEDUND1BESMATT1GR2_FRONT}
+    restart: unless-stopped
+    environment:
+      # Port the browser uses, written in the redirect from HTTP.
+      PUBLIC_HTTPS_PORT: ${HTTPS_PORT:-443}
+    volumes:
+      # Certificate and key: created on the first start when the folder has none. Never versioned.
+      - ./docker/proxy/certs:/etc/nginx/certs:z
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - edge
+      - app
+
+  # Spring Boot API with every business rule (RNF022). Reached only by the proxy, on the "app" network.
+  backend:
+    build: .
+    restart: unless-stopped
+    environment:
+      # "prod" turns Swagger off. For the scenario seed: SCEA_PROFILES=prod,demo.
+      SPRING_PROFILES_ACTIVE: ${SCEA_PROFILES:-prod}
+      TZ: America/Bahia
+      # Inside the compose networks the other services are found by name.
+      DB_HOST: db
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SCEA_ADMIN_EMAIL: ${SCEA_ADMIN_EMAIL}
+      SCEA_ADMIN_PASSWORD: ${SCEA_ADMIN_PASSWORD}
+      SCEA_JWT_SECRET: ${SCEA_JWT_SECRET}
+      SCEA_JWT_EXPIRATION: ${SCEA_JWT_EXPIRATION:-PT1H}
+      SCEA_MAIL_FROM: ${SCEA_MAIL_FROM:-SCEA <nao-responda@scea.local>}
+      # Front-end and API leave from the same address: it is the CORS origin and the base of the e-mail links.
+      SCEA_FRONT_ORIGIN: ${SCEA_PUBLIC_URL:-https://localhost}
+      SCEA_FRONT_URL: ${SCEA_PUBLIC_URL:-https://localhost}
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      # The port only opens when the application is up, with the migrations applied.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+    networks:
+      - app
+      - internal
+      - mail
+    # No "ports": outside the "app" network nothing reaches the back-end (RNF019).
+
   db:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -43,16 +122,28 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    ports:
+      # Web inbox, only on this machine: it is where the invite and password reset links are read (D33).
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - mail
-    # No "ports": SMTP and the web inbox are published only in development, on 127.0.0.1.
+      # An internal network cannot publish ports: this one exists only for the inbox above.
+      - mailbox
+    # SMTP (1025) is not published here: only the back-end reaches it, on the "mail" network.
 
 networks:
+  # Common network, only the proxy: the one with the ports of the system published.
+  edge: {}
+  # Proxy and back-end only.
+  app:
+    internal: true
+  # Back-end and database only.
   internal:
     internal: true
   # Back-end and Mailpit only; no way out to the internet (D25).
   mail:
     internal: true
+  mailbox: {}
 
 volumes:
   db-data:
