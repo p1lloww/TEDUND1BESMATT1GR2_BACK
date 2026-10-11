@@ -6,8 +6,8 @@ Diagramas de arquitetura do SCEA no modelo C4, escritos em PlantUML com a biblio
 |---|---|---|
 | `c4-nivel1-contexto.puml` | 1 — Contexto | DOC-07 |
 | `c4-nivel2-containers.puml` | 2 — Contêineres | DOC-07 |
-| `c4-nivel3-frontend.puml` | 3 — Componentes do Front-End | DOC-06 |
-| `c4-nivel3-backend.puml` | 3 — Componentes do Back-End | DOC-08 |
+| `c4-nivel3-frontend.puml` | 3 — Componentes do Front-End (arquitetura-alvo) | DOC-06 |
+| `c4-nivel3-backend.puml` | 3 — Componentes do Back-End (arquitetura-alvo) | DOC-08 |
 | `c4-comum.puml` | Configuração comum (legenda em português, tags, notas), incluída por todos os níveis | — |
 
 Cada `.puml` tem ao lado o `.png` e o `.svg` gerados. Ao alterar a fonte, gere as imagens de novo e versione as três juntas.
