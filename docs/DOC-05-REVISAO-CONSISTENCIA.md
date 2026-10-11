@@ -47,7 +47,7 @@ Não são utilizados relacionamentos JPA, chaves estrangeiras ou referências di
 | Módulo consumidor | Contrato utilizado | Módulo responsável | Finalidade |
 |---|---|---|---|
 | Estrutura Acadêmica | `AccountsApi` | Identidade | Criar a conta do docente, atualizar o login e inativar a conta (D15) |
-| Espaços | `AccountsApi` | Identidade | Obter o `professorId` da conta autenticada (`SpaceActorResolver`) |
+| Estrutura Acadêmica | `AccountsApi` | Identidade | Obter o `professorId` da conta autenticada, para devolver ao Espaços o CA do docente (`findActiveAccountCenterId`) |
 | Espaços | `AcademicApi` | Estrutura Acadêmica | Consultar centros acadêmicos |
 | Solicitações | `AcademicApi` | Estrutura Acadêmica | Consultar dados acadêmicos necessários às solicitações |
 | Solicitações | `SpacesApi` | Espaços | Consultar o espaço (`findSpace`) e registrar o software instalado (`registerInstalledSoftware`) |

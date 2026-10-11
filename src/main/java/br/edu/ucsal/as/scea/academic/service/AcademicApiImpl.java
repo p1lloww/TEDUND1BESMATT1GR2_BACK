@@ -5,6 +5,7 @@ import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
 import br.edu.ucsal.as.scea.academic.persistence.ProfessorRepository;
+import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +18,12 @@ class AcademicApiImpl implements AcademicApi {
 
     private final AcademicCenterRepository centers;
     private final ProfessorRepository professors;
+    private final AccountsApi accounts;
 
-    AcademicApiImpl(AcademicCenterRepository centers, ProfessorRepository professors) {
+    AcademicApiImpl(AcademicCenterRepository centers, ProfessorRepository professors, AccountsApi accounts) {
         this.centers = centers;
         this.professors = professors;
+        this.accounts = accounts;
     }
 
     @Override
@@ -37,8 +40,9 @@ class AcademicApiImpl implements AcademicApi {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<UUID> findActiveProfessorCenterId(UUID professorId) {
-        return professors.findById(professorId)
+    public Optional<UUID> findActiveAccountCenterId(UUID accountId) {
+        return accounts.findProfessorId(accountId)
+                .flatMap(professors::findById)
                 .filter(Professor::isActive)
                 .map(professor -> professor.getCenter().getId());
     }
