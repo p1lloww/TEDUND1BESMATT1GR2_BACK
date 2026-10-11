@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -168,13 +169,37 @@ class ProfessorControllerTest {
     // ---------------------------------------------------------------- queries and access
 
     @Test
-    void searchPassesTheFilters() throws Exception {
-        when(service.search(CENTER_ID, RegistrationStatus.ACTIVE)).thenReturn(List.of(response(RegistrationStatus.ACTIVE)));
+    void searchFiltersAndPaginates() throws Exception {
+        when(service.search("ana", "M-", CENTER_ID, RegistrationStatus.ACTIVE, 1, 10)).thenReturn(new PageResponse<>(List.of(response(RegistrationStatus.ACTIVE)), 1, 10, 11, 2));
 
         mvc.perform(get("/professors").with(admin())
-                        .param("centerId", CENTER_ID.toString()).param("status", "ACTIVE"))
+                        .param("name", "ana").param("registrationNumber", "M-").param("centerId", CENTER_ID.toString())
+                        .param("status", "ACTIVE").param("page", "1").param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].email").value("ana@ucsal.br"));
+                .andExpect(jsonPath("$.content[0].email").value("ana@ucsal.br"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void searchWithoutParametersAsksForTheFirstPageOfTwenty() throws Exception {
+        when(service.search(null, null, null, null, 0, 20)).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mvc.perform(get("/professors").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void searchRefusesAnInvalidPageOrSize() throws Exception {
+        for (String[] invalid : new String[][] {{"page", "-1"}, {"size", "0"}, {"size", "101"}, {"size", "abc"}}) {
+            mvc.perform(get("/professors").with(admin()).param(invalid[0], invalid[1]))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
     }
 
     @Test

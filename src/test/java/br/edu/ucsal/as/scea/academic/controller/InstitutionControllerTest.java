@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
+import br.edu.ucsal.as.scea.academic.service.dto.InstitutionSummaryResponse;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.InstitutionService;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateInstitutionRequest;
@@ -17,6 +18,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -102,12 +104,37 @@ class InstitutionControllerTest {
     }
 
     @Test
-    void listFiltersByStatus() throws Exception {
-        when(service.search(RegistrationStatus.ACTIVE)).thenReturn(List.of());
+    void searchFiltersAndPaginates() throws Exception {
+        when(service.search("católica", "ucs", RegistrationStatus.ACTIVE, 1, 10)).thenReturn(new PageResponse<>(List.of(new InstitutionSummaryResponse(ID, "UCSAL", "Universidade Católica do Salvador", "ucsal@ucsal.br", "7132038000", LocalDate.of(2026, 10, 1), RegistrationStatus.ACTIVE, null)), 1, 10, 11, 2));
 
-        mvc.perform(get("/institutions").param("status", "ACTIVE"))
+        mvc.perform(get("/institutions")
+                        .param("name", "católica").param("acronym", "ucs")
+                        .param("status", "ACTIVE").param("page", "1").param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.content[0].acronym").value("UCSAL"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void searchWithoutParametersAsksForTheFirstPageOfTwenty() throws Exception {
+        when(service.search(null, null, null, 0, 20)).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mvc.perform(get("/institutions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void searchRefusesAnInvalidPageOrSize() throws Exception {
+        for (String[] invalid : new String[][] {{"page", "-1"}, {"size", "0"}, {"size", "101"}, {"size", "abc"}}) {
+            mvc.perform(get("/institutions").param(invalid[0], invalid[1]))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
     }
 
     @Test

@@ -1,5 +1,8 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import br.edu.ucsal.as.scea.shared.persistence.Paging;
+import br.edu.ucsal.as.scea.academic.persistence.ProfessorSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
@@ -66,16 +69,12 @@ public class ProfessorService {
 
     /** Lists the professors ordered by name, optionally filtered by CA and status. */
     @Transactional(readOnly = true)
-    public List<ProfessorResponse> search(UUID centerId, RegistrationStatus status) {
-        List<Professor> found;
-        if (centerId == null) {
-            found = status == null ? professors.findAllByOrderByFullNameAsc() : professors.findByStatusOrderByFullNameAsc(status);
-        } else {
-            found = status == null
-                    ? professors.findByCenterIdOrderByFullNameAsc(centerId)
-                    : professors.findByCenterIdAndStatusOrderByFullNameAsc(centerId, status);
-        }
-        return found.stream().map(ProfessorService::response).toList();
+    public PageResponse<ProfessorResponse> search(String name, String registrationNumber, UUID centerId,
+                                                  RegistrationStatus status, int page, int size) {
+        return PageResponse.of(
+                professors.findAll(ProfessorSpecifications.filter(name, registrationNumber, centerId, status),
+                        Paging.of(page, size, "fullName")),
+                ProfessorService::response);
     }
 
     @Transactional(readOnly = true)
