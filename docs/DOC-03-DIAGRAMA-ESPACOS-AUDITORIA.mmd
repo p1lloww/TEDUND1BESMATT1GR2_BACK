@@ -69,7 +69,7 @@ namespace spaces.service {
   class SpacesApiImpl {
     <<service>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
-    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+    +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
 }
 
@@ -89,7 +89,7 @@ namespace spaces.api {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
-    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+    +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {
     <<interface>>
@@ -263,3 +263,15 @@ note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em 
 note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"
 note for AuditLog "RNF016: somente inclusão; um gatilho no banco<br>bloqueia UPDATE e DELETE"
 note for ComputerTypeController "Lista mantida pelo ADMIN; o COLLABORATOR só lista<br>(status=ACTIVE) para escolher o tipo do laboratório.<br>Valores iniciais por migration (D04, ESP-02)"
+
+    class NewInstalledSoftware {
+        <<record>>
+        +name String
+        +downloadUrl String
+        +licenseType LicenseType
+        +purpose String
+        +subjects List~String~
+    }
+    SpacesApiImpl ..> InstalledSoftwareService : delega o registro (RF036)
+    SpacesApiImpl ..> NewInstalledSoftware : recebe
+    note for SpacesApi "D16: única porta de Solicitações para Espaços (RN018, RN025)"

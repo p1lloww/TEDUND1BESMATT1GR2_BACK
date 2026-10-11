@@ -13,7 +13,7 @@ import br.edu.ucsal.as.scea.spaces.persistence.ComputerTypeRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
-import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;

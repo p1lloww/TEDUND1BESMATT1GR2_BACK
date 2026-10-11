@@ -4,7 +4,7 @@ import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
-import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
 import br.edu.ucsal.as.scea.spaces.service.SpaceService;

@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.spaces.service.dto;
 
-import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;

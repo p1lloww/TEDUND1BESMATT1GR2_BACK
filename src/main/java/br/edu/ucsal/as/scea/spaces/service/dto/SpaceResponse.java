@@ -1,7 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.service.dto;
 
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
-import br.edu.ucsal.as.scea.spaces.persistence.SpaceType;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 
 import java.time.LocalDate;
 import java.util.UUID;

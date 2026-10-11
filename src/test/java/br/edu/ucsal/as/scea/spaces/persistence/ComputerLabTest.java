@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 

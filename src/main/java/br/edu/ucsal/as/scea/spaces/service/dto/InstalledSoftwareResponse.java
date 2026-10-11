@@ -1,6 +1,6 @@
 package br.edu.ucsal.as.scea.spaces.service.dto;
 
-import br.edu.ucsal.as.scea.spaces.persistence.LicenseType;
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

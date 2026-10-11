@@ -150,6 +150,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 
 ## D18 — Espaços não depende de Solicitações
 - **Origem:** dry-run do backlog em 01/10/2026. A inativação com alerta de reservas futuras (ESP-05, D10) e a consulta de espaços com períodos reservados (ESP-06, RF038) precisam de dados de Solicitações, enquanto Solicitações já usa a API pública de Espaços (ESP-04). Isso criaria um ciclo entre módulos, contrário à D16.
+| novo software a instalar (enviado por Solicitações, RF036) | `NewInstalledSoftware` |
 - **Decisão (02/10/2026, Robson):** o módulo Espaços define a porta `ReservasDoEspacoConsulta` e o módulo Solicitações a implementa (inversão de dependência). No código, a dependência vai só de Solicitações para Espaços. O teste de limites de módulo (QUA-03) verifica a ausência de ciclo.
 - **Situação:** fechada.
 
