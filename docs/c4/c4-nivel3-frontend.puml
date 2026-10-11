@@ -1,0 +1,87 @@
+@startuml c4-nivel3-frontend
+' C4 nível 3 (Componentes) do Front-End Application do SCEA. Card DOC-06.
+' Fontes: código do repositório TEDUND1BESMATT1GR2_FRONT (src/app), Documento de Requisitos v1.2
+' (RNF002, RNF018, RNF021, RNF022) e as issues IDA-06, IDA-08 e as telas de cada módulo.
+' Componentes ainda não implementados levam a tag "planejado".
+!include <C4/C4_Component>
+!include c4-comum.puml
+
+AddElementTag("planejado", $bgColor="#FFFFFF", $borderColor="#E65100", $fontColor="#E65100", $legendText="planejado, ainda não implementado")
+AddRelTag("planejado", $textColor="#E65100", $lineColor="#E65100", $lineStyle=DashedLine(), $legendText="relação planejada")
+
+LAYOUT_TOP_DOWN()
+
+title <b>[Diagrama de Componentes]</b> Front-End Application — SCEA\n<size:12>Nível 3 do modelo C4: componentes Angular dentro do contêiner Front-End (SPA no navegador)</size>
+
+Person(usuario, "Administrador, Colaborador ou Usuário", "Usa a SPA no navegador.")
+
+Container_Boundary(spa, "Front-End Application (Angular, SPA)") {
+
+  Component(shell, "App (shell)", "Angular, app.component", "Cabeçalho, navegação entre os módulos e área de conteúdo (router-outlet).")
+  Component(rotas, "Rotas da aplicação", "app.routes.ts", "Cinco rotas com carregamento sob demanda (lazy loading): academic, identity, spaces, requests e audit. A raiz e rotas desconhecidas redirecionam para academic.")
+
+  Boundary(features, "Features (uma por módulo do Back-End)", "pasta features/") {
+    Component(fAcademic, "Feature academic", "Angular, features/academic", "Estrutura acadêmica. Hoje só a página inicial vazia; telas de IES, CA, curso e docente planejadas (EST-07, EST-08, EST-10).")
+    Component(fIdentity, "Feature identity", "Angular, features/identity", "Identidade e acesso. Hoje só a página inicial vazia; login e telas de definir senha planejados (IDA-06, IDA-08).")
+    Component(fSpaces, "Feature spaces", "Angular, features/spaces", "Espaços. Hoje só a página inicial vazia; telas de espaço, laboratório e disponibilidade planejadas (ESP-07, ESP-08).")
+    Component(fRequests, "Feature requests", "Angular, features/requests", "Solicitações. Hoje só a página inicial vazia; telas de reserva, software, aprovação e relatórios planejadas (SOL-13 a SOL-16).")
+    Component(fAudit, "Feature audit", "Angular, features/audit", "Auditoria. Hoje só a página inicial vazia; tela de logs planejada (AUD-04).")
+  }
+
+  Boundary(core, "Core e recursos compartilhados", "pastas core/ e shared/") {
+    Component(api, "Api", "Angular, core/services/api.service.ts", "Serviço HTTP-base: get, post, put e patch sobre a URL /api (environment.apiUrl). Não há método delete: inativar é PATCH.")
+    Component(apiError, "Modelo e leitura de erros da API", "shared/models/api-error.ts", "Formato ApiError e as funções getFieldErrors e getGeneralErrors, para mostrar cada mensagem junto ao campo.")
+    Component(formField, "FormField", "Angular, shared/components/form-field", "Campo de formulário com rótulo, obrigatoriedade, orientação e erros em português (aria-describedby, aria-invalid).")
+    Component(confirm, "ConfirmationDialog", "Angular, shared/components/confirmation-dialog", "Caixa de confirmação para ações de impacto: inativar, cancelar, alterar.")
+    Component(formatadores, "Formatação pt-BR", "shared/pipes e shared/directives", "DatePtBrPipe (dd/MM/yyyy), TimePtBrPipe (HH:mm) e diretiva PhoneMask (envia só 10 ou 11 dígitos).")
+
+    Component(interceptor, "Interceptor do token", "Angular HttpInterceptor", "Anexa o JWT em cada chamada e trata 401 (sessão expirada). Não existe no código (IDA-06).", $tags="planejado")
+    Component(guards, "Guards e menus por perfil", "Angular, guards de rota", "Barra rotas e esconde menus conforme os perfis da conta. Não existe no código (IDA-06).", $tags="planejado")
+    Component(sessao, "Sessão", "serviço de autenticação", "Guarda o token e os perfis devolvidos pelo login e faz o logout. Onde o token fica guardado ainda não foi definido (IDA-06).", $tags="planejado")
+  }
+}
+
+Container_Ext(back, "Back-End Application", "Java 21, Spring Boot", "API REST com as regras de negócio. Detalhado em c4-nivel3-backend.puml.")
+Container_Ext(proxy, "Proxy Reverso", "Nginx", "Entrega o build e encaminha /api/** ao Back-End. Previsto na documentação (D23, GES-09); não existe no repositório.", $tags="planejado")
+
+Rel(usuario, shell, "Usa", "navegador")
+Rel(shell, rotas, "Navega por")
+Rel(rotas, fAcademic, "Carrega sob demanda")
+Rel(rotas, fIdentity, "Carrega sob demanda")
+Rel(rotas, fSpaces, "Carrega sob demanda")
+Rel(rotas, fRequests, "Carrega sob demanda")
+Rel(rotas, fAudit, "Carrega sob demanda")
+
+Rel(fAcademic, api, "Chamará (planejado)", $tags="planejado")
+Rel(fIdentity, api, "Chamará (planejado)", $tags="planejado")
+Rel(fSpaces, api, "Chamará (planejado)", $tags="planejado")
+Rel(fRequests, api, "Chamará (planejado)", $tags="planejado")
+Rel(fAudit, api, "Chamará (planejado)", $tags="planejado")
+
+Rel(interceptor, api, "Anexa o token às chamadas", $tags="planejado")
+Rel(guards, sessao, "Consulta os perfis", $tags="planejado")
+Rel(interceptor, sessao, "Lê o token", $tags="planejado")
+Rel(rotas, guards, "Protege rotas com", $tags="planejado")
+
+Rel(api, back, "Chama /api/**. Em desenvolvimento, o proxy do ng serve repassa para localhost:8080 sem o prefixo /api", "REST/JSON, HTTP")
+Rel(api, proxy, "Chamará /api/** em produção", "REST/JSON, HTTPS", $tags="planejado")
+Rel_R(proxy, back, "Encaminha /api/**", "HTTP", $tags="planejado")
+
+note right of api
+  <b>Front só apresenta (RNF018, RNF021, RNF022)</b>
+  Conversa com o Back-End só por API REST com JSON.
+  Regras de negócio e validações ficam no Back-End.
+  Mensagens de erro do Back-End vêm em português.
+end note
+
+note bottom of fAcademic
+  <b>Estado atual</b>
+  As cinco features têm hoje só uma página inicial com texto
+  de exemplo, sem formulários nem chamadas à Api. Estão
+  prontos o esqueleto (rotas lazy, Api) e os recursos
+  compartilhados (FormField, ConfirmationDialog, ApiError,
+  formatadores), que as telas futuras vão usar.
+end note
+
+SHOW_LEGEND()
+@enduml
