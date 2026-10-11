@@ -1,0 +1,93 @@
+@startuml c4-nivel3-frontend
+' C4 nível 3 (Componentes) do Front-End Application do SCEA. Card DOC-06.
+' Mostra a arquitetura-alvo da SPA: o desenho completo dos componentes, e não o andamento da
+' implementação (o andamento fica no GitHub Project). Atualizar só quando o desenho mudar.
+' Fontes: código do repositório TEDUND1BESMATT1GR2_FRONT (src/app), issues do FRONT (IDA-06, IDA-08,
+' EST-07, EST-08, EST-10, ESP-07, ESP-08, SOL-13 a SOL-16, AUD-04), docs/DECISOES.md (D07, D23, D25)
+' e Documento de Requisitos v1.2 (RNF002, RNF018, RNF021, RNF022).
+' Em PlantUML, ** marca negrito: em /api/** o asterisco é escapado com ~.
+!include <C4/C4_Component>
+!include c4-comum.puml
+
+LAYOUT_TOP_DOWN()
+
+title <b>[Diagrama de Componentes]</b> Front-End Application — SCEA\n<size:12>Nível 3 do modelo C4: componentes Angular dentro do contêiner Front-End (SPA no navegador)</size>
+
+Person(usuario, "Administrador, Colaborador ou Usuário", "Usa a SPA no navegador.")
+
+Container_Boundary(spa, "Front-End Application (Angular, SPA)") {
+
+  Component(shell, "App (shell)", "Angular, app.component", "Cabeçalho, menu com os itens que os perfis da conta permitem e área de conteúdo (router-outlet).")
+  Component(rotas, "Rotas da aplicação", "app.routes.ts", "Uma rota com carregamento sob demanda (lazy loading) por feature. A raiz e rotas desconhecidas redirecionam para a página inicial.")
+
+  Boundary(features, "Features: uma por módulo do Back-End (pasta features/)") {
+    Component(fIdentity, "Feature identity", "Angular, features/identity", "Login e logout, definir a senha pelo link do convite ou da redefinição e esqueci minha senha (IDA-06, IDA-08).")
+    Component(fAcademic, "Feature academic", "Angular, features/academic", "IES, CA, curso e docente, com consultas, atribuição de perfis e reenvio de convite; relatórios do administrador com download do PDF (EST-07, EST-08, EST-10).")
+    Component(fSpaces, "Feature spaces", "Angular, features/spaces", "Cadastro, edição e inativação de espaço e dados do laboratório; consulta de espaços e disponibilidade (ESP-07, ESP-08).")
+    Component(fRequests, "Feature requests", "Angular, features/requests", "Reservas e solicitações de software do usuário, aprovação pelo colaborador e relatórios do colaborador e do usuário (SOL-13 a SOL-16).")
+    Component(fAudit, "Feature audit", "Angular, features/audit", "Consulta dos logs de auditoria com filtros (AUD-04).")
+  }
+
+  Boundary(core, "Core e recursos compartilhados (pastas core/ e shared/)") {
+    Component(sessao, "Sessão", "serviço de autenticação", "Guarda o token e os perfis devolvidos pelo login e faz o logout chamando o Back-End (IDA-06).")
+    Component(guards, "Guards de rota", "Angular, guards", "Barram as rotas que os perfis da conta não permitem. A autorização real fica no Back-End (RNF022).")
+    Component(interceptor, "Interceptor do token", "Angular HttpInterceptor", "Anexa o JWT a cada chamada; 401 leva ao login com aviso de sessão expirada.")
+    Component(api, "Api", "Angular, core/services/api.service.ts", "Serviço HTTP-base: get, post, put e patch sobre a URL /api (environment.apiUrl). Não há delete: inativar é PATCH (D07).")
+    Component(apiError, "Modelo e leitura de erros da API", "shared/models/api-error.ts", "Formato ApiError e as funções getFieldErrors e getGeneralErrors, para mostrar cada mensagem junto ao campo.")
+    Component(formField, "FormField", "Angular, shared/components/form-field", "Campo de formulário com rótulo, obrigatoriedade, orientação e erros em português (aria-describedby, aria-invalid).")
+    Component(confirm, "ConfirmationDialog", "Angular, shared/components/confirmation-dialog", "Caixa de confirmação para ações de impacto: inativar, cancelar, alterar.")
+    Component(formatadores, "Formatação pt-BR", "shared/pipes e shared/directives", "DatePtBrPipe (dd/MM/yyyy), TimePtBrPipe (HH:mm) e diretiva PhoneMask (envia só 10 ou 11 dígitos).")
+  }
+}
+
+Container(proxy, "Proxy Reverso", "Nginx", "Entrega o build da SPA e encaminha /api/~** ao Back-End, retirando o prefixo (D23). Ver c4-nivel2-containers.puml.", $tags="borda")
+Container_Ext(back, "Back-End Application", "Java 21, Spring Boot", "API REST com as regras de negócio. Detalhado em c4-nivel3-backend.puml.")
+
+Rel(usuario, shell, "Usa", "navegador, HTTPS")
+Rel(shell, rotas, "Navega por")
+Rel(shell, sessao, "Lê os perfis para montar o menu")
+Rel(rotas, guards, "Protege as rotas com")
+Rel(guards, sessao, "Consulta os perfis")
+Rel(rotas, fIdentity, "Carrega sob demanda")
+Rel(rotas, fAcademic, "Carrega sob demanda")
+Rel(rotas, fSpaces, "Carrega sob demanda")
+Rel(rotas, fRequests, "Carrega sob demanda")
+Rel(rotas, fAudit, "Carrega sob demanda")
+
+Rel(fIdentity, sessao, "Inicia e encerra a sessão")
+Rel(fIdentity, api, "Chama")
+Rel(fAcademic, api, "Chama")
+Rel(fSpaces, api, "Chama")
+Rel(fRequests, api, "Chama")
+Rel(fAudit, api, "Chama")
+
+Rel(api, interceptor, "Passa cada requisição pelo")
+Rel(interceptor, sessao, "Lê o token")
+Rel(interceptor, proxy, "Chama /api/~**", "REST/JSON, HTTPS, JWT Bearer")
+Rel_R(proxy, back, "Encaminha sem o prefixo /api", "HTTP")
+
+note right of api
+  <b>Front só apresenta (RNF018, RNF021, RNF022)</b>
+  Conversa com o Back-End só por API REST
+  com JSON. Regras de negócio e validações
+  ficam no Back-End; as mensagens de erro
+  já vêm em português.
+end note
+
+note bottom of fAudit
+  <b>Recursos compartilhados</b>
+  As telas das features usam FormField,
+  ConfirmationDialog, ApiError e os
+  formatadores pt-BR, para manter o
+  mesmo padrão em todo o sistema.
+end note
+
+note left of proxy
+  <b>Em desenvolvimento</b>
+  O ng serve faz o papel do proxy:
+  proxy.conf.json repassa /api/~**
+  para localhost:8080 sem o prefixo.
+end note
+
+SHOW_LEGEND()
+@enduml
