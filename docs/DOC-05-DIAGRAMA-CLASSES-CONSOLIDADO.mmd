@@ -90,10 +90,10 @@ namespace academic {
 
   class AcademicApi {
     <<interface>>
-    +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
     +findActiveAccountCenterId(UUID accountId) Optional~UUID~
+    +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
   }
 
   class AcademicApiImpl {
@@ -285,7 +285,7 @@ SpaceService ..> AcademicApi : valida academicCenterId
 SpaceActorResolver ..> AcademicApi : localiza o centerId do docente da conta
 AcademicApiImpl ..> AccountsApi : accountId para professorId
 ReservationService ..> SpacesApi : valida spaceId
-ReservationService ..> AcademicApi : valida professorId e centerId
+ReservationService ..> AcademicApi : solicitante, CA e IES (RF039, RN030)
 SoftwareRequestService ..> SpacesApi : valida computerLabId
 SoftwareRequestService ..> AcademicApi : valida professorId e centerId
 AcademicCenterService ..> CenterSpacesQuery : consulta espaços ativos
