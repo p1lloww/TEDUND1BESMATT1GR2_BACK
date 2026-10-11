@@ -22,6 +22,12 @@ namespace spaces.controller {
     +create(Jwt token, CreateComputerTypeRequest request) ComputerTypeResponse
     +deactivate(Jwt token, UUID id) ComputerTypeResponse
   }
+  class InstalledSoftwareController {
+    <<controller>>
+    +list(UUID labId) List~InstalledSoftwareResponse~
+    +register(Jwt token, UUID labId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +update(Jwt token, UUID labId, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+  }
 }
 
 namespace spaces.service {
@@ -33,9 +39,13 @@ namespace spaces.service {
     +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
     +setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) ComputerLabResponse
     +computerLab(UUID spaceId) ComputerLabResponse
-    +registerSoftware(UUID computerLabId, InstalledSoftwareRequest request) void
-    +updateSoftware(UUID softwareId, InstalledSoftwareRequest request) void
     +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
+  }
+  class InstalledSoftwareService {
+    <<service>>
+    +register(SpaceActor actor, UUID computerLabId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +update(SpaceActor actor, UUID computerLabId, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +listByLab(UUID computerLabId) List~InstalledSoftwareResponse~
   }
   class ComputerTypeService {
     <<service>>
@@ -67,18 +77,11 @@ namespace academic.api {
   class AcademicApi {
     <<interface>>
     +isCenterActive(UUID centerId) boolean
-    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
   }
   class CenterSpacesQuery {
     <<interface>>
     +hasActiveSpaces(UUID centerId) boolean
-  }
-}
-
-namespace identity.api {
-  class AccountsApi {
-    <<interface>>
-    +findProfessorId(UUID accountId) Optional~UUID~
   }
 }
 
@@ -145,7 +148,6 @@ namespace spaces.persistence {
     -UUID spaceId
     +mark(Space space, ComputerType computerType)$ ComputerLab
     +changeComputerType(Space space, ComputerType computerType) void
-    +installSoftware(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) InstalledSoftware
   }
   class ComputerType {
     <<entity>>
@@ -165,6 +167,8 @@ namespace spaces.persistence {
     -String purpose
     -List~String~ subjects
     -Instant installedAt
+    +create(ComputerLab computerLab, String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects, Instant installedAt)$ InstalledSoftware
+    +update(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) void
   }
   class SpaceStatus {
     <<enumeration>>
@@ -227,14 +231,18 @@ SpaceService ..> Space : mantém
 SpaceService ..> ComputerLab : marca e troca o tipo de computador (ESP-02)
 ComputerTypeService ..> ComputerType : mantém a lista (D04)
 ComputerTypeService ..> AuditEvent : publica
+InstalledSoftwareService ..> InstalledSoftware : mantém o inventário (ESP-03)
+InstalledSoftwareService ..> SpaceActor : escopo do colaborador (RN015)
+InstalledSoftwareService ..> AuditEvent : publica
 SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama
 SpaceController ..> SpaceActorResolver : conta do token
 ComputerTypeController ..> ComputerTypeService : chama
-SpaceActorResolver ..> AccountsApi : docente da conta
-SpaceActorResolver ..> AcademicApi : CA do docente ativo
+InstalledSoftwareController ..> InstalledSoftwareService : chama
+InstalledSoftwareController ..> SpaceActorResolver : conta do token
+SpaceActorResolver ..> AcademicApi : CA do docente ativo da conta
 SpaceActorResolver ..> SpaceActor : monta
 CenterSpacesQueryImpl ..|> CenterSpacesQuery
 CenterSpacesQueryImpl ..> Space : consulta espaços ativos (D28)

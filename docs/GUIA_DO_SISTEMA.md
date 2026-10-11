@@ -203,6 +203,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | obtém o colaborador a partir da conta do token (conta → docente → CA) | `SpaceActorResolver` |
 | consulta de espaços ativos do CA (porta de Estrutura, implementada em Espaços, D28) | `CenterSpacesQuery`, `CenterSpacesQueryImpl` |
 | tipo de computador, software instalado | `ComputerType`, `InstalledSoftware` |
+| disciplina que usa o software (RF027) | `subject` (`subjects`) |
 | tipo do software: Proprietário / Software Livre (RN014) | `LicenseType`: `PROPRIETARY` / `FREE` |
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |

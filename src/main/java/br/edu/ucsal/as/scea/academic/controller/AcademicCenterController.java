@@ -1,5 +1,9 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.AcademicCenterService;
 import br.edu.ucsal.as.scea.academic.service.dto.AcademicCenterResponse;
@@ -23,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -46,10 +49,15 @@ public class AcademicCenterController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista os CAs, opcionalmente filtrados por IES e por situação")
-    public List<AcademicCenterResponse> search(@RequestParam(required = false) UUID institutionId,
-                                               @RequestParam(required = false) RegistrationStatus status) {
-        return service.search(institutionId, status);
+    @Operation(summary = "Lista os CAs, paginada e ordenada por nome, com filtros opcionais por nome "
+            + "(contém, sem diferenciar maiúsculas), IES e situação (RF020)")
+    public PageResponse<AcademicCenterResponse> search(@RequestParam(required = false) @Size(max = 150) String name,
+                                                       @RequestParam(required = false) UUID institutionId,
+                                                       @RequestParam(required = false) RegistrationStatus status,
+                                                       @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+                                                       @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE)
+                                                       @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.search(name, institutionId, status, page, size);
     }
 
     @GetMapping("/{id}")

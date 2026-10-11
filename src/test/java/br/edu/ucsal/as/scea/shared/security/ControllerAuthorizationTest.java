@@ -32,7 +32,8 @@ class ControllerAuthorizationTest {
      * token. Listed by method, so the other routes of the same controller (logout, IDA-04) are
      * still checked.
      */
-    private static final Set<String> PUBLIC_ROUTES = Set.of("AuthController.login", "AuthController.definePassword");
+    private static final Set<String> PUBLIC_ROUTES = Set.of("AuthController.login", "AuthController.definePassword",
+            "AuthController.forgotPassword");
 
     @Test
     void everyRouteDeclaresTheAllowedProfile() throws Exception {
