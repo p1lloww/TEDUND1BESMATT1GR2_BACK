@@ -33,9 +33,13 @@ namespace spaces.service {
     +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
     +setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) ComputerLabResponse
     +computerLab(UUID spaceId) ComputerLabResponse
-    +registerSoftware(UUID computerLabId, InstalledSoftwareRequest request) void
-    +updateSoftware(UUID softwareId, InstalledSoftwareRequest request) void
     +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
+  }
+  class InstalledSoftwareService {
+    <<service>>
+    +register(SpaceActor actor, UUID computerLabId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +update(SpaceActor actor, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +listByLab(UUID computerLabId) List~InstalledSoftwareResponse~
   }
   class ComputerTypeService {
     <<service>>
@@ -145,7 +149,6 @@ namespace spaces.persistence {
     -UUID spaceId
     +mark(Space space, ComputerType computerType)$ ComputerLab
     +changeComputerType(Space space, ComputerType computerType) void
-    +installSoftware(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) InstalledSoftware
   }
   class ComputerType {
     <<entity>>
@@ -165,6 +168,8 @@ namespace spaces.persistence {
     -String purpose
     -List~String~ subjects
     -Instant installedAt
+    +create(ComputerLab computerLab, String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects, Instant installedAt)$ InstalledSoftware
+    +update(String name, String downloadUrl, LicenseType licenseType, String purpose, List~String~ subjects) void
   }
   class SpaceStatus {
     <<enumeration>>
@@ -227,6 +232,9 @@ SpaceService ..> Space : mantém
 SpaceService ..> ComputerLab : marca e troca o tipo de computador (ESP-02)
 ComputerTypeService ..> ComputerType : mantém a lista (D04)
 ComputerTypeService ..> AuditEvent : publica
+InstalledSoftwareService ..> InstalledSoftware : mantém o inventário (ESP-03)
+InstalledSoftwareService ..> SpaceActor : escopo do colaborador (RN015)
+InstalledSoftwareService ..> AuditEvent : publica
 SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
