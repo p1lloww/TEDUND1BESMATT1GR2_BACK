@@ -104,6 +104,14 @@ namespace spaces.api {
     +boolean computerLab
     +boolean active
   }
+  class NewInstalledSoftware {
+    <<record>>
+    +String name
+    +String downloadUrl
+    +LicenseType licenseType
+    +String purpose
+    +List~String~ subjects
+  }
   class ReservedPeriod {
     <<record>>
     +UUID reservationId
@@ -248,6 +256,8 @@ CenterSpacesQueryImpl ..|> CenterSpacesQuery
 CenterSpacesQueryImpl ..> Space : consulta espaços ativos (D28)
 SpacesApiImpl ..|> SpacesApi
 SpacesApiImpl ..> SpaceSummary : devolve
+SpacesApiImpl ..> NewInstalledSoftware : recebe
+SpacesApiImpl ..> InstalledSoftwareService : delega o registro (RF036)
 SpaceReservationsQuery ..> ReservedPeriod : devolve
 
 %% Auditoria
@@ -263,15 +273,4 @@ note for SpaceReservationsQuery "D18: definida em Espaços e implementada<br>em 
 note for AuditEvent "Contrato em shared: todos os módulos publicam,<br>nenhum depende de audit (D16)"
 note for AuditLog "RNF016: somente inclusão; um gatilho no banco<br>bloqueia UPDATE e DELETE"
 note for ComputerTypeController "Lista mantida pelo ADMIN; o COLLABORATOR só lista<br>(status=ACTIVE) para escolher o tipo do laboratório.<br>Valores iniciais por migration (D04, ESP-02)"
-
-    class NewInstalledSoftware {
-        <<record>>
-        +name String
-        +downloadUrl String
-        +licenseType LicenseType
-        +purpose String
-        +subjects List~String~
-    }
-    SpacesApiImpl ..> InstalledSoftwareService : delega o registro (RF036)
-    SpacesApiImpl ..> NewInstalledSoftware : recebe
-    note for SpacesApi "D16: única porta de Solicitações para Espaços (RN018, RN025)"
+note for SpacesApi "D16: única porta de Solicitações para Espaços (RN018, RN025).<br>accountId: conta do colaborador, para a auditoria (RF021).<br>Quem confere a RN015 é Solicitações, antes de chamar"

@@ -197,6 +197,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
 | API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
+| novo software a instalar (enviado por Solicitações, RF036) | `NewInstalledSoftware` |
 | tipo de espaço: laboratório / sala / auditório (RN011) | `LABORATORY` / `ROOM` / `AUDITORIUM` |
 | situação do cadastro do espaço (ACTIVE = "disponível", RN012) | `SpaceStatus`: `ACTIVE` / `INACTIVE` |
 | quem opera em Espaços (conta e CA do colaborador, RN015) | `SpaceActor` |
