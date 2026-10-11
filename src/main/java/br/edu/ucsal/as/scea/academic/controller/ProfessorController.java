@@ -1,5 +1,9 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.ProfessorService;
 import br.edu.ucsal.as.scea.academic.service.dto.CreateProfessorRequest;
@@ -26,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -49,10 +52,16 @@ public class ProfessorController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista os docentes, opcionalmente filtrados por CA e por situação")
-    public List<ProfessorResponse> search(@RequestParam(required = false) UUID centerId,
-                                          @RequestParam(required = false) RegistrationStatus status) {
-        return service.search(centerId, status);
+    @Operation(summary = "Lista os docentes, paginada e ordenada por nome, com filtros opcionais por nome e "
+            + "matrícula (contém, sem diferenciar maiúsculas), CA e situação (RF020)")
+    public PageResponse<ProfessorResponse> search(@RequestParam(required = false) @Size(max = 150) String name,
+                                                  @RequestParam(required = false) @Size(max = 30) String registrationNumber,
+                                                  @RequestParam(required = false) UUID centerId,
+                                                  @RequestParam(required = false) RegistrationStatus status,
+                                                  @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+                                                  @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE)
+                                                  @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.search(name, registrationNumber, centerId, status, page, size);
     }
 
     @GetMapping("/{id}")

@@ -1,5 +1,8 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import br.edu.ucsal.as.scea.shared.persistence.Paging;
+import br.edu.ucsal.as.scea.academic.persistence.CourseSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Course;
@@ -71,16 +74,12 @@ public class CourseService {
 
     /** Lists the courses ordered by acronym, optionally filtered by CA and status. */
     @Transactional(readOnly = true)
-    public List<CourseResponse> search(UUID centerId, RegistrationStatus status) {
-        List<Course> found;
-        if (centerId == null) {
-            found = status == null ? courses.findAllByOrderByAcronymAsc() : courses.findByStatusOrderByAcronymAsc(status);
-        } else {
-            found = status == null
-                    ? courses.findByCenterIdOrderByAcronymAsc(centerId)
-                    : courses.findByCenterIdAndStatusOrderByAcronymAsc(centerId, status);
-        }
-        return found.stream().map(CourseService::response).toList();
+    public PageResponse<CourseResponse> search(String acronym, String description, UUID centerId,
+                                               RegistrationStatus status, int page, int size) {
+        return PageResponse.of(
+                courses.findAll(CourseSpecifications.filter(acronym, description, centerId, status),
+                        Paging.of(page, size, "acronym")),
+                CourseService::response);
     }
 
     @Transactional(readOnly = true)

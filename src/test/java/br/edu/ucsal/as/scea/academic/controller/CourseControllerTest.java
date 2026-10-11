@@ -17,6 +17,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -86,12 +87,37 @@ class CourseControllerTest {
     }
 
     @Test
-    void searchFiltersByCenterAndStatus() throws Exception {
-        when(service.search(CENTER_ID, RegistrationStatus.ACTIVE)).thenReturn(List.of(response()));
+    void searchFiltersAndPaginates() throws Exception {
+        when(service.search("es", null, CENTER_ID, RegistrationStatus.ACTIVE, 1, 10)).thenReturn(new PageResponse<>(List.of(response()), 1, 10, 11, 2));
 
-        mvc.perform(get("/courses").param("centerId", CENTER_ID.toString()).param("status", "ACTIVE"))
+        mvc.perform(get("/courses")
+                        .param("acronym", "es").param("centerId", CENTER_ID.toString())
+                        .param("status", "ACTIVE").param("page", "1").param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].acronym").value("ESW"));
+                .andExpect(jsonPath("$.content[0].acronym").value("ESW"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void searchWithoutParametersAsksForTheFirstPageOfTwenty() throws Exception {
+        when(service.search(null, null, null, null, 0, 20)).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mvc.perform(get("/courses"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void searchRefusesAnInvalidPageOrSize() throws Exception {
+        for (String[] invalid : new String[][] {{"page", "-1"}, {"size", "0"}, {"size", "101"}, {"size", "abc"}}) {
+            mvc.perform(get("/courses").param(invalid[0], invalid[1]))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
     }
 
     @Test

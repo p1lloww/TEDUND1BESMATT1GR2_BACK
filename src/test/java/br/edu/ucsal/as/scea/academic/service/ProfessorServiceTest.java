@@ -1,5 +1,10 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
@@ -329,16 +334,20 @@ class ProfessorServiceTest {
     // ---------------------------------------------------------------- queries
 
     @Test
-    void searchChoosesTheQueryByTheFilters() {
+    void searchAnswersThePageWithItsCountsAndOrdersByNameThenId() {
         Professor ana = existingProfessor("M-1", "Ana", "ana@ucsal.br");
-        when(professors.findAllByOrderByFullNameAsc()).thenReturn(List.of(ana));
-        when(professors.findByCenterIdAndStatusOrderByFullNameAsc(ccet.getId(), RegistrationStatus.ACTIVE))
-                .thenReturn(List.of(ana));
+        when(professors.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(ana), PageRequest.of(0, 20), 1));
 
-        assertThat(service.search(null, null)).extracting(ProfessorResponse::fullName).containsExactly("Ana");
-        assertThat(service.search(ccet.getId(), RegistrationStatus.ACTIVE)).hasSize(1);
-        assertThat(service.search(null, RegistrationStatus.INACTIVE)).isEmpty();
-        verify(professors).findByStatusOrderByFullNameAsc(RegistrationStatus.INACTIVE);
+        PageResponse<ProfessorResponse> page = service.search("an", null, ccet.getId(), RegistrationStatus.ACTIVE, 0, 20);
+
+        assertThat(page.content()).extracting(ProfessorResponse::fullName).containsExactly("Ana");
+        assertThat(page.totalElements()).isEqualTo(1);
+        assertThat(page.totalPages()).isEqualTo(1);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(professors).findAll(any(Specification.class), pageable.capture());
+        assertThat(pageable.getValue().getSort().stream().map(order -> order.getProperty()).toList())
+                .containsExactly("fullName", "id");
     }
 
     @Test

@@ -119,3 +119,21 @@ Documente os endpoints com `@Tag` no controller e `@Operation(summary = "...")` 
 - Datas e horas no JSON em ISO-8601 (`2026-03-13`, `07:00`). A formatação dd/mm/aaaa é feita no front (RNF005).
 - Campos desconhecidos no JSON são recusados (400), o que evita que o cliente tente preencher campos que não deveria (ex.: `status`, `id`).
 - Inativação é um endpoint próprio (ex.: `PATCH /institutions/{id}/deactivate`). Não existe `DELETE` (D07).
+
+## 8. Listagens paginadas e filtros (RF020, EST-05)
+
+As listagens do administrador (`GET /institutions`, `/academic-centers`, `/courses`, `/professors`) seguem o mesmo padrão. As demais listagens podem adotá-lo quando crescerem.
+
+- **Paginação:** parâmetros `page` (começa em 0, padrão 0) e `size` (padrão 20, máximo 100). Valores fora disso respondem 400. A ordem é fixa no servidor (sigla ou nome, com o `id` como desempate), então o cliente não escolhe a ordenação.
+- **Resposta:** objeto `PageResponse` com `content`, `page`, `size`, `totalElements` e `totalPages`. Não se usa o `Page` do Spring, cujo JSON não é um contrato estável.
+- **Filtros opcionais, que se somam (E):**
+
+| Rota | Filtros |
+|---|---|
+| `/institutions` | `name`, `acronym`, `status` |
+| `/academic-centers` | `name`, `institutionId`, `status` |
+| `/courses` | `acronym`, `description` (o nome do curso), `centerId`, `status` |
+| `/professors` | `name`, `registrationNumber`, `centerId`, `status` |
+
+- **Texto:** os filtros de texto casam por "contém", sem diferenciar maiúsculas de minúsculas. Os caracteres `%`, `_` e `\` digitados são buscados como texto comum, não como curinga. Acentos continuam diferenciando.
+- **Implementação:** `Specification` (Criteria API) com os valores sempre como parâmetros (seção 5); o texto é montado por `shared.persistence.TextSearch` e a página por `shared.persistence.Paging`.

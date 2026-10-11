@@ -1,5 +1,9 @@
 package br.edu.ucsal.as.scea.academic.controller;
 
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
 import br.edu.ucsal.as.scea.academic.service.InstitutionService;
 import br.edu.ucsal.as.scea.academic.service.dto.AppointProRectorRequest;
@@ -27,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -50,9 +53,15 @@ public class InstitutionController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista as IES, opcionalmente filtradas por situação")
-    public List<InstitutionSummaryResponse> search(@RequestParam(required = false) RegistrationStatus status) {
-        return service.search(status);
+    @Operation(summary = "Lista as IES, paginada e ordenada por sigla, com filtros opcionais por nome, sigla "
+            + "(contém, sem diferenciar maiúsculas) e situação (RF020)")
+    public PageResponse<InstitutionSummaryResponse> search(@RequestParam(required = false) @Size(max = 150) String name,
+                                                           @RequestParam(required = false) @Size(max = 20) String acronym,
+                                                           @RequestParam(required = false) RegistrationStatus status,
+                                                           @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+                                                           @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE)
+                                                           @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.search(name, acronym, status, page, size);
     }
 
     @GetMapping("/{id}")
