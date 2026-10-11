@@ -1,8 +1,11 @@
 package br.edu.ucsal.as.scea.identity.persistence;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,4 +36,21 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     /** Whether any account has the profile, e.g. an administrator already exists (D15). */
     boolean existsByRolesContaining(Role role);
+
+    /**
+     * Accounts with the profile and the status, locked for writing until the end of the transaction
+     * and always in the same order (by id, so two requests cannot lock each other). Used before
+     * removing the Administrador profile: two administrators revoking each other at the same time
+     * would otherwise both see "another one is left" and leave the system without any (RF019).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<UserAccount> findByRolesContainingAndStatusOrderById(Role role, AccountStatus status);
+
+    /**
+     * Number of accounts with the profile and the status. Called after the lock above: a request that
+     * waited for the lock gets the rows of the locking query as they were when it started (the
+     * profiles are in another table, which the lock does not cover), while this new query already
+     * sees what the other request committed (RF019).
+     */
+    long countByRolesContainingAndStatus(Role role, AccountStatus status);
 }

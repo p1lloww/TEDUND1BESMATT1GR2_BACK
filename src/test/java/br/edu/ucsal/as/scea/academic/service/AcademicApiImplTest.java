@@ -6,6 +6,7 @@ import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
 import br.edu.ucsal.as.scea.academic.persistence.ProfessorRepository;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
+import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,9 +19,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Public API of the Academic Structure (RN008, RN015, RN030, D26) with the repository replaced by a mock. */
+/** Public API of the Academic Structure (RN008, RN015, RN030, D26) with the repositories and Identity replaced by mocks. */
 @ExtendWith(MockitoExtension.class)
 class AcademicApiImplTest {
 
@@ -28,6 +30,8 @@ class AcademicApiImplTest {
     private AcademicCenterRepository centers;
     @Mock
     private ProfessorRepository professors;
+    @Mock
+    private AccountsApi accounts;
 
     @InjectMocks
     private AcademicApiImpl api;
@@ -71,26 +75,40 @@ class AcademicApiImplTest {
     }
 
     @Test
-    void findActiveProfessorCenterIdReturnsTheCenterOfTheProfessor() {
+    void findActiveAccountCenterIdReturnsTheCenterOfTheProfessorOfTheAccount() {
         AcademicCenter ccet = new AcademicCenter(new Institution("UCSal", "Universidade Católica do Salvador",
                 "contato@ucsal.br", "7132038000", LocalDate.of(2025, 10, 9)), "CCET", "ccet@ucsal.br", "7132038100",
                 LocalDate.of(2026, 4, 9));
         UUID centerId = UUID.randomUUID();
         ReflectionTestUtils.setField(ccet, "id", centerId);
         Professor ana = new Professor("M-1", "Ana", "ana@ucsal.br", "71999990000", ccet, LocalDate.of(2026, 5, 4));
+        UUID accountId = UUID.randomUUID();
         UUID professorId = UUID.randomUUID();
+        when(accounts.findProfessorId(accountId)).thenReturn(Optional.of(professorId));
         when(professors.findById(professorId)).thenReturn(Optional.of(ana));
 
-        assertThat(api.findActiveProfessorCenterId(professorId)).contains(centerId);
+        assertThat(api.findActiveAccountCenterId(accountId)).contains(centerId);
         ReflectionTestUtils.setField(ana, "status", RegistrationStatus.INACTIVE);
-        assertThat(api.findActiveProfessorCenterId(professorId)).isEmpty();
+        assertThat(api.findActiveAccountCenterId(accountId)).isEmpty();
     }
 
     @Test
-    void findActiveProfessorCenterIdIsEmptyForUnknownProfessor() {
+    void findActiveAccountCenterIdIsEmptyForAccountWithoutProfessor() {
+        // e.g. the initial administrator (D15)
+        UUID adminAccount = UUID.randomUUID();
+        when(accounts.findProfessorId(adminAccount)).thenReturn(Optional.empty());
+
+        assertThat(api.findActiveAccountCenterId(adminAccount)).isEmpty();
+        verifyNoInteractions(professors);
+    }
+
+    @Test
+    void findActiveAccountCenterIdIsEmptyForUnknownProfessor() {
+        UUID accountId = UUID.randomUUID();
         UUID unknown = UUID.randomUUID();
+        when(accounts.findProfessorId(accountId)).thenReturn(Optional.of(unknown));
         when(professors.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThat(api.findActiveProfessorCenterId(unknown)).isEmpty();
+        assertThat(api.findActiveAccountCenterId(accountId)).isEmpty();
     }
 }

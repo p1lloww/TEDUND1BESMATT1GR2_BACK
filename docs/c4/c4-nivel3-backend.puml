@@ -1,0 +1,96 @@
+@startuml c4-nivel3-backend
+' C4 nível 3 (Componentes) do Back-End Application do SCEA. Card DOC-08.
+' Mostra a arquitetura-alvo do monolito modular: o desenho completo dos módulos, e não o andamento da
+' implementação (o andamento fica no GitHub Project). Atualizar só quando o desenho mudar.
+' Fontes: código deste repositório (src/main/java/br/edu/ucsal/as/scea), README (dependências entre módulos),
+' Diagramas de Classe DOC-01 a DOC-05, docs/DECISOES.md (D08, D15, D16, D18, D25, D26) e
+' Documento de Requisitos v1.2 (RNF022, RNF027).
+!include <C4/C4_Component>
+!include c4-comum.puml
+
+AddRelTag("evento", $textColor="#2E7D32", $lineColor="#2E7D32", $lineStyle=DashedLine(), $legendText="evento publicado ou escutado (sem dependência de código entre módulos)")
+
+LAYOUT_TOP_DOWN()
+
+title <b>[Diagrama de Componentes]</b> Back-End Application — SCEA\n<size:12>Nível 3 do modelo C4: módulos do monolito modular (D16), segurança e auditoria por eventos</size>
+
+Container(proxy, "Proxy Reverso", "Nginx", "Encaminha /api/** ao Back-End, retirando o prefixo. Ver c4-nivel2-containers.puml.", $tags="borda")
+ContainerDb(db, "Banco de Dados", "PostgreSQL 17, schema scea", "Migrations Flyway, uma pasta por módulo.")
+System_Ext(email, "Servidor de e-mail", "SMTP. Em desenvolvimento, o Mailpit.")
+
+Container_Boundary(api, "Back-End Application (Java 21, Spring Boot 4.1)") {
+
+  Component(seguranca, "Segurança", "Spring Security, JWT HS256, shared.security", "Exige token em toda rota, exceto POST /auth/login, POST /auth/password (definir a senha pelo link do e-mail), POST /auth/password/forgot (esqueci minha senha, RF050), Swagger e /error. CORS só para a origem do front. Perfil de cada rota por @PreAuthorize (AccessProfiles).")
+  Component(webcomum, "Padrão de API", "shared.web, shared.exception", "Formato único de erro ApiError em português, exceções de negócio (404, 409, 422), sanitização das entradas e Swagger/OpenAPI (desligado no perfil prod). Usado por todos os controllers.")
+
+  Boundary(modulos, "Módulos de negócio: cada um com api, controller, service e persistence (RNF027)") {
+
+    Component(identity, "Identidade e Acesso (identity)", "Módulo", "Conta, perfis (ADMIN, COLLABORATOR, USER), login e logout, emissão do JWT e versão do token (revoga tokens), admin inicial. Convite e redefinição de senha por link enviado por e-mail (D25). API pública: AccountsApi.")
+    Component(academic, "Estrutura Acadêmica (academic)", "Módulo", "IES (reitor, pró-reitorias), centro acadêmico, curso, turno e docente; cria a conta do docente (D15). Relatórios do administrador (RF023, RF024). API pública: AcademicApi. Define a porta CenterSpacesQuery.")
+    Component(spaces, "Espaços (spaces)", "Módulo", "Espaços acadêmicos, laboratório de informática, tipos de computador e softwares do laboratório; consulta de espaços com os períodos reservados. API pública: SpacesApi. Define a porta SpaceReservationsQuery (D18).")
+    Component(requests, "Solicitações (requests)", "Módulo", "Reservas de espaço e solicitações de software: criar, aprovar, rejeitar e cancelar, com histórico de status. Relatórios do colaborador e do usuário (RF037, RF047).")
+    Component(audit, "Auditoria (audit)", "Módulo", "Escuta os AuditEvent de todos os módulos e grava os logs imutáveis; consulta dos logs com filtros pelo administrador.")
+  }
+
+  Component(contratos, "Contratos comuns (shared)", "shared.audit, shared.mail, shared.time", "AuditEvent e OperationType (contrato da auditoria, sem regra de negócio), EmailSender (envio por SMTP depois do commit) e relógio. Visível para todos os módulos.")
+}
+
+Rel(proxy, seguranca, "Encaminha as chamadas do front", "REST/JSON, JWT Bearer")
+Rel(seguranca, identity, "Valida o token e a conta a cada requisição (TokenVersionValidator)")
+Rel_L(seguranca, webcomum, "Responde 401 e 403 no formato ApiError")
+
+Rel(academic, identity, "Cria, atualiza e inativa a conta do docente na mesma transação; descobre o docente da conta (AccountsApi)")
+Rel(spaces, academic, "CA ativo, IES do CA e CA da conta logada (AcademicApi); implementa CenterSpacesQuery")
+Rel(requests, spaces, "Espaço e laboratório, registro do software instalado (SpacesApi); implementa SpaceReservationsQuery")
+Rel(requests, academic, "Docente solicitante, CA e IES do CA (AcademicApi, D26)")
+
+Rel(identity, contratos, "Publica AuditEvent; envia convite e redefinição de senha (EmailSender)", $tags="evento")
+Rel(academic, contratos, "Publica AuditEvent", $tags="evento")
+Rel(spaces, contratos, "Publica AuditEvent", $tags="evento")
+Rel(requests, contratos, "Publica AuditEvent", $tags="evento")
+Rel_U(audit, contratos, "Escuta AuditEvent", $tags="evento")
+
+Rel(identity, db, "Lê e grava", "JDBC/JPA")
+Rel(academic, db, "Lê e grava", "JDBC/JPA")
+Rel(spaces, db, "Lê e grava", "JDBC/JPA")
+Rel(requests, db, "Lê e grava", "JDBC/JPA")
+Rel(audit, db, "Grava e consulta os logs", "JDBC/JPA")
+Rel(contratos, email, "Envia e-mail", "SMTP")
+
+note right of modulos
+  <b>Fronteiras (D16, RNF027)</b>
+  Um módulo só enxerga o pacote api
+  de outro; controller, service e
+  persistence são internos. Sem ciclos.
+  Dependências permitidas:
+  academic → identity
+  spaces → academic
+  requests → spaces e academic
+  Quando a resposta está no módulo de
+  cima, o de baixo define uma porta e
+  o de cima a implementa:
+  CenterSpacesQuery (academic ← spaces)
+  SpaceReservationsQuery (spaces ← requests)
+  Para avisar que algo aconteceu sem
+  depender de outro módulo, publica-se
+  um evento.
+end note
+
+note bottom of contratos
+  <b>Auditoria por eventos (RF021, D16)</b>
+  Os módulos publicam AuditEvent com
+  ApplicationEventPublisher; o audit
+  escuta e grava. Senha e hash nunca
+  entram nos eventos (RNF009).
+end note
+
+note bottom of db
+  <b>Regras no Back-End (RNF022)</b>
+  Cada módulo é dono das suas tabelas;
+  entre módulos só o id, sem chave
+  estrangeira. Não há exclusão:
+  cadastros são inativados (D07).
+end note
+
+SHOW_LEGEND()
+@enduml
