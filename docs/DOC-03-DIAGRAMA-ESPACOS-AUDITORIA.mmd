@@ -71,18 +71,11 @@ namespace academic.api {
   class AcademicApi {
     <<interface>>
     +isCenterActive(UUID centerId) boolean
-    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
   }
   class CenterSpacesQuery {
     <<interface>>
     +hasActiveSpaces(UUID centerId) boolean
-  }
-}
-
-namespace identity.api {
-  class AccountsApi {
-    <<interface>>
-    +findProfessorId(UUID accountId) Optional~UUID~
   }
 }
 
@@ -241,8 +234,7 @@ SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama
 SpaceController ..> SpaceActorResolver : conta do token
 ComputerTypeController ..> ComputerTypeService : chama
-SpaceActorResolver ..> AccountsApi : docente da conta
-SpaceActorResolver ..> AcademicApi : CA do docente ativo
+SpaceActorResolver ..> AcademicApi : CA do docente ativo da conta
 SpaceActorResolver ..> SpaceActor : monta
 CenterSpacesQueryImpl ..|> CenterSpacesQuery
 CenterSpacesQueryImpl ..> Space : consulta espaços ativos (D28)

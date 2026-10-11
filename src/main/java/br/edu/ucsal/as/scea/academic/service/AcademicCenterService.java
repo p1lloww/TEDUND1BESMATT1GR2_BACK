@@ -1,5 +1,8 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import br.edu.ucsal.as.scea.shared.persistence.Paging;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterSpecifications;
 import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
@@ -71,16 +74,12 @@ public class AcademicCenterService {
 
     /** Lists the CAs ordered by name, optionally filtered by IES and status. */
     @Transactional(readOnly = true)
-    public List<AcademicCenterResponse> search(UUID institutionId, RegistrationStatus status) {
-        List<AcademicCenter> found;
-        if (institutionId == null) {
-            found = status == null ? centers.findAllByOrderByNameAsc() : centers.findByStatusOrderByNameAsc(status);
-        } else {
-            found = status == null
-                    ? centers.findByInstitutionIdOrderByNameAsc(institutionId)
-                    : centers.findByInstitutionIdAndStatusOrderByNameAsc(institutionId, status);
-        }
-        return found.stream().map(AcademicCenterService::response).toList();
+    public PageResponse<AcademicCenterResponse> search(String name, UUID institutionId, RegistrationStatus status,
+                                                       int page, int size) {
+        return PageResponse.of(
+                centers.findAll(AcademicCenterSpecifications.filter(name, institutionId, status),
+                        Paging.of(page, size, "name")),
+                AcademicCenterService::response);
     }
 
     @Transactional(readOnly = true)

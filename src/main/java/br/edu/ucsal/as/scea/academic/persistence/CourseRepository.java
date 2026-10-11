@@ -1,9 +1,12 @@
 package br.edu.ucsal.as.scea.academic.persistence;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -11,7 +14,7 @@ import java.util.UUID;
  * Derived queries only: always parameterized (RNF015). The list queries also load the CA, which
  * every response shows.
  */
-public interface CourseRepository extends JpaRepository<Course, UUID> {
+public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecificationExecutor<Course> {
 
     /** The acronym is unique inside the CA (uq_academic_course_acronym). */
     boolean existsByCenterIdAndAcronymIgnoreCase(UUID centerId, String acronym);
@@ -21,15 +24,8 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
     /** Active courses of a CA, which block its deactivation (D28). */
     long countByCenterIdAndStatus(UUID centerId, RegistrationStatus status);
 
+    /** Page of the listing (EST-05): also loads the CA, which every response shows. */
+    @Override
     @EntityGraph(attributePaths = "center")
-    List<Course> findAllByOrderByAcronymAsc();
-
-    @EntityGraph(attributePaths = "center")
-    List<Course> findByStatusOrderByAcronymAsc(RegistrationStatus status);
-
-    @EntityGraph(attributePaths = "center")
-    List<Course> findByCenterIdOrderByAcronymAsc(UUID centerId);
-
-    @EntityGraph(attributePaths = "center")
-    List<Course> findByCenterIdAndStatusOrderByAcronymAsc(UUID centerId, RegistrationStatus status);
+    Page<Course> findAll(Specification<Course> spec, Pageable pageable);
 }
