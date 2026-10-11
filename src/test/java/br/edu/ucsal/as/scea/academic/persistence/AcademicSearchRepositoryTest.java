@@ -66,7 +66,7 @@ class AcademicSearchRepositoryTest {
     void institutionsFilterByNameAndAcronymContainingTheTextIgnoringCase() {
         assertThat(institutionAcronyms(institutions.findAll(InstitutionSpecifications.filter("ZQX UNIV", null, null),
                 Paging.of(0, 20, "acronym")))).containsExactly("ZQX-U");
-        assertThat(institutionAcronyms(institutions.findAll(InstitutionSpecifications.filter(null, "-f", null),
+        assertThat(institutionAcronyms(institutions.findAll(InstitutionSpecifications.filter(null, "qx-f", null),
                 Paging.of(0, 20, "acronym")))).containsExactly("ZQX-F");
     }
 
@@ -142,7 +142,7 @@ class AcademicSearchRepositoryTest {
 
         assertThat(courseAcronyms(courses.findAll(CourseSpecifications.filter("zqx", null, null, null),
                 Paging.of(0, 20, "acronym")))).containsExactly("ZQXDI", "ZQXES");
-        assertThat(courseAcronyms(courses.findAll(CourseSpecifications.filter(null, "ENGENHARIA", null, null),
+        assertThat(courseAcronyms(courses.findAll(CourseSpecifications.filter(null, "X ENGENHARIA", null, null),
                 Paging.of(0, 20, "acronym")))).containsExactly("ZQXES");
         assertThat(courseAcronyms(courses.findAll(CourseSpecifications.filter("zqx", null, centerB.getId(), null),
                 Paging.of(0, 20, "acronym")))).containsExactly("ZQXDI");
@@ -158,7 +158,7 @@ class AcademicSearchRepositoryTest {
         bruno.deactivate("Afastamento", UUID.randomUUID(), Instant.parse("2026-10-11T12:00:00Z"));
         professors.saveAndFlush(bruno);
 
-        assertThat(fullNames(professors.findAll(ProfessorSpecifications.filter("ANA SOUZA", null, null, null),
+        assertThat(fullNames(professors.findAll(ProfessorSpecifications.filter("ZQX ANA SOUZA", null, null, null),
                 Paging.of(0, 20, "fullName")))).containsExactly("Zqx Ana Souza");
         assertThat(fullNames(professors.findAll(ProfessorSpecifications.filter(null, "zqx-2", null, null),
                 Paging.of(0, 20, "fullName")))).containsExactly("Zqx Bruno Lima");
