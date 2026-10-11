@@ -195,6 +195,12 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Motivo:** é o padrão mais difundido para servir Angular em Docker, com mais material para os quatro devs, e cobre RNF011, RNF013 e RNF019 em um único ponto.
 - **Custo aceito:** o certificado é configurado à mão e precisa ser confiado no navegador da demonstração. Entre o proxy e o back-end o tráfego é HTTP, dentro da rede `app`, que não é alcançável de fora; o HTTPS do RNF013 vale para todo tráfego que sai do navegador.
 - **Consequência:** C4 nível 2 (DOC-07), implementação no GES-09 e verificação no QUA-02.
+- **Ajuste (11/10/2026, GES-09):** detalhes fechados na implementação.
+  - **Prefixo `/api`:** o proxy retira o prefixo antes de encaminhar (`/api/auth/login` chega ao back-end como `/auth/login`), igual ao `proxy.conf.json` do `ng serve`. O back-end não conhece o prefixo.
+  - **Certificado:** autoassinado, criado com `openssl` pelo próprio container do proxy na primeira subida, em `docker/proxy/certs/` (fora do git). Um par do `mkcert` colocado nessa pasta é usado no lugar, sem aviso no navegador.
+  - **Imagem do proxy:** fica toda no repositório do back-end (`docker/proxy/`); o build do Angular entra pelo clone do repositório do front, apontado por `FRONT_DIR`.
+  - **Sem HSTS:** o cabeçalho vale por nome de host, não por porta, e forçaria HTTPS também no `ng serve` e no Mailpit da mesma máquina.
+  - **Modo desenvolvimento (D22):** o override põe o proxy e o back-end num profile, então `docker compose up` segue subindo só o banco e o Mailpit.
 - **Situação:** fechada.
 
 ## D24 — Métodos nas entidades do Diagrama de Classes
@@ -300,7 +306,18 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11). Diagrama de Classes de Identidade (DOC-02) concluído em 08/10/2026.
 - **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
+## D33 — Caixa do Mailpit publicada em 127.0.0.1 também no modo entrega
+- **Origem:** GES-09, em 11/10/2026. Com o sistema inteiro em containers, o `docker-compose.yml` base não publicava nenhuma porta do Mailpit: o convite chegava, mas ninguém conseguia abrir a caixa, e o docente cadastrado na demonstração não tinha como definir a senha (D25).
+- **Opções avaliadas:** (A) o arquivo base publica a caixa web em `127.0.0.1:8025`; (B) o proxy serve a caixa em `https://localhost/mailpit/`.
+- **Decisão (11/10/2026, Robson):** opção A. O Mailpit entra numa rede comum (`mailbox`) só para publicar a porta 8025 em `127.0.0.1`. O SMTP (1025) não é publicado no arquivo base: só o back-end o alcança, pela rede `mail`. Em desenvolvimento, o override segue publicando o SMTP para o back-end na IDE.
+- **Motivo:** o Mailpit faz o papel do servidor de e-mail externo, que não ficaria atrás do proxy do sistema. Na opção B, qualquer um que alcançasse a porta 443 leria os e-mails de todos, e o proxy passaria a enxergar a rede `mail`.
+- **Custo aceito:** a caixa é HTTP, acessível só da própria máquina; o HTTPS do RNF013 vale para a comunicação entre usuário, front e back. O Mailpit passa a ter uma rede com saída, mas não repassa e-mail para fora.
+- **Consequência:** D25 detalhada neste ponto ("publicada só em `127.0.0.1`" vale para os dois modos); README (QUA-05) e roteiro da apresentação (QUA-04) usam `http://localhost:8025`.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **11/10/2026 — D33 nova:** caixa web do Mailpit publicada em `127.0.0.1:8025` também no modo entrega; SMTP sem porta no arquivo base (GES-09).
+- **11/10/2026 — D23 ajustada:** prefixo `/api` retirado pelo proxy, certificado autoassinado criado na primeira subida, imagem do proxy no repositório do back-end, sem HSTS (GES-09).
 - **11/10/2026 — D32 nova (vale desde 07/10/2026):** fluxo contínuo com meta de cerca de 9 cards por dia; planning diário; sprints como janelas de tempo para o registro. D14 e D17 substituídas em parte.
 - **10/10/2026 — D31 nova:** senha de 8 a 72 caracteres, sem regra de composição (IDA-07).
 - **10/10/2026 — D30 nova:** o CA do docente é definido no cadastro e não é editado (EST-04).
