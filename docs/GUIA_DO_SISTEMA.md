@@ -207,6 +207,8 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | disciplina que usa o software (RF027) | `subject` (`subjects`) |
 | tipo do software: Proprietário / Software Livre (RN014) | `LicenseType`: `PROPRIETARY` / `FREE` |
 | Reserva de espaço, solicitação de software | `Reservation`, `SoftwareRequest` |
+| solicitante (docente ativo da conta, com CA e IES; RF039, RN030) | `ProfessorSummary` (`AcademicApi.findActiveAccountProfessor`) |
+| data de uso, hora inicial, hora final, data da solicitação | `usageDate`, `startTime`, `endTime`, `requestDate` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |
 | Pendente / Aprovada / Reprovada / Cancelada / Finalizada / Instalada (D11) | `PENDING` / `APPROVED` / `REJECTED` / `CANCELED` / `FINISHED` / `INSTALLED` |
 | solicitação (base comum), item da solicitação de software | `Request`, `SoftwareRequestItem` |

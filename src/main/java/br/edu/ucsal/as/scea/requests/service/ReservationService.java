@@ -1,0 +1,121 @@
+package br.edu.ucsal.as.scea.requests.service;
+
+import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
+import br.edu.ucsal.as.scea.requests.persistence.Reservation;
+import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
+import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
+import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
+import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
+import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
+import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Use cases of the space reservation request made by the user (SOL-02, DOC-04).
+ *
+ * <p>Requirements: RF039, RN016 to RN018, RN030. Decisions: D06, D16, D24, D26. The rules that
+ * depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
+ * other modules, through their public APIs only (D16): the requester of the logged-in account and
+ * the IES of their CA ({@link AcademicApi}), and the space ({@link SpacesApi}). Every change
+ * publishes an {@link AuditEvent} (RF021).
+ */
+@Service
+public class ReservationService {
+
+    static final String NO_PROFESSOR =
+            "Sua conta não tem docente ativo vinculado e não pode registrar solicitações.";
+    static final String OTHER_INSTITUTION =
+            "Só é possível solicitar espaços da IES do centro acadêmico ao qual o seu docente está vinculado.";
+
+    private static final String RESERVATION = "Reservation";
+
+    private final ReservationRepository reservations;
+    private final AcademicApi academic;
+    private final SpacesApi spaces;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    public ReservationService(ReservationRepository reservations, AcademicApi academic, SpacesApi spaces,
+                              ApplicationEventPublisher events, Clock clock) {
+        this.reservations = reservations;
+        this.academic = academic;
+        this.spaces = spaces;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    /**
+     * Registers a PENDING request of one space (RF039, RN016). The requester, their name, their CA
+     * and the date of the request come from the logged-in account, never from the body (D06).
+     *
+     * @param accountId account of the token; it must have an active professor (RN030)
+     */
+    @Transactional
+    public ReservationResponse create(UUID accountId, CreateReservationRequest request) {
+        ProfessorSummary requester = academic.findActiveAccountProfessor(accountId)
+                .orElseThrow(() -> new BusinessRuleException(NO_PROFESSOR));
+        SpaceSummary space = spaces.findSpace(request.spaceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
+        if (!space.active()) {
+            // RN018: inactive spaces do not receive requests.
+            throw new BusinessRuleException("spaceId", "O espaço está inativo e não pode receber solicitações.");
+        }
+        requireSameInstitution(requester, space);
+
+        Reservation reservation = reservations.saveAndFlush(Reservation.create(
+                space.id(), requester.professorId(), requester.centerId(), LocalDate.now(clock),
+                request.usageDate(), request.startTime(), request.endTime()));
+        publish(accountId, OperationType.CREATE, reservation.getId(), Map.of(), values(reservation));
+        return response(reservation, requester);
+    }
+
+    /** RN030, D26: the user requests only spaces of the IES of the CA of their professor. */
+    private void requireSameInstitution(ProfessorSummary requester, SpaceSummary space) {
+        UUID spaceInstitution = academic.findCenterInstitutionId(space.academicCenterId()).orElse(null);
+        if (!Objects.equals(spaceInstitution, requester.institutionId())) {
+            throw new BusinessRuleException("spaceId", OTHER_INSTITUTION);
+        }
+    }
+
+    private static ReservationResponse response(Reservation reservation, ProfessorSummary requester) {
+        return new ReservationResponse(reservation.getId(), reservation.getSpaceId(),
+                reservation.getRequesterProfessorId(), requester.fullName(), reservation.getRequesterCenterId(),
+                requester.centerName(), reservation.getRequestDate(), reservation.getUsageDate(),
+                reservation.getStartTime(), reservation.getEndTime(), reservation.getStatus(),
+                reservation.getStatus().label());
+    }
+
+    // ---------------------------------------------------------------- audit (RF021)
+
+    private void publish(UUID accountId, OperationType type, UUID reservationId,
+                         Map<String, String> oldValues, Map<String, String> newValues) {
+        events.publishEvent(new AuditEvent(accountId, clock.instant(), type, RESERVATION, reservationId,
+                oldValues, newValues));
+    }
+
+    private static Map<String, String> values(Reservation reservation) {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("spaceId", reservation.getSpaceId().toString());
+        map.put("requesterProfessorId", reservation.getRequesterProfessorId().toString());
+        map.put("requesterCenterId", reservation.getRequesterCenterId().toString());
+        map.put("requestDate", reservation.getRequestDate().toString());
+        map.put("usageDate", reservation.getUsageDate().toString());
+        map.put("startTime", reservation.getStartTime().toString());
+        map.put("endTime", reservation.getEndTime().toString());
+        map.put("status", reservation.getStatus().name());
+        return map;
+    }
+}

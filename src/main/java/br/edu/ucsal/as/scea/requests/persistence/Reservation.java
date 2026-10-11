@@ -22,8 +22,10 @@ import java.util.UUID;
  * {@link #approve}, {@link #reject}, {@link #cancel} and {@link #finish}, which follow
  * {@link ReservationStatus} (RN024, D11).
  *
- * <p>Not here (other cards): conflict of times (RN019), who may call each method (RN022, RN023)
- * and the validation of the data on creation (RN017).
+ * <p>Following D24, the rules that depend only on the reservation are here: one space per request
+ * (RN016) and the date and times of use (RN017, SOL-02). Not here (other cards and the service):
+ * whether the space exists, is active and belongs to the IES of the requester (RN018, RN030),
+ * conflict of times (RN019) and who may call each method (RN022, RN023).
  */
 @Entity
 @Table(name = "requests_reservation")
@@ -95,7 +97,12 @@ public class Reservation {
         this.status = ReservationStatus.PENDING;
     }
 
-    /** A new request always starts as {@link ReservationStatus#PENDING}. */
+    /**
+     * A new request always starts as {@link ReservationStatus#PENDING} (RF039).
+     *
+     * @throws BusinessRuleException when the end time is not after the start time or the date of use
+     *     is before the date of the request (RN017)
+     */
     public static Reservation create(
             UUID spaceId,
             UUID requesterProfessorId,
@@ -104,8 +111,24 @@ public class Reservation {
             LocalDate usageDate,
             LocalTime startTime,
             LocalTime endTime) {
+        checkPeriod(requestDate, usageDate, startTime, endTime);
         return new Reservation(
                 spaceId, requesterProfessorId, requesterCenterId, requestDate, usageDate, startTime, endTime);
+    }
+
+    /**
+     * RN017: the end time is after the start time and the date of use is not before the date of the
+     * request. The same check is in the database ({@code ck_requests_reservation_time_range} and
+     * {@code ck_requests_reservation_usage_date}); here it gives the message in Portuguese.
+     */
+    private static void checkPeriod(LocalDate requestDate, LocalDate usageDate, LocalTime startTime,
+                                    LocalTime endTime) {
+        if (!endTime.isAfter(startTime)) {
+            throw new BusinessRuleException("endTime", "A hora final deve ser posterior à hora inicial.");
+        }
+        if (usageDate.isBefore(requestDate)) {
+            throw new BusinessRuleException("usageDate", "A data de uso não pode ser anterior à data da solicitação.");
+        }
     }
 
     /** PENDING -> APPROVED (RF031). */

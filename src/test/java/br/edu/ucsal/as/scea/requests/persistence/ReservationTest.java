@@ -12,7 +12,7 @@ import java.time.LocalTime;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Life cycle of a space reservation as the entity applies it (RN021, RN024, D11). */
+/** Data and life cycle of a space reservation as the entity applies them (RN017, RN021, RN024, D11). */
 class ReservationTest {
 
     private static final UUID REVIEWER = UUID.randomUUID();
@@ -34,6 +34,43 @@ class ReservationTest {
         reservation.approve(REVIEWER, NOW);
         return reservation;
     }
+
+    // ---------------------------------------------------------------- creation (RN017, SOL-02)
+
+    private static Reservation create(LocalDate usageDate, LocalTime start, LocalTime end) {
+        return Reservation.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                LocalDate.of(2026, 3, 1), usageDate, start, end);
+    }
+
+    @Test
+    void endTimeMustBeAfterTheStartTime() {
+        BusinessRuleException equal = assertThrows(BusinessRuleException.class,
+                () -> create(LocalDate.of(2026, 3, 13), LocalTime.of(9, 0), LocalTime.of(9, 0)));
+        assertEquals("endTime", equal.getField());
+        assertEquals("A hora final deve ser posterior à hora inicial.", equal.getMessage());
+
+        assertThrows(BusinessRuleException.class,
+                () -> create(LocalDate.of(2026, 3, 13), LocalTime.of(10, 0), LocalTime.of(9, 0)));
+    }
+
+    @Test
+    void usageDateCannotBeBeforeTheRequestDate() {
+        BusinessRuleException error = assertThrows(BusinessRuleException.class,
+                () -> create(LocalDate.of(2026, 2, 28), LocalTime.of(7, 0), LocalTime.of(9, 30)));
+
+        assertEquals("usageDate", error.getField());
+        assertEquals("A data de uso não pode ser anterior à data da solicitação.", error.getMessage());
+    }
+
+    @Test
+    void usageDateMayBeTheRequestDate() {
+        Reservation sameDay = create(LocalDate.of(2026, 3, 1), LocalTime.of(7, 0), LocalTime.of(7, 1));
+
+        assertEquals(LocalDate.of(2026, 3, 1), sameDay.getUsageDate());
+        assertEquals(ReservationStatus.PENDING, sameDay.getStatus());
+    }
+
+    // ---------------------------------------------------------------- life cycle
 
     @Test
     void newReservationStartsPending() {
