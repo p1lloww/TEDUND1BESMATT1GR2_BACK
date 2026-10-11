@@ -6,12 +6,12 @@ import br.edu.ucsal.as.scea.shared.mail.EmailMessage;
 import br.edu.ucsal.as.scea.shared.mail.EmailSender;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.scheduling.annotation.Async;
 
 import java.time.Clock;
 import java.util.Map;
@@ -23,6 +23,10 @@ import java.util.Map;
  *
  * <p>Runs in a new transaction because the caller's one is already committed: the audit event
  * published here needs one to reach listeners bound to the commit (AUD-01).
+ *
+ * <p>The link of "forgot my password" is sent in another thread, so the response takes the same
+ * time whether the account exists or not (RF050, IDA-10, D34). The invitation and the
+ * administrator's link stay in the request thread: the caller can still know if the e-mail left.
  */
 @Component
 class PasswordLinkMailer {
@@ -41,10 +45,21 @@ class PasswordLinkMailer {
         this.clock = clock;
         this.frontBaseUrl = frontBaseUrl.strip().replaceAll("/+$", "");
     }
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, condition = "!#request.requestedByOwner()")
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void on(PasswordLinkRequested request) {
+        send(request);
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, condition = "#request.requestedByOwner()")
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void onOwnerRequest(PasswordLinkRequested request) {
+        send(request);
+    }
+
+    private void send(PasswordLinkRequested request) {
         boolean sent = emailSender.send(message(request));
         events.publishEvent(new AuditEvent(null, clock.instant(), OperationType.AUTHENTICATION,
                 AuthService.ENTITY_TYPE, request.accountId(), Map.of(),

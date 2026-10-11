@@ -3,7 +3,8 @@ package br.edu.ucsal.as.scea.identity.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,8 +34,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * "Forgot my password" and the administrator's resend (IDA-09, RF049, RF050, RN028, RN029, D25)
- * with the repository and the token service replaced by mocks.
+ * "Forgot my password", its limit of requests and the administrator's resend (IDA-09, IDA-10, RF049,
+ * RF050, RN028, RN029, D25, D34) with the repository and the token service replaced by mocks.
  */
 @ExtendWith(MockitoExtension.class)
 class PasswordResetServiceTest {
@@ -67,7 +69,7 @@ class PasswordResetServiceTest {
 
         service.forgotPassword(new ForgotPasswordRequest("  ana@ucsal.br "));
 
-        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET);
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET, true);
         AuditEvent audit = capturedAudit();
         assertThat(audit.operationType()).isEqualTo(OperationType.AUTHENTICATION);
         assertThat(audit.userId()).isNull();
@@ -79,24 +81,51 @@ class PasswordResetServiceTest {
     }
 
     @Test
-void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
-    account.definePassword("$2a$10$hash");
+    void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
+        account.definePassword("$2a$10$hash");
+        when(accounts.findByLoginIgnoreCase("ana@ucsal.br")).thenReturn(Optional.of(account));
+        when(accounts.findByLoginIgnoreCase("ANA@UCSAL.BR")).thenReturn(Optional.of(account));
 
-    when(accounts.findByLoginIgnoreCase("ana@ucsal.br"))
-            .thenReturn(Optional.of(account));
+        service.forgotPassword(new ForgotPasswordRequest("ana@ucsal.br"));
+        service.forgotPassword(new ForgotPasswordRequest("  ANA@UCSAL.BR  "));
 
-    service.forgotPassword(
-            new ForgotPasswordRequest("ana@ucsal.br"));
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET, true);
+        verify(events).publishEvent(any(AuditEvent.class));
+    }
 
-    service.forgotPassword(
-            new ForgotPasswordRequest("  ANA@UCSAL.BR  "));
+    @Test
+    void forgotPasswordIsAcceptedAgainWhenTheIntervalEnds() {
+        AtomicReference<Instant> time = new AtomicReference<>(NOW);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> time.get());
+        service = new PasswordResetService(accounts, passwordTokens, events, clock);
+        account.definePassword("$2a$10$hash");
+        when(accounts.findByLoginIgnoreCase("ana@ucsal.br")).thenReturn(Optional.of(account));
+        ForgotPasswordRequest request = new ForgotPasswordRequest("ana@ucsal.br");
 
-    verify(passwordTokens)
-            .issue(account, PasswordTokenPurpose.RESET);
+        service.forgotPassword(request);
+        time.set(NOW.plus(PasswordResetService.FORGOT_PASSWORD_INTERVAL).minusSeconds(1));
+        service.forgotPassword(request);
+        verify(passwordTokens, times(1)).issue(account, PasswordTokenPurpose.RESET, true);
 
-    verify(events)
-            .publishEvent(any(AuditEvent.class));
-}
+        time.set(NOW.plus(PasswordResetService.FORGOT_PASSWORD_INTERVAL));
+        service.forgotPassword(request);
+        verify(passwordTokens, times(2)).issue(account, PasswordTokenPurpose.RESET, true);
+    }
+
+    @Test
+    void theLimitOfOneAccountDoesNotHoldAnother() {
+        UserAccount other = UserAccount.forProfessor(UUID.randomUUID(), "bia@ucsal.br", NOW);
+        ReflectionTestUtils.setField(other, "id", UUID.randomUUID());
+        when(accounts.findByLoginIgnoreCase("ana@ucsal.br")).thenReturn(Optional.of(account));
+        when(accounts.findByLoginIgnoreCase("bia@ucsal.br")).thenReturn(Optional.of(other));
+
+        service.forgotPassword(new ForgotPasswordRequest("ana@ucsal.br"));
+        service.forgotPassword(new ForgotPasswordRequest("bia@ucsal.br"));
+
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET, true);
+        verify(passwordTokens).issue(other, PasswordTokenPurpose.RESET, true);
+    }
 
     @Test
     void forgotPasswordOfAnUnknownEmailDoesNothingAndDoesNotFail() {
@@ -126,7 +155,7 @@ void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
         PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
 
         assertThat(response.purpose()).isEqualTo(PasswordTokenPurpose.INVITE);
-        verify(passwordTokens).issue(account, PasswordTokenPurpose.INVITE);
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.INVITE, false);
     }
 
     @Test
@@ -137,7 +166,7 @@ void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
         PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
 
         assertThat(response.purpose()).isEqualTo(PasswordTokenPurpose.RESET);
-        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET);
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.RESET, false);
     }
 
     @Test
@@ -174,7 +203,7 @@ void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
         when(accounts.findById(unknown)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.sendLink(unknown, ADMIN_ID)).isInstanceOf(ResourceNotFoundException.class);
-        verify(passwordTokens, never()).issue(any(), any());
+        verifyNoInteractions(passwordTokens);
     }
 
     private AuditEvent capturedAudit() {

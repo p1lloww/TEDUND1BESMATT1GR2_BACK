@@ -24,15 +24,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.clearInvocations;
-
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -41,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * "Forgot my password" and the administrator's resend end to end (IDA-09, D25): real transactions,
+ * "Forgot my password" and the administrator's resend end to end (IDA-09, IDA-10, D25, D34): real transactions,
  * PostgreSQL, filter chain and BCrypt; only the SMTP is a mock, so the link can be read from the
  * message. Not {@code @Transactional}: the e-mail leaves only after a real commit. The accounts
  * created here are deleted at the end.
@@ -126,33 +129,48 @@ class PasswordResetIntegrationTest {
     }
 
     @Test
-    void repeatedForgotPasswordWithinOneMinuteKeepsThePendingLink()
-        throws Exception {
-    UUID accountId = accountWithPassword();
+    void repeatedForgotPasswordWithinOneMinuteKeepsThePendingLink() throws Exception {
+        UUID accountId = accountWithPassword();
 
-    forgot(email).andExpect(status().isNoContent());
-    String first = tokenIn(lastMessage());
-    clearInvocations(emailSender);
+        forgot(email).andExpect(status().isNoContent());
+        String first = tokenIn(lastMessage());
+        clearInvocations(emailSender);
+        forgot(email.toUpperCase()).andExpect(status().isNoContent());
 
-    forgot(email.toUpperCase()).andExpect(status().isNoContent());
+        verify(emailSender, after(500).never()).send(any());
+        assertThat(jdbc.queryForObject("select count(*) from scea.identity_password_token where account_id = ? "
+                + "and purpose = 'RESET' and used_at is null and revoked_at is null", Integer.class, accountId)).isOne();
+        definePassword(first, NEW_PASSWORD).andExpect(status().isNoContent());
+    }
 
-    verify(emailSender, after(500).never()).send(any());
+    @Test
+    void forgotPasswordAnswersBeforeTheEmailIsSent() throws Exception {
+        accountWithPassword();
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch sent = new CountDownLatch(1);
+        when(emailSender.send(any())).thenAnswer(call -> {
+            release.await(5, TimeUnit.SECONDS);
+            sent.countDown();
+            return true;
+        });
 
-    Integer pendingResetTokens = jdbc.queryForObject(
-            "select count(*) from scea.identity_password_token "
-                    + "where account_id = ? "
-                    + "and purpose = 'RESET' "
-                    + "and used_at is null "
-                    + "and revoked_at is null",
-            Integer.class,
-            accountId
-    );
+        // The SMTP is still held when the answer arrives: the sending is off the request thread (D34).
+        forgot(email).andExpect(status().isNoContent());
+        assertThat(sent.getCount()).isOne();
 
-    assertThat(pendingResetTokens).isOne();
+        release.countDown();
+        assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
+    }
 
-    definePassword(first, NEW_PASSWORD)
-            .andExpect(status().isNoContent());
-}
+    @Test
+    void administratorLinkIsSentBeforeTheAnswer() throws Exception {
+        UUID accountId = accountWithPassword();
+
+        adminSends(accountId).andExpect(status().isOk());
+
+        // Only "forgot my password" is asynchronous (D34): here the e-mail has already left.
+        verify(emailSender, times(1)).send(any());
+    }
 
     @Test
     void administratorResendsTheInvitationWhileThePasswordIsNotDefined() throws Exception {
@@ -189,7 +207,7 @@ class PasswordResetIntegrationTest {
 
         adminSends(accountId).andExpect(status().isUnprocessableContent());
 
-        verify(emailSender, after(500).never()).send(any());
+        verify(emailSender, never()).send(any());
     }
 
     @Test
@@ -217,16 +235,12 @@ class PasswordResetIntegrationTest {
         return accountId;
     }
 
+    /** The only message sent; waits for it, because "forgot my password" sends in another thread (D34). */
     private EmailMessage lastMessage() {
-    ArgumentCaptor<EmailMessage> sent =
-            ArgumentCaptor.forClass(EmailMessage.class);
-
-    verify(emailSender, timeout(5000).times(1))
-            .send(sent.capture());
-
-    return sent.getValue();
-}
-    
+        ArgumentCaptor<EmailMessage> sent = ArgumentCaptor.forClass(EmailMessage.class);
+        verify(emailSender, timeout(5000).times(1)).send(sent.capture());
+        return sent.getValue();
+    }
 
     private static String tokenIn(EmailMessage message) {
         Matcher link = LINK.matcher(message.body());

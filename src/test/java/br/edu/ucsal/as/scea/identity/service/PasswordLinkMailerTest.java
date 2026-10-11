@@ -48,7 +48,7 @@ class PasswordLinkMailerTest {
     void invitationGoesToTheProfessorWithTheLinkAndIsAudited() {
         when(emailSender.send(any())).thenReturn(true);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false));
 
         ArgumentCaptor<EmailMessage> message = ArgumentCaptor.forClass(EmailMessage.class);
         verify(emailSender).send(message.capture());
@@ -74,7 +74,7 @@ class PasswordLinkMailerTest {
         // RN029: the registration stays; the audit log tells the administrator to resend the invitation.
         when(emailSender.send(any())).thenReturn(false);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false));
 
         AuditEvent audit = audit();
         assertThat(audit.newValues()).containsEntry("result", "LINK_NOT_SENT");
@@ -85,7 +85,7 @@ class PasswordLinkMailerTest {
     void resetLinkSaysItLastsOneHour() {
         when(emailSender.send(any())).thenReturn(true);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.RESET, TOKEN));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.RESET, TOKEN, false));
 
         ArgumentCaptor<EmailMessage> message = ArgumentCaptor.forClass(EmailMessage.class);
         verify(emailSender).send(message.capture());

@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,27 +32,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class PasswordResetService {
 
-    static final String INACTIVE_ACCOUNT =
-            "A conta está inativa e não recebe link de senha.";
+    static final String INACTIVE_ACCOUNT = "A conta está inativa e não recebe link de senha.";
     static final String RESULT_REQUESTED = "PASSWORD_LINK_REQUESTED";
-
-    private static final Duration FORGOT_PASSWORD_INTERVAL =
-            Duration.ofMinutes(1);
+    /** One "forgot my password" per account in this interval; the others change nothing (IDA-10, D34). */
+    static final Duration FORGOT_PASSWORD_INTERVAL = Duration.ofMinutes(1);
 
     private final UserAccountRepository accounts;
     private final PasswordTokenService passwordTokens;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    /** Last accepted "forgot my password" of each account. In memory: a restart clears it (D34). */
+    private final ConcurrentMap<UUID, Instant> lastForgotPasswordRequests = new ConcurrentHashMap<>();
 
-    private final ConcurrentMap<String, Instant> lastForgotPasswordRequests =
-            new ConcurrentHashMap<>();
-
-    PasswordResetService(
-            UserAccountRepository accounts,
-            PasswordTokenService passwordTokens,
-            ApplicationEventPublisher events,
-            Clock clock
-    ) {
+    PasswordResetService(UserAccountRepository accounts, PasswordTokenService passwordTokens,
+                         ApplicationEventPublisher events, Clock clock) {
         this.accounts = accounts;
         this.passwordTokens = passwordTokens;
         this.events = events;
@@ -63,19 +55,16 @@ public class PasswordResetService {
     /**
      * Sends a reset link when there is an active account with the e-mail (RF050). Returns nothing
      * and never fails for an unknown or inactive account, so the answer is the same in every case
-     * and does not reveal which e-mails are registered (RN028, RN029).
+     * and does not reveal which e-mails are registered (RN028, RN029). A repeated request for the
+     * same account within {@link #FORGOT_PASSWORD_INTERVAL} gets the same answer and issues nothing,
+     * so the link already sent stays valid (IDA-10, D34).
      */
     @Transactional
     public void forgotPassword(ForgotPasswordRequest request) {
-        String email = request.email()
-                .strip()
-                .toLowerCase(Locale.ROOT);
-
-        accounts.findByLoginIgnoreCase(email)
+        accounts.findByLoginIgnoreCase(request.email().strip())
                 .filter(UserAccount::isActive)
-                .filter(account -> acceptForgotPasswordRequest(email))
-                .ifPresent(account ->
-                        request(account, PasswordTokenPurpose.RESET, null));
+                .filter(account -> acceptForgotPasswordRequest(account.getId()))
+                .ifPresent(account -> request(account, PasswordTokenPurpose.RESET, null));
     }
 
     /**
@@ -83,79 +72,37 @@ public class PasswordResetService {
      * invitation again, one that has gets a reset link. An inactive account gets none (RN028).
      */
     @Transactional
-    public PasswordLinkResponse sendLink(
-            UUID accountId,
-            UUID administratorId
-    ) {
+    public PasswordLinkResponse sendLink(UUID accountId, UUID administratorId) {
         UserAccount account = accounts.findById(accountId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Conta de acesso não encontrada."));
-
+                .orElseThrow(() -> new ResourceNotFoundException("Conta de acesso não encontrada."));
         if (!account.isActive()) {
             throw new BusinessRuleException(INACTIVE_ACCOUNT);
         }
-
-        PasswordTokenPurpose purpose = account.hasPassword()
-                ? PasswordTokenPurpose.RESET
-                : PasswordTokenPurpose.INVITE;
-
+        PasswordTokenPurpose purpose = account.hasPassword() ? PasswordTokenPurpose.RESET : PasswordTokenPurpose.INVITE;
         request(account, purpose, administratorId);
         return new PasswordLinkResponse(purpose);
     }
 
-    private boolean acceptForgotPasswordRequest(String email) {
+    /** Registers the request and answers true unless the account made another one within the interval. */
+    private boolean acceptForgotPasswordRequest(UUID accountId) {
         Instant now = clock.instant();
         AtomicBoolean accepted = new AtomicBoolean(false);
-
-        lastForgotPasswordRequests.compute(
-                email,
-                (ignored, previousRequest) -> {
-                    boolean intervalFinished =
-                            previousRequest == null
-                                    || !now.isBefore(
-                                            previousRequest.plus(
-                                                    FORGOT_PASSWORD_INTERVAL));
-
-                    if (intervalFinished) {
-                        accepted.set(true);
-                        return now;
-                    }
-
-                    return previousRequest;
-                }
-        );
-
+        lastForgotPasswordRequests.compute(accountId, (id, previous) -> {
+            if (previous != null && now.isBefore(previous.plus(FORGOT_PASSWORD_INTERVAL))) {
+                return previous;
+            }
+            accepted.set(true);
+            return now;
+        });
         return accepted.get();
     }
 
-    /**
-     * Issues the link (revoking the open ones) and audits the request, without the token (D25).
-     */
-    private void request(
-            UserAccount account,
-            PasswordTokenPurpose purpose,
-            UUID requestedBy
-    ) {
-        passwordTokens.issue(account, purpose);
-
-        events.publishEvent(
-                new AuditEvent(
-                        requestedBy,
-                        clock.instant(),
-                        OperationType.AUTHENTICATION,
-                        AuthService.ENTITY_TYPE,
-                        account.getId(),
-                        Map.of(),
-                        Map.of(
-                                "result", RESULT_REQUESTED,
-                                "purpose", purpose.name(),
-                                "requestedBy",
-                                requestedBy == null
-                                        ? "OWNER"
-                                        : "ADMINISTRATOR"
-                        )
-                )
-        );
+    /** Issues the link (revoking the open ones) and audits the request, without the token (D25). */
+    private void request(UserAccount account, PasswordTokenPurpose purpose, UUID requestedBy) {
+        passwordTokens.issue(account, purpose, requestedBy == null);
+        events.publishEvent(new AuditEvent(requestedBy, clock.instant(), OperationType.AUTHENTICATION,
+                AuthService.ENTITY_TYPE, account.getId(), Map.of(),
+                Map.of("result", RESULT_REQUESTED, "purpose", purpose.name(),
+                        "requestedBy", requestedBy == null ? "OWNER" : "ADMINISTRATOR")));
     }
 }
