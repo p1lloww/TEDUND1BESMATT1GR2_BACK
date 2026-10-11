@@ -1,5 +1,9 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
+
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

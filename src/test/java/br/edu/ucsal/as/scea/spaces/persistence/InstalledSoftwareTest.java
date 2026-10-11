@@ -1,5 +1,9 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
+
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

@@ -160,7 +160,7 @@ namespace spaces {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
-    +registerInstalledSoftware(UUID computerLabId, NewInstalledSoftware software) void
+    +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
 
   class SpacesApiImpl {

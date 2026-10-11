@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

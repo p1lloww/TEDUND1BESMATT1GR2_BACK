@@ -3,7 +3,7 @@ package br.edu.ucsal.as.scea.spaces.controller;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
-import br.edu.ucsal.as.scea.spaces.persistence.LicenseType;
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import br.edu.ucsal.as.scea.spaces.service.InstalledSoftwareService;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
