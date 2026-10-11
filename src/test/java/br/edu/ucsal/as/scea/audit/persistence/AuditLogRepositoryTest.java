@@ -51,7 +51,7 @@ class AuditLogRepositoryTest {
         Instant at = Instant.parse("2026-10-10T12:00:00Z");
 
         AuditLog log = publishAndLoad(new AuditEvent(user, at, OperationType.DEACTIVATE, "AuditTestEntity", entity,
-                Map.of("status", "ACTIVE"), Map.of("status", "INACTIVE", "password", "must-not-be-stored")));
+                Map.of("status", "ACTIVE"), Map.of("status", "INACTIVE", "password", "must-not-be-stored"))); // ggignore: test value, not a secret
 
         assertThat(log.getActorAccountId()).isEqualTo(user);
         assertThat(log.getEntityId()).isEqualTo(entity);

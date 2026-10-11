@@ -71,7 +71,7 @@ class AuditLogRecorderTest {
     void dropsSensitiveKeysIgnoringCase() {
         recorder.on(new AuditEvent(UUID.randomUUID(), NOW, OperationType.CREATE, "UserAccount", UUID.randomUUID(),
                 Map.of("oldPasswordHash", "x"),
-                Map.of("login", "ana@ucsal.br", "password", "123", "PasswordHash", "$2a$..",
+                Map.of("login", "ana@ucsal.br", "password", "123", "PasswordHash", "$2a$..", // ggignore: test values, not secrets
                         "resetToken", "abc", "tokenHash", "def", "clientSecret", "s", "status", "ACTIVE")));
 
         AuditLog log = saved();
