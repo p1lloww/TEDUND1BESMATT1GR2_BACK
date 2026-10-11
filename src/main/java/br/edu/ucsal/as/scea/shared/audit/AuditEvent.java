@@ -15,7 +15,8 @@ import java.util.UUID;
  * {@code newValues} (D15, RNF009).
  *
  * @param userId account responsible for the operation; {@code null} only when no account can
- *     be identified, such as a login attempt with an unknown e-mail
+ *     be identified, such as a login attempt with an unknown e-mail, or when the system acts by
+ *     itself, such as sending the invitation e-mail after the commit (IDA-07)
  * @param occurredAt when the operation happened
  * @param operationType type of operation
  * @param entityType affected entity, by its class name in the code (e.g. {@code "Professor"})

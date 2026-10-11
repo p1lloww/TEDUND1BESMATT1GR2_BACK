@@ -3,45 +3,85 @@ package br.edu.ucsal.as.scea.identity.service;
 import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
+import br.edu.ucsal.as.scea.identity.persistence.PasswordTokenPurpose;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Implementation of {@link AccountsApi}. Creating the account, updating the login and blocking it
- * are still only the contract, called by the professor registration (EST-04): the logic is IDA-07.
+ * Implementation of {@link AccountsApi} (IDA-07, D15, D25). The write methods join the transaction
+ * of the professor registration: if anything here refuses, the registration is undone too, and
+ * the invitation e-mail only leaves after the commit.
  */
 @Service
 class AccountsApiImpl implements AccountsApi {
 
+    static final String LOGIN_TAKEN = "Este e-mail já é o login de outra conta.";
+
     private final UserAccountRepository accounts;
+    private final PasswordTokenService passwordTokens;
+    private final Clock clock;
 
-    AccountsApiImpl(UserAccountRepository accounts) {
+    AccountsApiImpl(UserAccountRepository accounts, PasswordTokenService passwordTokens, Clock clock) {
         this.accounts = accounts;
+        this.passwordTokens = passwordTokens;
+        this.clock = clock;
     }
 
     @Override
+    @Transactional
     public CreatedAccount createForProfessor(CreateAccountCommand command) {
-        throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
+        // Other professors are checked by the registration; this also covers the initial administrator.
+        if (accounts.existsByLoginIgnoreCase(command.email().strip())) {
+            throw new ConflictException("email", LOGIN_TAKEN);
+        }
+        UserAccount account = accounts.saveAndFlush(
+                UserAccount.forProfessor(command.professorId(), command.email(), clock.instant()));
+        passwordTokens.issue(account, PasswordTokenPurpose.INVITE);
+        return new CreatedAccount(account.getId());
     }
 
     @Override
+    @Transactional
     public void updateLogin(UUID professorId, String newEmail) {
-        throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
+        UserAccount account = findByProfessor(professorId);
+        if (accounts.existsByLoginIgnoreCaseAndIdNot(newEmail.strip(), account.getId())) {
+            throw new ConflictException("email", LOGIN_TAKEN);
+        }
+        account.changeLogin(newEmail);
+        accounts.saveAndFlush(account);
+        if (account.isActive() && !account.hasPassword()) {
+            // Invitation still pending: the old link is revoked and a new one goes to the new e-mail (RF016).
+            passwordTokens.issue(account, PasswordTokenPurpose.INVITE);
+        } else {
+            // A reset link sent to the old e-mail must not keep working.
+            passwordTokens.revokeOpen(account.getId());
+        }
     }
 
     @Override
+    @Transactional
     public void deactivateAccount(UUID professorId) {
-        throw new UnsupportedOperationException("Not implemented yet (IDA-07)");
+        UserAccount account = findByProfessor(professorId);
+        account.deactivate();
+        passwordTokens.revokeOpen(account.getId());
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<UUID> findProfessorId(UUID accountId) {
         return accounts.findById(accountId).flatMap(UserAccount::getProfessorId);
+    }
+
+    private UserAccount findByProfessor(UUID professorId) {
+        return accounts.findByProfessorId(professorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conta de acesso do docente não encontrada."));
     }
 }

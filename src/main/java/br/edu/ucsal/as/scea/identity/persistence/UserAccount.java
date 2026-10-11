@@ -84,7 +84,7 @@ public class UserAccount {
      * Usuário profile (D04). Called by the account creation of IDA-07.
      */
     public static UserAccount forProfessor(UUID professorId, String email, Instant now) {
-        return new UserAccount(professorId, email, null, Role.USER, now);
+        return new UserAccount(professorId, email.strip(), null, Role.USER, now);
     }
 
     /**
@@ -117,6 +117,41 @@ public class UserAccount {
      */
     public void revokeTokens() {
         tokenVersion++;
+    }
+
+    /**
+     * Stores the password the person defined through the link (RF048, D25). The hash comes ready;
+     * the password never reaches the entity (RNF009). Sessions opened with the old password end.
+     */
+    public void definePassword(String passwordHash) {
+        if (passwordHash == null || passwordHash.isBlank()) {
+            throw new IllegalArgumentException("passwordHash must not be blank");
+        }
+        if (!isActive()) {
+            throw new BusinessRuleException("A conta está inativa e não pode definir senha.");
+        }
+        this.passwordHash = passwordHash;
+        revokeTokens();
+    }
+
+    /**
+     * Copies the new e-mail of the professor as the login (RF016, RN027, D15). Uniqueness among
+     * accounts needs the other accounts, so the service checks it.
+     */
+    public void changeLogin(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("email must not be blank");
+        }
+        this.login = email.strip();
+    }
+
+    /**
+     * Blocks the login when the professor is deactivated (RF017, RN028). Tokens already issued stop
+     * working at once; the pending password links are revoked by the service.
+     */
+    public void deactivate() {
+        status = AccountStatus.INACTIVE;
+        revokeTokens();
     }
 
     // ---------------------------------------------------------------- profiles (RF019)

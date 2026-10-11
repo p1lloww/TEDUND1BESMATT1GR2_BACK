@@ -82,6 +82,9 @@ scea:
   # Sender of the e-mails sent by the system (GES-10).
   mail:
     from: ${SCEA_MAIL_FROM:SCEA <nao-responda@scea.local>}
+  # Address of the front-end in the links of the invite and password reset e-mails (IDA-07, D25).
+  front:
+    base-url: ${SCEA_FRONT_URL:http://localhost:4200}
   # CORS (IDA-03, RNF011): only the front-end origin. Several origins separated by comma.
   cors:
     allowed-origins: ${SCEA_FRONT_ORIGIN:http://localhost:4200}
