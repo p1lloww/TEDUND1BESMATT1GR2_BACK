@@ -2,8 +2,10 @@ package br.edu.ucsal.as.scea.identity.controller;
 
 import br.edu.ucsal.as.scea.identity.persistence.PasswordToken;
 import br.edu.ucsal.as.scea.identity.service.AuthService;
+import br.edu.ucsal.as.scea.identity.service.PasswordResetService;
 import br.edu.ucsal.as.scea.identity.service.PasswordTokenService;
 import br.edu.ucsal.as.scea.identity.service.dto.DefinePasswordRequest;
+import br.edu.ucsal.as.scea.identity.service.dto.ForgotPasswordRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginResponse;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
@@ -36,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP layer of the login (IDA-02), the logout (IDA-04) and the password definition (IDA-07): routes open without a token, status codes, validation and error
+ * HTTP layer of the login (IDA-02), the logout (IDA-04), the password definition (IDA-07) and
+ * "forgot my password" (IDA-09): routes open without a token, status codes, validation and error
  * format. The services are mocks; their rules are tested in {@code AuthServiceTest} and {@code PasswordTokenServiceTest}.
  */
 @WebMvcTest(AuthController.class)
@@ -54,6 +57,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private PasswordTokenService passwordTokens;
+
+    @MockitoBean
+    private PasswordResetService passwordResets;
 
     @Test
     void loginReturns200WithTokenAndRolesWithoutAnyToken() throws Exception {
@@ -190,5 +196,38 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.fields[*].message").value(hasItem("A senha deve ter de 8 a 72 caracteres.")));
 
         verifyNoInteractions(passwordTokens);
+    }
+
+    // ---------------------------------------------------------------- forgot my password (IDA-09)
+
+    @Test
+    void forgotPasswordReturns204WithoutAnyToken() throws Exception {
+        mvc.perform(post("/auth/password/forgot").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email": "ana@ucsal.br"}"""))
+                .andExpect(status().isNoContent());
+
+        ArgumentCaptor<ForgotPasswordRequest> sent = ArgumentCaptor.forClass(ForgotPasswordRequest.class);
+        verify(passwordResets).forgotPassword(sent.capture());
+        assertThat(sent.getValue().email()).isEqualTo("ana@ucsal.br");
+    }
+
+    @Test
+    void staleLoginTokenDoesNotBlockForgotPassword() throws Exception {
+        mvc.perform(post("/auth/password/forgot").header(HttpHeaders.AUTHORIZATION, "Bearer token-expirado")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"email": "ana@ucsal.br"}"""))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void forgotPasswordWithAMalformedEmailReturns400WithoutCallingTheService() throws Exception {
+        mvc.perform(post("/auth/password/forgot").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email": "isto-nao-e-email"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("email")));
+        mvc.perform(post("/auth/password/forgot").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(passwordResets);
     }
 }
