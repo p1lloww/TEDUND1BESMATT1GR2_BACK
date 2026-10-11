@@ -67,6 +67,55 @@ class UserAccountTest {
         assertThat(admin.canAuthenticate()).isFalse();
     }
 
+    // ---------------------------------------------------------------- password, login and deactivation (IDA-07)
+
+    @Test
+    void definedPasswordLetsTheAccountAuthenticateAndEndsOldSessions() {
+        professor.definePassword("$2a$10$novo");
+
+        assertThat(professor.getPasswordHash()).isEqualTo("$2a$10$novo");
+        assertThat(professor.canAuthenticate()).isTrue();
+        assertThat(professor.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void inactiveAccountCannotDefinePassword() {
+        professor.deactivate();
+
+        assertThatThrownBy(() -> professor.definePassword("$2a$10$novo"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(professor.hasPassword()).isFalse();
+    }
+
+    @Test
+    void blankPasswordHashIsAProgrammingError() {
+        assertThatThrownBy(() -> professor.definePassword(" "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void changeLoginCopiesTheNewEmailWithoutSpaces() {
+        professor.changeLogin("  novo.email@ucsal.br ");
+
+        assertThat(professor.getLogin()).isEqualTo("novo.email@ucsal.br");
+    }
+
+    @Test
+    void professorAccountKeepsTheEmailWithoutSpaces() {
+        UserAccount account = UserAccount.forProfessor(PROFESSOR_ID, " ana@ucsal.br ", NOW);
+
+        assertThat(account.getLogin()).isEqualTo("ana@ucsal.br");
+    }
+
+    @Test
+    void deactivateBlocksTheLoginAndRevokesTheTokens() {
+        admin.deactivate();
+
+        assertThat(admin.getStatus()).isEqualTo(AccountStatus.INACTIVE);
+        assertThat(admin.canAuthenticate()).isFalse();
+        assertThat(admin.getTokenVersion()).isEqualTo(1);
+    }
+
     // ---------------------------------------------------------------- grant (RF019)
 
     @Test

@@ -24,6 +24,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     @Query("select count(a) > 0 from UserAccount a where lower(a.login) = lower(:login)")
     boolean existsByLoginIgnoreCase(String login);
 
+    /** Whether another account already has the login, ignoring case (RN027); same index as above. */
+    @Query("select count(a) > 0 from UserAccount a where lower(a.login) = lower(:login) and a.id <> :id")
+    boolean existsByLoginIgnoreCaseAndIdNot(String login, UUID id);
+
+    /** Account of the professor; at most one, by the unique index on {@code professor_id} (D15). */
+    Optional<UserAccount> findByProfessorId(UUID professorId);
+
     /** Whether any account has the profile, e.g. an administrator already exists (D15). */
     boolean existsByRolesContaining(Role role);
 }

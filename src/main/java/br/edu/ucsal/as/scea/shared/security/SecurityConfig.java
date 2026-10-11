@@ -32,8 +32,9 @@ import java.util.List;
  *
  * <p>Authorization in two layers (IDA-03):
  * <ol>
- *   <li>here: every route requires a valid token, except the login, the error page and, in
- *       development, the Swagger. A request without token is refused with 401;</li>
+ *   <li>here: every route requires a valid token, except the login, the password definition by
+ *       the e-mail link, the error page and, in development, the Swagger. A request without token
+ *       is refused with 401;</li>
  *   <li>on the controllers: {@code @PreAuthorize} with {@link AccessProfiles} says which profile
  *       may call each route. A valid token with another profile is refused with 403.</li>
  * </ol>
@@ -47,7 +48,11 @@ public class SecurityConfig {
 
     public static final String LOGIN_PATH = "/auth/login";
 
+    /** Definition of the password through the e-mail link (IDA-07, D25): whoever has the link has no login yet. */
+    public static final String PASSWORD_PATH = "/auth/password";
+
     private static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
+    private static final RequestMatcher PASSWORD = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, PASSWORD_PATH);
 
     /** Swagger (GES-06): open in development; the {@code prod} profile turns it off (404). */
     private static final String[] SWAGGER = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
@@ -64,14 +69,14 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(LOGIN).permitAll()
+                        .requestMatchers(LOGIN, PASSWORD).permitAll()
                         .requestMatchers(SWAGGER).permitAll()
                         // Error dispatches of the servlet container carry the original status.
                         .requestMatchers("/error").permitAll()
                         // Everything else needs a valid token; the profile is checked on the controller.
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
-                        .bearerTokenResolver(ignoringLogin())
+                        .bearerTokenResolver(ignoringPublicRoutes())
                         .jwt(Customizer.withDefaults())
                         .authenticationEntryPoint(errors)
                         .accessDeniedHandler(errors))
@@ -104,11 +109,11 @@ public class SecurityConfig {
     }
 
     /**
-     * The login does not read the {@code Authorization} header: otherwise an expired token still
+     * The open routes do not read the {@code Authorization} header: otherwise an expired token still
      * stored by the front would make the filter refuse the very request that renews it.
      */
-    private static BearerTokenResolver ignoringLogin() {
+    private static BearerTokenResolver ignoringPublicRoutes() {
         DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
-        return request -> LOGIN.matches(request) ? null : resolver.resolve(request);
+        return request -> LOGIN.matches(request) || PASSWORD.matches(request) ? null : resolver.resolve(request);
     }
 }
