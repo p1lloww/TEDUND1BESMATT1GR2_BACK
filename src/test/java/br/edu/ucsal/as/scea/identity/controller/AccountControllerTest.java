@@ -3,6 +3,7 @@ package br.edu.ucsal.as.scea.identity.controller;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.edu.ucsal.as.scea.identity.persistence.Role;
 import br.edu.ucsal.as.scea.identity.service.AccountRolesService;
-import br.edu.ucsal.as.scea.identity.service.dto.AccountRolesResponse;
+import br.edu.ucsal.as.scea.identity.service.dto.AccountResponse;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
@@ -28,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * HTTP layer of the profiles of an account (IDA-05, RF019): routes, status codes, error format,
+ * HTTP layer of the access account and its profiles (IDA-05, EST-11, RF019): routes, status codes, error format,
  * the administrator coming from the token and the Administrador profile (IDA-03, RNF010). The
  * service is a mock; the rules are tested in {@code AccountRolesServiceTest}.
  */
@@ -45,9 +46,50 @@ class AccountControllerTest {
     @MockitoBean
     private AccountRolesService service;
 
-    private static AccountRolesResponse response(Role... roles) {
-        return new AccountRolesResponse(ACCOUNT_ID, "ana@ucsal.br", true, List.of(roles));
+    private static AccountResponse response(Role... roles) {
+        return new AccountResponse(ACCOUNT_ID, "ana@ucsal.br", true, List.of(roles), false);
     }
+
+    // ---------------------------------------------------------------- get (EST-11)
+
+    @Test
+    void getReturnsTheAccountWithProfilesAndPasswordStatusButNoSecrets() throws Exception {
+        when(service.get(ACCOUNT_ID)).thenReturn(response(Role.COLLABORATOR, Role.USER));
+
+        mvc.perform(get("/accounts/{id}", ACCOUNT_ID).with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ACCOUNT_ID.toString()))
+                .andExpect(jsonPath("$.login").value("ana@ucsal.br"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.roles[0]").value("COLLABORATOR"))
+                .andExpect(jsonPath("$.roles[1]").value("USER"))
+                .andExpect(jsonPath("$.passwordDefined").value(false))
+                // RNF009: no hash, no token, no version of the token.
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.tokenVersion").doesNotExist());
+    }
+
+    @Test
+    void getOfAnUnknownAccountReturns404() throws Exception {
+        when(service.get(ACCOUNT_ID)).thenThrow(new ResourceNotFoundException("Conta não encontrada."));
+
+        mvc.perform(get("/accounts/{id}", ACCOUNT_ID).with(admin()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Conta não encontrada."));
+    }
+
+    @Test
+    void onlyTheAdministratorCanReadTheAccount() throws Exception {
+        for (String profile : new String[] {"COLLABORATOR", "USER"}) {
+            mvc.perform(get("/accounts/{id}", ACCOUNT_ID).with(account(profile)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("Acesso negado"));
+        }
+        mvc.perform(get("/accounts/{id}", ACCOUNT_ID)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- profiles (IDA-05)
 
     @Test
     void grantReturns200WithTheProfilesAndNoPasswordData() throws Exception {

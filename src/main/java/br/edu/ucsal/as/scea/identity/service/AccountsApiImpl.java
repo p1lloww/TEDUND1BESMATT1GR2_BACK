@@ -12,7 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /**
@@ -78,6 +81,16 @@ class AccountsApiImpl implements AccountsApi {
     @Transactional(readOnly = true)
     public Optional<UUID> findProfessorId(UUID accountId) {
         return accounts.findById(accountId).flatMap(UserAccount::getProfessorId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> findAccountIds(Collection<UUID> professorIds) {
+        if (professorIds.isEmpty()) {
+            return Map.of();
+        }
+        return accounts.findByProfessorIdIn(professorIds).stream()
+                .collect(Collectors.toMap(account -> account.getProfessorId().orElseThrow(), UserAccount::getId));
     }
 
     private UserAccount findByProfessor(UUID professorId) {

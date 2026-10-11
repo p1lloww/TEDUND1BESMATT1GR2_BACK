@@ -20,7 +20,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -178,6 +181,27 @@ class AccountsApiImplTest {
         when(accounts.findById(unknown)).thenReturn(Optional.empty());
 
         assertThat(api.findProfessorId(unknown)).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- findAccountIds (EST-11)
+
+    @Test
+    void findAccountIdsMapsEachProfessorToItsAccountInOneQuery() {
+        UUID otherProfessor = UUID.randomUUID();
+        UserAccount ana = professorAccount();
+        UserAccount bruno = withId(UserAccount.forProfessor(otherProfessor, "bruno@ucsal.br", NOW));
+        UUID withoutAccount = UUID.randomUUID();
+        Set<UUID> professors = Set.of(PROFESSOR_ID, otherProfessor, withoutAccount);
+        when(accounts.findByProfessorIdIn(professors)).thenReturn(List.of(ana, bruno));
+
+        assertThat(api.findAccountIds(professors))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(PROFESSOR_ID, ana.getId(), otherProfessor, bruno.getId()));
+    }
+
+    @Test
+    void findAccountIdsOfAnEmptyPageDoesNotQuery() {
+        assertThat(api.findAccountIds(Set.of())).isEmpty();
+        verifyNoInteractions(accounts);
     }
 
     private static UserAccount professorAccount() {

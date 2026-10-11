@@ -177,6 +177,8 @@ class ProfessorControllerTest {
                         .param("status", "ACTIVE").param("page", "1").param("size", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].email").value("ana@ucsal.br"))
+                // EST-11: the account id, for the profile and password-link routes.
+                .andExpect(jsonPath("$.content[0].accountId").value(ACCOUNT_ID.toString()))
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(10))
                 .andExpect(jsonPath("$.totalElements").value(11))
@@ -241,7 +243,7 @@ class ProfessorControllerTest {
                 ? List.of()
                 : List.of(new ProfessorStatusResponse(UUID.randomUUID(), status, "Afastamento",
                         Instant.parse("2026-10-10T13:00:00Z"), ADMIN_ID));
-        return new ProfessorResponse(ID, CENTER_ID, "CCET", "M-1", "Ana Souza", "ana@ucsal.br", "71999990000",
+        return new ProfessorResponse(ID, ACCOUNT_ID, CENTER_ID, "CCET", "M-1", "Ana Souza", "ana@ucsal.br", "71999990000",
                 LocalDate.of(2026, 10, 10), status, history);
     }
 }
