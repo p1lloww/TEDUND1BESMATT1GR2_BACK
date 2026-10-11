@@ -93,7 +93,7 @@ namespace academic {
     +findProfessor(UUID professorId) Optional~ProfessorSummary~
     +isCenterActive(UUID centerId) boolean
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
-    +findActiveProfessorCenterId(UUID professorId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
   }
 
   class AcademicApiImpl {
@@ -281,9 +281,9 @@ SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
 
 %% Chamadas entre módulos somente por contratos públicos
 ProfessorService ..> AccountsApi : cria, atualiza o login e inativa a conta (D15)
-SpaceActorResolver ..> AccountsApi : accountId para professorId
 SpaceService ..> AcademicApi : valida academicCenterId
-SpaceActorResolver ..> AcademicApi : localiza centerId do professor
+SpaceActorResolver ..> AcademicApi : localiza o centerId do docente da conta
+AcademicApiImpl ..> AccountsApi : accountId para professorId
 ReservationService ..> SpacesApi : valida spaceId
 ReservationService ..> AcademicApi : valida professorId e centerId
 SoftwareRequestService ..> SpacesApi : valida computerLabId
