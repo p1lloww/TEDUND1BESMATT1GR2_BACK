@@ -79,6 +79,26 @@ class PasswordResetServiceTest {
     }
 
     @Test
+void repeatedForgotPasswordWithinOneMinuteIssuesOnlyTheFirstLink() {
+    account.definePassword("$2a$10$hash");
+
+    when(accounts.findByLoginIgnoreCase("ana@ucsal.br"))
+            .thenReturn(Optional.of(account));
+
+    service.forgotPassword(
+            new ForgotPasswordRequest("ana@ucsal.br"));
+
+    service.forgotPassword(
+            new ForgotPasswordRequest("  ANA@UCSAL.BR  "));
+
+    verify(passwordTokens)
+            .issue(account, PasswordTokenPurpose.RESET);
+
+    verify(events)
+            .publishEvent(any(AuditEvent.class));
+}
+
+    @Test
     void forgotPasswordOfAnUnknownEmailDoesNothingAndDoesNotFail() {
         when(accounts.findByLoginIgnoreCase("ninguem@ucsal.br")).thenReturn(Optional.empty());
 

@@ -30,8 +30,9 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
+
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -109,7 +110,7 @@ class PasswordResetIntegrationTest {
     void forgotPasswordAnswersTheSameForAnUnknownEmailAndSendsNothing() throws Exception {
         forgot("ninguem." + UUID.randomUUID() + "@ucsal.br").andExpect(status().isNoContent());
 
-        verify(emailSender, never()).send(any());
+        verify(emailSender, after(500).never()).send(any());
     }
 
     @Test
@@ -121,22 +122,37 @@ class PasswordResetIntegrationTest {
 
         forgot(email).andExpect(status().isNoContent());
 
-        verify(emailSender, never()).send(any());
+        verify(emailSender, after(500).never()).send(any());
     }
 
     @Test
-    void aNewLinkRevokesThePendingOne() throws Exception {
-        accountWithPassword();
+    void repeatedForgotPasswordWithinOneMinuteKeepsThePendingLink()
+        throws Exception {
+    UUID accountId = accountWithPassword();
 
-        forgot(email).andExpect(status().isNoContent());
-        String first = tokenIn(lastMessage());
-        clearInvocations(emailSender);
-        forgot(email).andExpect(status().isNoContent());
-        String second = tokenIn(lastMessage());
+    forgot(email).andExpect(status().isNoContent());
+    String first = tokenIn(lastMessage());
+    clearInvocations(emailSender);
 
-        definePassword(first, NEW_PASSWORD).andExpect(status().isUnprocessableContent());
-        definePassword(second, NEW_PASSWORD).andExpect(status().isNoContent());
-    }
+    forgot(email.toUpperCase()).andExpect(status().isNoContent());
+
+    verify(emailSender, after(500).never()).send(any());
+
+    Integer pendingResetTokens = jdbc.queryForObject(
+            "select count(*) from scea.identity_password_token "
+                    + "where account_id = ? "
+                    + "and purpose = 'RESET' "
+                    + "and used_at is null "
+                    + "and revoked_at is null",
+            Integer.class,
+            accountId
+    );
+
+    assertThat(pendingResetTokens).isOne();
+
+    definePassword(first, NEW_PASSWORD)
+            .andExpect(status().isNoContent());
+}
 
     @Test
     void administratorResendsTheInvitationWhileThePasswordIsNotDefined() throws Exception {
@@ -173,7 +189,7 @@ class PasswordResetIntegrationTest {
 
         adminSends(accountId).andExpect(status().isUnprocessableContent());
 
-        verify(emailSender, never()).send(any());
+        verify(emailSender, after(500).never()).send(any());
     }
 
     @Test
@@ -202,10 +218,15 @@ class PasswordResetIntegrationTest {
     }
 
     private EmailMessage lastMessage() {
-        ArgumentCaptor<EmailMessage> sent = ArgumentCaptor.forClass(EmailMessage.class);
-        verify(emailSender, times(1)).send(sent.capture());
-        return sent.getValue();
-    }
+    ArgumentCaptor<EmailMessage> sent =
+            ArgumentCaptor.forClass(EmailMessage.class);
+
+    verify(emailSender, timeout(5000).times(1))
+            .send(sent.capture());
+
+    return sent.getValue();
+}
+    
 
     private static String tokenIn(EmailMessage message) {
         Matcher link = LINK.matcher(message.body());

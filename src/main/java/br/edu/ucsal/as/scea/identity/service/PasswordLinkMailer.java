@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.scheduling.annotation.Async;
 
 import java.time.Clock;
 import java.util.Map;
@@ -40,7 +41,7 @@ class PasswordLinkMailer {
         this.clock = clock;
         this.frontBaseUrl = frontBaseUrl.strip().replaceAll("/+$", "");
     }
-
+    @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void on(PasswordLinkRequested request) {

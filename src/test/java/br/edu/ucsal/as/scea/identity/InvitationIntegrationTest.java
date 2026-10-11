@@ -29,8 +29,8 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -111,7 +111,7 @@ class InvitationIntegrationTest {
             status.setRollbackOnly();
         });
 
-        verify(emailSender, never()).send(any());
+        verify(emailSender, after(500).never()).send(any());
         assertThat(jdbc.queryForObject("select count(*) from scea.identity_user_account where lower(login) = lower(?)",
                 Integer.class, email)).isZero();
     }
@@ -123,7 +123,7 @@ class InvitationIntegrationTest {
 
         create(UUID.randomUUID(), email);
 
-        verify(emailSender).send(any());
+        verify(emailSender, timeout(5000)).send(any());
         assertThat(jdbc.queryForObject("select count(*) from scea.identity_password_token where account_id = ? "
                 + "and used_at is null and revoked_at is null", Integer.class, createdAccounts.getFirst())).isOne();
     }
@@ -165,14 +165,20 @@ class InvitationIntegrationTest {
 
     /** Token of the last link e-mailed to the address. */
     private String tokenSentTo(String address) {
-        ArgumentCaptor<EmailMessage> sent = ArgumentCaptor.forClass(EmailMessage.class);
-        verify(emailSender, times(1)).send(sent.capture());
-        EmailMessage message = sent.getValue();
-        assertThat(message.to()).isEqualTo(address);
-        Matcher link = LINK.matcher(message.body());
-        assertThat(link.find()).isTrue();
-        return link.group(1);
-    }
+    ArgumentCaptor<EmailMessage> sent =
+            ArgumentCaptor.forClass(EmailMessage.class);
+
+    verify(emailSender, timeout(5000).times(1))
+            .send(sent.capture());
+
+    EmailMessage message = sent.getValue();
+    assertThat(message.to()).isEqualTo(address);
+
+    Matcher link = LINK.matcher(message.body());
+    assertThat(link.find()).isTrue();
+
+    return link.group(1);
+}
 
     private ResultActions definePassword(String token, String password) throws Exception {
         String body = jsonMapper.writeValueAsString(Map.of("token", token, "newPassword", password));
