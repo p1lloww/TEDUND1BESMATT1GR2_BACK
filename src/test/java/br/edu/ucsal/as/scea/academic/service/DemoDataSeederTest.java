@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.Course;
 import br.edu.ucsal.as.scea.academic.persistence.CourseRepository;
+import br.edu.ucsal.as.scea.academic.persistence.CourseSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
 import br.edu.ucsal.as.scea.academic.persistence.RegistrationStatus;
@@ -50,16 +52,16 @@ class DemoDataSeederTest {
     void seedsThePartOfTheScenarioExactlyAsTheEnunciadoWritesIt() {
         seeder().run(new DefaultApplicationArguments());
 
-        assertThat(institutions.findAllByOrderByAcronymAsc()).extracting(Institution::getAcronym)
+        assertThat(institutions.findAll()).extracting(Institution::getAcronym)
                 .contains("UCSAL", "UCB")
                 .doesNotContain("PUC-Rio", "PUC-SP");
 
-        Institution ucsal = institutions.findAllByOrderByAcronymAsc().stream()
+        Institution ucsal = institutions.findAll().stream()
                 .filter(institution -> institution.getAcronym().equals("UCSAL")).findFirst().orElseThrow();
         assertThat(ucsal.getName()).isEqualTo("Universidade Católica do Salvador");
         assertThat(ucsal.getStatus()).isEqualTo(RegistrationStatus.ACTIVE);
 
-        List<AcademicCenter> ucsalCenters = centers.findByInstitutionIdOrderByNameAsc(ucsal.getId());
+        List<AcademicCenter> ucsalCenters = centers.findAll(AcademicCenterSpecifications.filter(null, ucsal.getId(), null));
         assertThat(ucsalCenters).extracting(AcademicCenter::getName)
                 .contains(DemoDataSeeder.CEDU, DemoDataSeeder.CCET, DemoDataSeeder.CCNS)
                 .noneMatch(name -> name.contains("CHUM") || name.contains("CCSA"));
@@ -67,7 +69,7 @@ class DemoDataSeederTest {
         // "Direito vinculado ao CCET" (D06).
         AcademicCenter ccet = ucsalCenters.stream().filter(center -> center.getName().equals(DemoDataSeeder.CCET))
                 .findFirst().orElseThrow();
-        List<Course> ccetCourses = courses.findByCenterIdOrderByAcronymAsc(ccet.getId());
+        List<Course> ccetCourses = courses.findAll(CourseSpecifications.filter(null, null, ccet.getId(), null));
         assertThat(ccetCourses).extracting(Course::getDescription)
                 .containsExactlyInAnyOrder("Bacharelado em Engenharia de Software", "Direito",
                         "Tecnológico em Análise e Desenvolvimento de Sistemas");

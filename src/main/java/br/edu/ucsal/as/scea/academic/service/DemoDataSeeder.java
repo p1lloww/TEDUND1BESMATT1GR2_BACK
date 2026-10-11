@@ -2,6 +2,7 @@ package br.edu.ucsal.as.scea.academic.service;
 
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
+import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.CourseRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
 import br.edu.ucsal.as.scea.academic.persistence.InstitutionRepository;
@@ -102,8 +103,8 @@ class DemoDataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         int created = 0;
 
-        Map<String, UUID> institutionIds = institutions.findAllByOrderByAcronymAsc().stream()
-                .collect(Collectors.toMap(Institution::getAcronym, Institution::getId));
+        Map<String, UUID> institutionIds = institutions.findAll().stream()
+                .collect(Collectors.toMap(Institution::getAcronym, Institution::getId, (first, second) -> first, HashMap::new));
         for (InstitutionSeed seed : INSTITUTIONS) {
             if (!institutionIds.containsKey(seed.acronym())) {
                 institutionIds.put(seed.acronym(), institutionService.create(new CreateInstitutionRequest(
@@ -115,7 +116,7 @@ class DemoDataSeeder implements ApplicationRunner {
         Map<String, UUID> centerIds = new HashMap<>();
         for (CenterSeed seed : CENTERS) {
             UUID institutionId = institutionIds.get(seed.institution());
-            UUID centerId = centers.findByInstitutionIdOrderByNameAsc(institutionId).stream()
+            UUID centerId = centers.findAll(AcademicCenterSpecifications.filter(null, institutionId, null)).stream()
                     .filter(center -> center.getName().equalsIgnoreCase(seed.name()))
                     .map(AcademicCenter::getId).findFirst().orElse(null);
             if (centerId == null) {
