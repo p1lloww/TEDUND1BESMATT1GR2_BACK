@@ -1,8 +1,11 @@
 package br.edu.ucsal.as.scea.identity.persistence;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,4 +36,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     /** Whether any account has the profile, e.g. an administrator already exists (D15). */
     boolean existsByRolesContaining(Role role);
+
+    /**
+     * Accounts with the profile and the status, locked for writing until the end of the transaction
+     * and always in the same order (by id, so two requests cannot lock each other). Used before
+     * removing the Administrador profile: two administrators revoking each other at the same time
+     * would otherwise both see "another one is left" and leave the system without any (RF019).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<UserAccount> findByRolesContainingAndStatusOrderById(Role role, AccountStatus status);
 }
