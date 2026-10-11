@@ -1,0 +1,220 @@
+package br.edu.ucsal.as.scea.requests.service;
+
+import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
+import br.edu.ucsal.as.scea.requests.persistence.Reservation;
+import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
+import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
+import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
+import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
+import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
+import br.edu.ucsal.as.scea.shared.audit.OperationType;
+import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
+import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Reservation request by the user (SOL-02, RF039, RN016 to RN018, RN030, D26) with the repository and
+ * the public APIs of Academic Structure and Spaces replaced by mocks.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class ReservationServiceTest {
+
+    private static final ZoneId BAHIA = ZoneId.of("America/Bahia");
+    /** 11/10/2026 at 10:00 in Salvador. */
+    private static final Instant NOW = Instant.parse("2026-10-11T13:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 10, 11);
+
+    private static final UUID ACCOUNT_ID = UUID.randomUUID();
+    private static final UUID PROFESSOR_ID = UUID.randomUUID();
+    private static final UUID CENTER_ID = UUID.randomUUID();
+    private static final UUID OTHER_CENTER_ID = UUID.randomUUID();
+    private static final UUID UCSAL = UUID.randomUUID();
+    private static final UUID PUC_RIO = UUID.randomUUID();
+    private static final UUID SPACE_ID = UUID.randomUUID();
+    private static final UUID RESERVATION_ID = UUID.randomUUID();
+
+    private static final ProfessorSummary ANA =
+            new ProfessorSummary(PROFESSOR_ID, "Ana Souza", CENTER_ID, "CCET", UCSAL);
+
+    @Mock
+    private ReservationRepository reservations;
+    @Mock
+    private AcademicApi academic;
+    @Mock
+    private SpacesApi spaces;
+    @Mock
+    private ApplicationEventPublisher events;
+
+    private ReservationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ReservationService(reservations, academic, spaces, events, Clock.fixed(NOW, BAHIA));
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.of(ANA));
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, true)));
+        // The space is in another CA of the same IES: allowed (RN030 is about the IES, not the CA).
+        when(academic.findCenterInstitutionId(OTHER_CENTER_ID)).thenReturn(Optional.of(UCSAL));
+        when(reservations.saveAndFlush(any(Reservation.class))).thenAnswer(invocation -> {
+            Reservation saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", RESERVATION_ID);
+            return saved;
+        });
+    }
+
+    // ---------------------------------------------------------------- success
+
+    @Test
+    void createFillsRequesterCenterAndDateFromTheAccount() {
+        ReservationResponse response = service.create(ACCOUNT_ID, request(TODAY.plusDays(2), 7, 9));
+
+        assertThat(response.id()).isEqualTo(RESERVATION_ID);
+        assertThat(response.spaceId()).isEqualTo(SPACE_ID);
+        assertThat(response.requesterProfessorId()).isEqualTo(PROFESSOR_ID);
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(response.requesterCenterId()).isEqualTo(CENTER_ID);
+        assertThat(response.requesterCenterName()).isEqualTo("CCET");
+        // The date of the request is today in the zone of the clock, not in UTC.
+        assertThat(response.requestDate()).isEqualTo(TODAY);
+        assertThat(response.usageDate()).isEqualTo(TODAY.plusDays(2));
+        assertThat(response.startTime()).isEqualTo(LocalTime.of(7, 0));
+        assertThat(response.endTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(response.status()).isEqualTo(ReservationStatus.PENDING);
+        assertThat(response.statusLabel()).isEqualTo("Pendente");
+    }
+
+    @Test
+    void createPublishesTheAuditEventOfTheAccount() {
+        service.create(ACCOUNT_ID, request(TODAY, 7, 9));
+
+        ArgumentCaptor<AuditEvent> event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(events).publishEvent(event.capture());
+        assertThat(event.getValue().userId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.getValue().operationType()).isEqualTo(OperationType.CREATE);
+        assertThat(event.getValue().entityType()).isEqualTo("Reservation");
+        assertThat(event.getValue().entityId()).isEqualTo(RESERVATION_ID);
+        assertThat(event.getValue().occurredAt()).isEqualTo(NOW);
+        assertThat(event.getValue().newValues())
+                .containsEntry("spaceId", SPACE_ID.toString())
+                .containsEntry("requesterProfessorId", PROFESSOR_ID.toString())
+                .containsEntry("usageDate", TODAY.toString())
+                .containsEntry("status", "PENDING");
+    }
+
+    // ---------------------------------------------------------------- refusals
+
+    @Test
+    void accountWithoutActiveProfessorDoesNotRequest() {
+        // e.g. the initial administrator (D15) or a professor deactivated later (RN030).
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_PROFESSOR);
+        verifyNothingSaved();
+        verifyNoInteractions(spaces);
+    }
+
+    @Test
+    void unknownSpaceIsNotFound() {
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 7, 9)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Espaço não encontrado.");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void inactiveSpaceDoesNotReceiveRequests() {
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, false)));
+
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O espaço está inativo e não pode receber solicitações.")
+                .extracting("field").isEqualTo("spaceId");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void spaceOfAnotherInstitutionIsRefused() {
+        // RN030, D26: a professor of the UCSal does not request a lab of the PUC-Rio.
+        when(academic.findCenterInstitutionId(OTHER_CENTER_ID)).thenReturn(Optional.of(PUC_RIO));
+
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_INSTITUTION)
+                .extracting("field").isEqualTo("spaceId");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void spaceWhoseCenterIsNotFoundIsRefusedLikeAnotherInstitution() {
+        when(academic.findCenterInstitutionId(OTHER_CENTER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_INSTITUTION);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void endTimeBeforeStartTimeIsRefused() {
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY, 9, 7)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A hora final deve ser posterior à hora inicial.");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void usageDateBeforeTodayIsRefused() {
+        assertThatThrownBy(() -> service.create(ACCOUNT_ID, request(TODAY.minusDays(1), 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A data de uso não pode ser anterior à data da solicitação.");
+        verifyNothingSaved();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private void verifyNothingSaved() {
+        verify(reservations, never()).saveAndFlush(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    private static CreateReservationRequest request(LocalDate usageDate, int startHour, int endHour) {
+        return new CreateReservationRequest(SPACE_ID, usageDate, LocalTime.of(startHour, 0), LocalTime.of(endHour, 0));
+    }
+
+    private static SpaceSummary space(UUID centerId, boolean active) {
+        return new SpaceSummary(SPACE_ID, centerId, SpaceType.LABORATORY, true, active);
+    }
+}

@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
@@ -99,6 +100,40 @@ class AcademicApiImplTest {
         when(accounts.findProfessorId(adminAccount)).thenReturn(Optional.empty());
 
         assertThat(api.findActiveAccountCenterId(adminAccount)).isEmpty();
+        verifyNoInteractions(professors);
+    }
+
+    // ---------------------------------------------------------------- requester (SOL-02, RF039, RN030)
+
+    @Test
+    void findActiveAccountProfessorReturnsTheRequesterWithCenterAndInstitution() {
+        Institution ucsal = new Institution("UCSal", "Universidade Católica do Salvador", "contato@ucsal.br",
+                "7132038000", LocalDate.of(2025, 10, 9));
+        UUID institutionId = UUID.randomUUID();
+        ReflectionTestUtils.setField(ucsal, "id", institutionId);
+        AcademicCenter ccet = new AcademicCenter(ucsal, "CCET", "ccet@ucsal.br", "7132038100", LocalDate.of(2026, 4, 9));
+        UUID centerId = UUID.randomUUID();
+        ReflectionTestUtils.setField(ccet, "id", centerId);
+        Professor ana = new Professor("M-1", "Ana Souza", "ana@ucsal.br", "71999990000", ccet, LocalDate.of(2026, 5, 4));
+        UUID professorId = UUID.randomUUID();
+        ReflectionTestUtils.setField(ana, "id", professorId);
+        UUID accountId = UUID.randomUUID();
+        when(accounts.findProfessorId(accountId)).thenReturn(Optional.of(professorId));
+        when(professors.findById(professorId)).thenReturn(Optional.of(ana));
+
+        assertThat(api.findActiveAccountProfessor(accountId))
+                .contains(new ProfessorSummary(professorId, "Ana Souza", centerId, "CCET", institutionId));
+        ReflectionTestUtils.setField(ana, "status", RegistrationStatus.INACTIVE);
+        assertThat(api.findActiveAccountProfessor(accountId)).isEmpty();
+    }
+
+    @Test
+    void findActiveAccountProfessorIsEmptyForAccountWithoutProfessor() {
+        // e.g. the initial administrator (D15): does not register requests (RN030).
+        UUID adminAccount = UUID.randomUUID();
+        when(accounts.findProfessorId(adminAccount)).thenReturn(Optional.empty());
+
+        assertThat(api.findActiveAccountProfessor(adminAccount)).isEmpty();
         verifyNoInteractions(professors);
     }
 

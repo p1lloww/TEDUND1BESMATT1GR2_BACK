@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.academic.service;
 
 import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Professor;
@@ -45,5 +46,20 @@ class AcademicApiImpl implements AcademicApi {
                 .flatMap(professors::findById)
                 .filter(Professor::isActive)
                 .map(professor -> professor.getCenter().getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProfessorSummary> findActiveAccountProfessor(UUID accountId) {
+        return accounts.findProfessorId(accountId)
+                .flatMap(professors::findById)
+                .filter(Professor::isActive)
+                .map(AcademicApiImpl::summary);
+    }
+
+    private static ProfessorSummary summary(Professor professor) {
+        AcademicCenter center = professor.getCenter();
+        return new ProfessorSummary(professor.getId(), professor.getFullName(), center.getId(), center.getName(),
+                center.getInstitution().getId());
     }
 }
