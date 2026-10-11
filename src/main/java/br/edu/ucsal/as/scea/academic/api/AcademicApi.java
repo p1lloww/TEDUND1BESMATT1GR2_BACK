@@ -25,10 +25,11 @@ public interface AcademicApi {
     boolean isCenterActive(UUID centerId);
 
     /**
-     * Academic Center of an active professor (RN006). Spaces uses it to find the CA of the
-     * logged-in collaborator (RN015).
+     * Academic Center of the active professor linked to an access account (RN006, D15). Spaces uses
+     * it to find the CA of the logged-in collaborator (RN015) without depending on Identity (D16).
      *
-     * @return empty when the professor does not exist or is inactive
+     * @return empty when the account has no professor (e.g. the initial administrator) or the
+     *     professor is inactive
      */
-    Optional<UUID> findActiveProfessorCenterId(UUID professorId);
+    Optional<UUID> findActiveAccountCenterId(UUID accountId);
 }
