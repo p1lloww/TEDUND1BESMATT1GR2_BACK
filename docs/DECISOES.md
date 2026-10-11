@@ -288,8 +288,9 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Decisão (07/10/2026, Robson):** Kanban em **fluxo contínuo**, com meta de **cerca de 9 cards concluídos por dia** pelo time.
   - Cada dev se atribui ao card quando o puxa. Continua valendo da D17: 1 assignee por card, o assignee final é quem entregou, cards do caminho crítico primeiro, limite de 2 cards "Em andamento" por pessoa, e o Scrum Master acompanha a carga e fecha a distribuição.
   - O planning passa a ser **diário**: o Scrum Master confere o que fechou no dia, o que está bloqueado e se a carga continua equilibrada.
-  - As sprints viram **janelas de tempo** para o registro: o campo Sprint de um card concluído é a iteração que contém a data de conclusão (S1 01–06/10, S2 07–12/10, S3 13–14/10, S4 15–16/10).
+  - ~~As sprints viram **janelas de tempo** para o registro: o campo Sprint de um card concluído é a iteração que contém a data de conclusão (S1 01–06/10, S2 07–12/10, S3 13–14/10, S4 15–16/10).~~ (substituído em 11/10/2026, ver ajuste abaixo)
 - **Substitui em parte:** D14 (divisão em mini sprints) e D17 (planning por sprint). O resto das duas continua valendo.
+- **Ajuste (11/10/2026, Robson):** as sprints foram **abolidas**, inclusive como janelas de tempo para o registro. O time segue só o fluxo contínuo, em busca de cerca de 9 cards concluídos por dia. O campo Sprint do Project deixa de ser atualizado: fica com o valor do planejamento inicial e não indica quando o card foi concluído (a data de conclusão é a do fechamento da issue). Card concluído fora da sprint marcada não é corrigido. O prazo final de 16/10/2026 (D14) não muda.
 - **Consequência no artefato 4 (DOC-12):** o Documento de Distribuição de Tarefas traz o método (D13, D17 e esta decisão), a distribuição por responsável, a cronologia dos cards concluídos por dia e o resumo de cada integrante por módulo, camada e entregável. Ele é gerado a partir do GitHub Project, então bate com os prints e com as funções macro do formulário (DOC-13).
 - **Situação:** fechada.
 
@@ -328,6 +329,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada.
 
 ## Histórico de mudanças
+- **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.
 - **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
 - **11/10/2026 — D33 nova:** caixa web do Mailpit publicada em `127.0.0.1:8025` também no modo entrega; SMTP sem porta no arquivo base (GES-09).
 - **11/10/2026 — D23 ajustada:** prefixo `/api` retirado pelo proxy, certificado autoassinado criado na primeira subida, imagem do proxy no repositório do back-end, sem HSTS (GES-09).
