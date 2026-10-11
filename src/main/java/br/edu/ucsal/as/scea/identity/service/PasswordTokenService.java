@@ -60,6 +60,14 @@ public class PasswordTokenService {
      * after the commit of the caller's transaction (RN029). An inactive account gets no link (RN028).
      */
     void issue(UserAccount account, PasswordTokenPurpose purpose) {
+        issue(account, purpose, false);
+    }
+
+    /**
+     * Same as {@link #issue(UserAccount, PasswordTokenPurpose)}, telling whether the link was asked
+     * by the person in "forgot my password": that e-mail leaves off the request thread (IDA-10, D34).
+     */
+    void issue(UserAccount account, PasswordTokenPurpose purpose, boolean requestedByOwner) {
         if (!account.isActive()) {
             throw new IllegalStateException("Inactive account gets no password link (RN028)");
         }
@@ -67,7 +75,8 @@ public class PasswordTokenService {
         revokeOpen(account.getId(), now);
         String token = newToken();
         tokens.save(new PasswordToken(account.getId(), purpose, hash(token), now));
-        events.publishEvent(new PasswordLinkRequested(account.getId(), account.getLogin(), purpose, token));
+        events.publishEvent(new PasswordLinkRequested(account.getId(), account.getLogin(), purpose, token,
+                requestedByOwner));
     }
 
     /** Invalidates every link of the account not used yet (login changed, account deactivated). */

@@ -315,7 +315,20 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Consequência:** D25 detalhada neste ponto ("publicada só em `127.0.0.1`" vale para os dois modos); README (QUA-05) e roteiro da apresentação (QUA-04) usam `http://localhost:8025`.
 - **Situação:** fechada.
 
+## D34 — "Esqueci minha senha": um pedido por minuto e envio fora da requisição
+- **Origem:** IDA-10 (PR #114), em 11/10/2026, achado na revisão do IDA-09. O `POST /auth/password/forgot` respondia igual existisse ou não a conta (RF050), mas aceitava pedidos sem limite e enviava o e-mail antes de responder: dava para encher a caixa de um docente e, pelo tempo de resposta, descobrir quais e-mails têm conta.
+- **Opções avaliadas para o envio:** (1) assíncrono só no "esqueci minha senha"; (2) assíncrono em todos os links (convite, reenvio pelo administrador e redefinição).
+- **Decisão (11/10/2026, Robson):** opção 1.
+  - **Limite:** um pedido aceito por conta a cada **1 minuto**. O pedido repetido dentro do intervalo recebe o mesmo `204`, não gera token nem e-mail, e o link já enviado continua válido. O reenvio pelo administrador (RF049) não entra no limite.
+  - **Onde fica o limite:** em memória, no back-end (RNF022). Zera quando o back-end reinicia e vale por instância, o que basta para a instalação única da 1ª unidade.
+  - **Envio:** o e-mail do "esqueci minha senha" sai em outra thread, depois do commit. O convite do cadastro e o link pedido pelo administrador continuam sendo enviados antes da resposta.
+- **Motivo:** o tempo de resposta só revela conta no "esqueci minha senha", que é a única rota pública. No cadastro e no reenvio, quem chama é o administrador, e a resposta precisa poder dizer se o e-mail saiu (RN029, card IDA-11).
+- **Custo aceito:** se o back-end cair entre o commit e o envio, o e-mail do "esqueci" se perde; o usuário pede de novo depois de 1 minuto. A falha de envio continua na auditoria (`LINK_NOT_SENT`).
+- **Consequência:** D25 detalhada neste ponto ("Esqueci minha senha"). Documento de Requisitos sem mudança de texto (RF050, RN026, RN029).
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
 - **11/10/2026 — D33 nova:** caixa web do Mailpit publicada em `127.0.0.1:8025` também no modo entrega; SMTP sem porta no arquivo base (GES-09).
 - **11/10/2026 — D23 ajustada:** prefixo `/api` retirado pelo proxy, certificado autoassinado criado na primeira subida, imagem do proxy no repositório do back-end, sem HSTS (GES-09).
 - **11/10/2026 — D32 nova (vale desde 07/10/2026):** fluxo contínuo com meta de cerca de 9 cards por dia; planning diário; sprints como janelas de tempo para o registro. D14 e D17 substituídas em parte.

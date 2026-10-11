@@ -88,6 +88,17 @@ class PasswordTokenServiceTest {
     }
 
     @Test
+    void theEventTellsWhenTheLinkWasRequestedByTheOwner() {
+        service.issue(account, PasswordTokenPurpose.INVITE);
+        service.issue(account, PasswordTokenPurpose.RESET, true);
+
+        ArgumentCaptor<PasswordLinkRequested> events = ArgumentCaptor.forClass(PasswordLinkRequested.class);
+        verify(this.events, org.mockito.Mockito.times(2)).publishEvent(events.capture());
+        assertThat(events.getAllValues().get(0).requestedByOwner()).isFalse();
+        assertThat(events.getAllValues().get(1).requestedByOwner()).isTrue();
+    }
+
+    @Test
     void eachLinkHasADifferentToken() {
         service.issue(account, PasswordTokenPurpose.INVITE);
         service.issue(account, PasswordTokenPurpose.INVITE);
