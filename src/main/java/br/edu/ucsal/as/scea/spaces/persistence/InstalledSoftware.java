@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -146,7 +147,7 @@ public class InstalledSoftware {
                     throw new BusinessRuleException("subjects",
                             "Cada disciplina deve ter no máximo 150 caracteres.");
                 }
-                unique.putIfAbsent(trimmed.toLowerCase(), trimmed);
+                unique.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
             }
         }
         return new ArrayList<>(unique.values());

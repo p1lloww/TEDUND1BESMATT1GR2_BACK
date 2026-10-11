@@ -22,6 +22,12 @@ namespace spaces.controller {
     +create(Jwt token, CreateComputerTypeRequest request) ComputerTypeResponse
     +deactivate(Jwt token, UUID id) ComputerTypeResponse
   }
+  class InstalledSoftwareController {
+    <<controller>>
+    +list(UUID labId) List~InstalledSoftwareResponse~
+    +register(Jwt token, UUID labId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +update(Jwt token, UUID labId, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+  }
 }
 
 namespace spaces.service {
@@ -38,7 +44,7 @@ namespace spaces.service {
   class InstalledSoftwareService {
     <<service>>
     +register(SpaceActor actor, UUID computerLabId, InstalledSoftwareRequest request) InstalledSoftwareResponse
-    +update(SpaceActor actor, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
+    +update(SpaceActor actor, UUID computerLabId, UUID softwareId, InstalledSoftwareRequest request) InstalledSoftwareResponse
     +listByLab(UUID computerLabId) List~InstalledSoftwareResponse~
   }
   class ComputerTypeService {
@@ -234,6 +240,8 @@ SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama
 SpaceController ..> SpaceActorResolver : conta do token
 ComputerTypeController ..> ComputerTypeService : chama
+InstalledSoftwareController ..> InstalledSoftwareService : chama
+InstalledSoftwareController ..> SpaceActorResolver : conta do token
 SpaceActorResolver ..> AcademicApi : CA do docente ativo da conta
 SpaceActorResolver ..> SpaceActor : monta
 CenterSpacesQueryImpl ..|> CenterSpacesQuery

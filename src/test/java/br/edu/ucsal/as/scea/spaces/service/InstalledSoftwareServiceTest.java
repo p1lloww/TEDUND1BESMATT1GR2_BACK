@@ -149,7 +149,7 @@ class InstalledSoftwareServiceTest {
     void updatePublishesOldAndNewValues() {
         InstalledSoftware installed = existingSoftware("VS Code");
 
-        InstalledSoftwareResponse response = service.update(collaborator, installed.getId(),
+        InstalledSoftwareResponse response = service.update(collaborator, labSpace.getId(), installed.getId(),
                 new InstalledSoftwareRequest("Visual Studio", "https://visualstudio.microsoft.com/downloads",
                         LicenseType.PROPRIETARY, "IDE", List.of("Engenharia de Software")));
 
@@ -168,7 +168,7 @@ class InstalledSoftwareServiceTest {
         // RN015
         InstalledSoftware installed = existingSoftware("VS Code");
 
-        assertThatThrownBy(() -> service.update(otherCenterCollaborator, installed.getId(), request("Outro")))
+        assertThatThrownBy(() -> service.update(otherCenterCollaborator, labSpace.getId(), installed.getId(), request("Outro")))
                 .isInstanceOf(BusinessRuleException.class);
         assertThat(installed.getName()).isEqualTo("VS Code");
         verify(events, never()).publishEvent(any());
@@ -179,9 +179,21 @@ class InstalledSoftwareServiceTest {
         UUID unknown = UUID.randomUUID();
         when(software.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.update(collaborator, unknown, request("VS Code")))
+        assertThatThrownBy(() -> service.update(collaborator, labSpace.getId(), unknown, request("VS Code")))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Software não encontrado.");
+    }
+
+    @Test
+    void softwareOfAnotherLabIsNotFound() {
+        // The route names the lab: a software of another lab is treated as unknown.
+        InstalledSoftware installed = existingSoftware("VS Code");
+
+        assertThatThrownBy(() -> service.update(collaborator, UUID.randomUUID(), installed.getId(), request("Outro")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Software não encontrado.");
+        assertThat(installed.getName()).isEqualTo("VS Code");
+        verify(events, never()).publishEvent(any());
     }
 
     // ---------------------------------------------------------------- list
@@ -193,6 +205,16 @@ class InstalledSoftwareServiceTest {
 
         assertThat(service.listByLab(labSpace.getId())).extracting(InstalledSoftwareResponse::name)
                 .containsExactly("VS Code");
+    }
+
+    @Test
+    void listingASpaceThatIsNotAComputerLabIsNotFound() {
+        UUID room = UUID.randomUUID();
+        when(computerLabs.findById(room)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.listByLab(room))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("O espaço não é laboratório de informática.");
     }
 
     // ---------------------------------------------------------------- helpers

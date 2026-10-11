@@ -49,9 +49,10 @@ public class InstalledSoftwareService {
         this.clock = clock;
     }
 
-    /** Software of a computer lab, ordered by name. */
+    /** Software of a computer lab, ordered by name. 404 when the space is not a computer lab. */
     @Transactional(readOnly = true)
     public List<InstalledSoftwareResponse> listByLab(UUID computerLabId) {
+        findLab(computerLabId);
         return software.findByComputerLabSpaceIdOrderByNameAsc(computerLabId).stream()
                 .map(InstalledSoftwareService::response)
                 .toList();
@@ -61,8 +62,7 @@ public class InstalledSoftwareService {
     @Transactional
     public InstalledSoftwareResponse register(SpaceActor actor, UUID computerLabId,
                                               InstalledSoftwareRequest request) {
-        ComputerLab lab = computerLabs.findById(computerLabId)
-                .orElseThrow(() -> new ResourceNotFoundException("O espaço não é laboratório de informática."));
+        ComputerLab lab = findLab(computerLabId);
         Space space = findSpace(computerLabId);
         requireOwnCenter(actor, space.getAcademicCenterId());
         if (!space.isActive()) {
@@ -76,10 +76,15 @@ public class InstalledSoftwareService {
         return response(saved);
     }
 
-    /** Changes the data and the subjects of a software of the collaborator's own CA (RF027, RN015). */
+    /**
+     * Changes the data and the subjects of a software of the collaborator's own CA (RF027, RN015).
+     * A software of another lab than the one in the route is not found, like an unknown one.
+     */
     @Transactional
-    public InstalledSoftwareResponse update(SpaceActor actor, UUID softwareId, InstalledSoftwareRequest request) {
+    public InstalledSoftwareResponse update(SpaceActor actor, UUID computerLabId, UUID softwareId,
+                                            InstalledSoftwareRequest request) {
         InstalledSoftware installed = software.findById(softwareId)
+                .filter(found -> found.getComputerLab().getSpaceId().equals(computerLabId))
                 .orElseThrow(() -> new ResourceNotFoundException("Software não encontrado."));
         Space space = findSpace(installed.getComputerLab().getSpaceId());
         requireOwnCenter(actor, space.getAcademicCenterId());
@@ -93,6 +98,11 @@ public class InstalledSoftwareService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private ComputerLab findLab(UUID computerLabId) {
+        return computerLabs.findById(computerLabId)
+                .orElseThrow(() -> new ResourceNotFoundException("O espaço não é laboratório de informática."));
+    }
 
     private Space findSpace(UUID spaceId) {
         return spaces.findById(spaceId)
