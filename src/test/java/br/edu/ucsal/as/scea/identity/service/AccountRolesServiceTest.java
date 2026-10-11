@@ -14,7 +14,7 @@ import br.edu.ucsal.as.scea.identity.persistence.AccountStatus;
 import br.edu.ucsal.as.scea.identity.persistence.Role;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
-import br.edu.ucsal.as.scea.identity.service.dto.AccountRolesResponse;
+import br.edu.ucsal.as.scea.identity.service.dto.AccountResponse;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
@@ -76,7 +76,7 @@ class AccountRolesServiceTest {
     void grantsCollaboratorToAProfessorAndAuditsBeforeAndAfter() {
         UserAccount account = professorAccount();
 
-        AccountRolesResponse response = service.grant(administrator, account.getId(), Role.COLLABORATOR);
+        AccountResponse response = service.grant(administrator, account.getId(), Role.COLLABORATOR);
 
         assertEquals(List.of(Role.COLLABORATOR, Role.USER), response.roles());
         assertEquals("ana@ucsal.br", response.login());
@@ -143,7 +143,7 @@ class AccountRolesServiceTest {
         UserAccount account = professorAccount();
         account.grant(Role.COLLABORATOR);
 
-        AccountRolesResponse response = service.revoke(administrator, account.getId(), Role.COLLABORATOR);
+        AccountResponse response = service.revoke(administrator, account.getId(), Role.COLLABORATOR);
 
         assertEquals(List.of(Role.USER), response.roles());
         // The tokens already issued still carry the profile: they stop working at once (IDA-04).
@@ -197,7 +197,7 @@ class AccountRolesServiceTest {
                 .thenReturn(List.of(professor, other));
         when(accounts.countByRolesContainingAndStatus(Role.ADMIN, AccountStatus.ACTIVE)).thenReturn(2L);
 
-        AccountRolesResponse response = service.revoke(administrator, professor.getId(), Role.ADMIN);
+        AccountResponse response = service.revoke(administrator, professor.getId(), Role.ADMIN);
 
         assertEquals(List.of(Role.USER), response.roles());
         assertEquals(1, professor.getTokenVersion());
@@ -250,5 +250,35 @@ class AccountRolesServiceTest {
                 () -> service.revoke(administrator, unknown, Role.COLLABORATOR));
         verify(accounts, never()).saveAndFlush(any());
         verifyNoInteractions(events);
+    }
+
+    // ---------------------------------------------------------------- get (EST-11)
+
+    @Test
+    void getShowsTheProfilesAndThatTheInvitationIsStillPending() {
+        UserAccount account = professorAccount();
+        account.grant(Role.COLLABORATOR);
+
+        AccountResponse response = service.get(account.getId());
+
+        assertEquals(new AccountResponse(account.getId(), "ana@ucsal.br", true,
+                List.of(Role.COLLABORATOR, Role.USER), false), response);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void getShowsThatThePasswordWasDefined() {
+        // D25: with a password, the screen offers the reset link instead of the invitation.
+        UserAccount admin = initialAdmin();
+
+        assertEquals(true, service.get(admin.getId()).passwordDefined());
+    }
+
+    @Test
+    void getOfAnUnknownAccountIs404() {
+        UUID unknown = UUID.randomUUID();
+        when(accounts.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.get(unknown));
     }
 }

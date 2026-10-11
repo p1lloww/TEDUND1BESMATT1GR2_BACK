@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
 import br.edu.ucsal.as.scea.identity.persistence.PasswordTokenPurpose;
+import br.edu.ucsal.as.scea.identity.persistence.ProfessorAccountId;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccount;
 import br.edu.ucsal.as.scea.identity.persistence.UserAccountRepository;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
@@ -12,7 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /**
@@ -78,6 +82,16 @@ class AccountsApiImpl implements AccountsApi {
     @Transactional(readOnly = true)
     public Optional<UUID> findProfessorId(UUID accountId) {
         return accounts.findById(accountId).flatMap(UserAccount::getProfessorId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> findAccountIds(Collection<UUID> professorIds) {
+        if (professorIds.isEmpty()) {
+            return Map.of();
+        }
+        return accounts.findAccountIdsByProfessorIdIn(professorIds).stream()
+                .collect(Collectors.toMap(ProfessorAccountId::professorId, ProfessorAccountId::accountId));
     }
 
     private UserAccount findByProfessor(UUID professorId) {

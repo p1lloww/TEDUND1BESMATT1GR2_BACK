@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.identity.api;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,4 +43,12 @@ public interface AccountsApi {
      * @return empty when the account does not exist or has no professor, like the initial administrator
      */
     Optional<UUID> findProfessorId(UUID accountId);
+
+    /**
+     * Access accounts of the professors, in one query (EST-11). Academic Structure shows the id in
+     * the professor data, so the administrator screen can call the account routes (RF019, D25).
+     *
+     * @return professor id → account id; a professor without account is left out
+     */
+    Map<UUID, UUID> findAccountIds(Collection<UUID> professorIds);
 }

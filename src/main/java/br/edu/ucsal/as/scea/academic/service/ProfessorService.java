@@ -22,6 +22,7 @@ import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +32,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Use cases of the professor (EST-04, DOC-01).
@@ -71,10 +74,13 @@ public class ProfessorService {
     @Transactional(readOnly = true)
     public PageResponse<ProfessorResponse> search(String name, String registrationNumber, UUID centerId,
                                                   RegistrationStatus status, int page, int size) {
-        return PageResponse.of(
-                professors.findAll(ProfessorSpecifications.filter(name, registrationNumber, centerId, status),
-                        Paging.of(page, size, "fullName")),
-                ProfessorService::response);
+        Page<Professor> found = professors.findAll(
+                ProfessorSpecifications.filter(name, registrationNumber, centerId, status),
+                Paging.of(page, size, "fullName"));
+        // The accounts of the whole page in one query, not one per professor (EST-11).
+        Map<UUID, UUID> accountIds = accounts.findAccountIds(
+                found.getContent().stream().map(Professor::getId).collect(Collectors.toSet()));
+        return PageResponse.of(found, professor -> response(professor, accountIds.get(professor.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -103,7 +109,8 @@ public class ProfessorService {
                 new CreateAccountCommand(professor.getId(), professor.getEmail()));
 
         publish(administratorId, OperationType.CREATE, professor.getId(), Map.of(), values(professor));
-        return new CreatedProfessorResponse(response(professor), account.accountId(), professor.getEmail());
+        return new CreatedProfessorResponse(response(professor, account.accountId()), account.accountId(),
+                professor.getEmail());
     }
 
     /**
@@ -181,13 +188,18 @@ public class ProfessorService {
         return LocalDate.now(clock);
     }
 
-    private static ProfessorResponse response(Professor professor) {
+    /** Response with the id of the account, from Identity (D16, EST-11). */
+    private ProfessorResponse response(Professor professor) {
+        return response(professor, accounts.findAccountIds(Set.of(professor.getId())).get(professor.getId()));
+    }
+
+    private static ProfessorResponse response(Professor professor, UUID accountId) {
         List<ProfessorStatusResponse> history = professor.getStatusHistory().stream()
                 .map(entry -> new ProfessorStatusResponse(entry.getId(), entry.getStatus(), entry.getReason(),
                         entry.getChangedAt(), entry.getChangedByAccountId()))
                 .toList();
         AcademicCenter center = professor.getCenter();
-        return new ProfessorResponse(professor.getId(), center.getId(), center.getName(),
+        return new ProfessorResponse(professor.getId(), accountId, center.getId(), center.getName(),
                 professor.getRegistrationNumber(), professor.getFullName(), professor.getEmail(),
                 professor.getPhone(), professor.getRegisteredAt(), professor.getStatus(), history);
     }
