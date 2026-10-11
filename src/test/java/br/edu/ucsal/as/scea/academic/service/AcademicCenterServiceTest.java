@@ -1,5 +1,10 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
 import br.edu.ucsal.as.scea.academic.api.CenterSpacesQuery;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
@@ -220,23 +225,22 @@ class AcademicCenterServiceTest {
     // ---------------------------------------------------------------- search
 
     @Test
-    void searchPicksTheQueryByTheFiltersGiven() {
+    void searchAnswersThePageWithItsCountsAndOrdersByNameThenId() {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
-        when(centers.findAllByOrderByNameAsc()).thenReturn(List.of(ccet));
-        when(centers.findByStatusOrderByNameAsc(RegistrationStatus.ACTIVE)).thenReturn(List.of(ccet));
-        when(centers.findByInstitutionIdOrderByNameAsc(ucsal.getId())).thenReturn(List.of(ccet));
-        when(centers.findByInstitutionIdAndStatusOrderByNameAsc(ucsal.getId(), RegistrationStatus.INACTIVE))
-                .thenReturn(List.of());
+        when(centers.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(ccet), PageRequest.of(1, 10), 11));
 
-        assertThat(service.search(null, null)).extracting(AcademicCenterResponse::name).containsExactly("CCET");
-        assertThat(service.search(null, RegistrationStatus.ACTIVE)).hasSize(1);
-        assertThat(service.search(ucsal.getId(), null)).hasSize(1);
-        assertThat(service.search(ucsal.getId(), RegistrationStatus.INACTIVE)).isEmpty();
+        PageResponse<AcademicCenterResponse> page = service.search("cc", ucsal.getId(), RegistrationStatus.ACTIVE, 1, 10);
 
-        verify(centers).findAllByOrderByNameAsc();
-        verify(centers).findByStatusOrderByNameAsc(RegistrationStatus.ACTIVE);
-        verify(centers).findByInstitutionIdOrderByNameAsc(ucsal.getId());
-        verify(centers).findByInstitutionIdAndStatusOrderByNameAsc(ucsal.getId(), RegistrationStatus.INACTIVE);
+        assertThat(page.content()).extracting(AcademicCenterResponse::name).containsExactly("CCET");
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(10);
+        assertThat(page.totalElements()).isEqualTo(11);
+        assertThat(page.totalPages()).isEqualTo(2);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(centers).findAll(any(Specification.class), pageable.capture());
+        assertThat(pageable.getValue().getSort().stream().map(order -> order.getProperty()).toList())
+                .containsExactly("name", "id");
     }
 
     // ---------------------------------------------------------------- coordinator (RN004, D19)

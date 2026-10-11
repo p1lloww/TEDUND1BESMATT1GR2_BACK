@@ -1,5 +1,8 @@
 package br.edu.ucsal.as.scea.academic.service;
 
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
+import br.edu.ucsal.as.scea.shared.persistence.Paging;
+import br.edu.ucsal.as.scea.academic.persistence.InstitutionSpecifications;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenter;
 import br.edu.ucsal.as.scea.academic.persistence.AcademicCenterRepository;
 import br.edu.ucsal.as.scea.academic.persistence.Institution;
@@ -67,19 +70,21 @@ public class InstitutionService {
 
     // ---------------------------------------------------------------- queries
 
-    /** Lists the IES ordered by acronym, optionally filtered by status. */
+    /**
+     * Lists the IES with the filters of RF020 (name, acronym and status, all optional), page by page,
+     * ordered by acronym (EST-05).
+     */
     @Transactional(readOnly = true)
-    public List<InstitutionSummaryResponse> search(RegistrationStatus status) {
-        List<Institution> found = status == null
-                ? institutions.findAllByOrderByAcronymAsc()
-                : institutions.findByStatusOrderByAcronymAsc(status);
-        return found.stream()
-                .map(institution -> new InstitutionSummaryResponse(
+    public PageResponse<InstitutionSummaryResponse> search(String name, String acronym, RegistrationStatus status,
+                                                           int page, int size) {
+        return PageResponse.of(
+                institutions.findAll(InstitutionSpecifications.filter(name, acronym, status),
+                        Paging.of(page, size, "acronym")),
+                institution -> new InstitutionSummaryResponse(
                         institution.getId(), institution.getAcronym(), institution.getName(),
                         institution.getCentralEmail(), institution.getCentralPhone(),
                         institution.getRegisteredAt(), institution.getStatus(),
-                        institution.currentRector().map(Rector::getName).orElse(null)))
-                .toList();
+                        institution.currentRector().map(Rector::getName).orElse(null)));
     }
 
     @Transactional(readOnly = true)

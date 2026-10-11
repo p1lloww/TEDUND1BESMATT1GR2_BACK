@@ -1,8 +1,10 @@
 package br.edu.ucsal.as.scea.identity.controller;
 
 import br.edu.ucsal.as.scea.identity.service.AuthService;
+import br.edu.ucsal.as.scea.identity.service.PasswordResetService;
 import br.edu.ucsal.as.scea.identity.service.PasswordTokenService;
 import br.edu.ucsal.as.scea.identity.service.dto.DefinePasswordRequest;
+import br.edu.ucsal.as.scea.identity.service.dto.ForgotPasswordRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginRequest;
 import br.edu.ucsal.as.scea.identity.service.dto.LoginResponse;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
@@ -23,8 +25,8 @@ import java.util.UUID;
 
 /**
  * Login (IDA-02, RF001), logout (IDA-04, RF003) and definition of the password through the e-mail
- * link (IDA-07, RF048). The login and the password definition are the only routes open without a
- * token (RNF011); the logout needs the token it ends.
+ * link (IDA-07, RF048) and "forgot my password" (IDA-09, RF050). Login, password definition and
+ * forgot password are the only routes open without a token (RNF011); the logout needs the token it ends.
  *
  * <p>Only translates HTTP to the services: the checks are in {@link AuthService} and
  * {@link PasswordTokenService} (RNF022).
@@ -36,10 +38,12 @@ public class AuthController {
 
     private final AuthService service;
     private final PasswordTokenService passwordTokens;
+    private final PasswordResetService passwordResets;
 
-    public AuthController(AuthService service, PasswordTokenService passwordTokens) {
+    public AuthController(AuthService service, PasswordTokenService passwordTokens, PasswordResetService passwordResets) {
         this.service = service;
         this.passwordTokens = passwordTokens;
+        this.passwordResets = passwordResets;
     }
 
     @PostMapping("/login")
@@ -69,5 +73,16 @@ public class AuthController {
     @Operation(summary = "Define a senha pelo token do link de convite ou de redefinição enviado por e-mail")
     public void definePassword(@Valid @RequestBody DefinePasswordRequest request) {
         passwordTokens.definePassword(request);
+    }
+
+    /**
+     * "Forgot my password" (RF050, D25). Open without a token and always 204, whether or not the
+     * e-mail has an account, so the answer does not reveal who is registered.
+     */
+    @PostMapping("/password/forgot")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Pede o link de redefinição de senha; a resposta é a mesma exista ou não conta para o e-mail")
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResets.forgotPassword(request);
     }
 }
