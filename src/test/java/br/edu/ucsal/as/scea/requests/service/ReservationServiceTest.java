@@ -5,6 +5,7 @@ import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.requests.persistence.Reservation;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
+import br.edu.ucsal.as.scea.requests.service.dto.AvailabilityResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
@@ -401,6 +402,62 @@ class ReservationServiceTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage(ReservationService.NO_CENTER);
         verifyNoInteractions(spaces, reservations);
+    }
+
+    // ---------------------------------------------------------------- availability (SOL-08, RF038, RN020, RN030)
+
+    @Test
+    void periodThatOnlyTouchesAnApprovedReservationIsAvailable() {
+        approved(LocalTime.of(7, 0), LocalTime.of(9, 30));
+
+        AvailabilityResponse response = service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(9, 30), LocalTime.of(11, 0));
+
+        assertThat(response.available()).isTrue();
+        assertThat(response.spaceId()).isEqualTo(SPACE_ID);
+        assertThat(response.date()).isEqualTo(TODAY.plusDays(2));
+    }
+
+    @Test
+    void periodOverlappingAnApprovedReservationIsUnavailable() {
+        approved(LocalTime.of(7, 0), LocalTime.of(9, 30));
+
+        AvailabilityResponse response = service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(9, 0), LocalTime.of(10, 0));
+
+        assertThat(response.available()).isFalse();
+    }
+
+    @Test
+    void availabilityIsRestrictedToActiveSpacesOfTheUsersInstitution() {
+        when(academic.findCenterInstitutionId(OTHER_CENTER_ID)).thenReturn(Optional.of(PUC_RIO));
+
+        assertThatThrownBy(() -> service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(7, 0), LocalTime.of(9, 0)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_INSTITUTION);
+
+        when(academic.findCenterInstitutionId(OTHER_CENTER_ID)).thenReturn(Optional.of(UCSAL));
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, false)));
+        assertThatThrownBy(() -> service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(7, 0), LocalTime.of(9, 0)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("inativo");
+        verify(reservations, never()).findBySpaceIdAndUsageDateAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void availabilityRequiresAnActiveProfessorAndAValidTimeRange() {
+        assertThatThrownBy(() -> service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(9, 0), LocalTime.of(9, 0)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A hora final deve ser posterior à hora inicial.");
+
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.availability(ACCOUNT_ID, SPACE_ID, TODAY.plusDays(2),
+                LocalTime.of(7, 0), LocalTime.of(9, 0)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_PROFESSOR);
     }
 
     // ---------------------------------------------------------------- approval (SOL-05, RF031, RN019)
