@@ -206,7 +206,7 @@ namespace requests {
     +approve(UUID reviewerId) void
     +reject(UUID reviewerId, String justification) void
     +cancel(UUID requesterId) void
-    +markInstalled() void
+    +install() void
   }
 
   class SoftwareRequestItem {
@@ -228,7 +228,7 @@ namespace requests {
   class SoftwareRequestService {
     <<service>>
     +create(SoftwareRequestInput request) SoftwareRequestResponse
-    +markInstalled(UUID softwareRequestId) void
+    +install(UUID softwareRequestId) void
   }
 
   class SpaceReservationsQueryImpl {

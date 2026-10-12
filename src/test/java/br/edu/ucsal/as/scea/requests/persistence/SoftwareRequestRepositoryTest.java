@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -69,6 +70,28 @@ class SoftwareRequestRepositoryTest {
                 SELECT software_name FROM requests_software_request_item
                  WHERE software_request_id = ?""", String.class, request.getId()))
                 .containsExactly("PostgreSQL");
+    }
+
+    @Test
+    void findsOnlyPendingRequestsOfTheGivenLaboratories() {
+        UUID firstLab = UUID.randomUUID();
+        UUID secondLab = UUID.randomUUID();
+        UUID outsideLab = UUID.randomUUID();
+        UUID author = UUID.randomUUID();
+        UUID center = UUID.randomUUID();
+        SoftwareRequest first = requests.saveAndFlush(SoftwareRequest.create(firstLab, author, center,
+                LocalDate.of(2026, 10, 10), List.of(item("VS Code", LicenseType.FREE))));
+        SoftwareRequest approved = SoftwareRequest.create(secondLab, author, center,
+                LocalDate.of(2026, 10, 11), List.of(item("IntelliJ", LicenseType.PROPRIETARY)));
+        approved.approve(UUID.randomUUID(), java.time.Instant.parse("2026-10-12T10:00:00Z"));
+        requests.saveAndFlush(approved);
+        requests.saveAndFlush(SoftwareRequest.create(outsideLab, author, center,
+                LocalDate.of(2026, 10, 9), List.of(item("PostgreSQL", LicenseType.FREE))));
+
+        var page = requests.findByStatusAndComputerLabIdIn(SoftwareRequestStatus.PENDING,
+                List.of(firstLab, secondLab), PageRequest.of(0, 20));
+
+        assertThat(page.getContent()).extracting(SoftwareRequest::getId).containsExactly(first.getId());
     }
 
     private static SoftwareRequestItem item(String name, LicenseType licenseType) {

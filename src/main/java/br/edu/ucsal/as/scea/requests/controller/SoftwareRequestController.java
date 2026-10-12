@@ -4,25 +4,30 @@ import br.edu.ucsal.as.scea.requests.service.SoftwareRequestService;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** HTTP endpoints used by the author of a software installation request (SOL-09). */
+/** HTTP endpoints used by the author and by the collaborator who handles the request (SOL-09, SOL-10). */
 @RestController
 @PreAuthorize(AccessProfiles.USER)
 @RequestMapping("/software-requests")
@@ -42,6 +47,30 @@ public class SoftwareRequestController {
     public SoftwareRequestResponse create(@AuthenticationPrincipal Jwt token,
                                           @Valid @RequestBody SoftwareRequestInput request) {
         return service.create(UUID.fromString(token.getSubject()), request);
+    }
+
+    @GetMapping("/pending")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Lista solicitações de software pendentes dos laboratórios do CA do colaborador")
+    public PageResponse<SoftwareRequestResponse> listPending(
+            @AuthenticationPrincipal Jwt token,
+            @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+            @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE) @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.listPending(UUID.fromString(token.getSubject()), page, size);
+    }
+
+    @PatchMapping("/{id}/approve")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Aprova uma solicitação Pendente de um laboratório do CA do colaborador")
+    public SoftwareRequestResponse approve(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.approve(UUID.fromString(token.getSubject()), id);
+    }
+
+    @PatchMapping("/{id}/install")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Registra a conclusão de uma solicitação Aprovada e inclui os itens no inventário")
+    public SoftwareRequestResponse install(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.install(UUID.fromString(token.getSubject()), id);
     }
 
     @PutMapping("/{id}")

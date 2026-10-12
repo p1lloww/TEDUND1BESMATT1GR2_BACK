@@ -4,6 +4,8 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,4 +25,9 @@ public interface SoftwareRequestRepository extends JpaRepository<SoftwareRequest
 
     /** Every request of the professor, of any status (RF042, SOL-04). */
     List<SoftwareRequest> findByRequesterProfessorId(UUID requesterProfessorId);
+
+    /** Requests with the status for any of the laboratories of the collaborator's CA (RF033, RN015). */
+    Page<SoftwareRequest> findByStatusAndComputerLabIdIn(SoftwareRequestStatus status,
+                                                         List<UUID> computerLabIds,
+                                                         Pageable pageable);
 }
