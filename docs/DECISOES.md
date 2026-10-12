@@ -338,7 +338,20 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Consequência:** a solicitação de instalação de software não tem data de uso, então a decisão vale só para a reserva. Documento de Requisitos sem mudança de texto (RN017, RF040).
 - **Situação:** fechada.
 
+## D36 — Concorrência na aprovação de reserva: trava da solicitação e trava por espaço e data
+- **Origem:** SOL-05 (PR #123), revisão em 12/10/2026. O RNF025 exige controle transacional e de concorrência na aprovação, sem dizer como; o card citava "lock por espaço/data ou constraint de exclusão".
+- **Opções avaliadas:** (1) constraint de exclusão no banco (`EXCLUDE USING gist` sobre espaço, data e faixa de horário das reservas aprovadas); (2) travas dentro da transação da aprovação.
+- **Decisão (12/10/2026, Robson):** opção 2, com duas travas, as duas liberadas no commit ou no rollback.
+  - **Trava da solicitação** (`SELECT ... FOR UPDATE`, `ReservationRepository.findByIdForUpdate`): toda operação que muda uma solicitação de reserva lê a linha com essa trava. Vale para aprovar e também para **editar e cancelar** (RF040, RF041); as próximas (reprovar, confirmar liberação) seguem a mesma regra. Quem chega depois espera, enxerga o status que o primeiro deixou e é recusado pela entidade (RN022, RN024).
+  - **Trava do par espaço e data** (`pg_advisory_xact_lock`, com chave derivada do espaço e da data): duas aprovações do mesmo espaço e dia rodam uma depois da outra, e a segunda já enxerga a primeira aprovada (RN019). A trava de linha sozinha não cobre esse caso: quando ainda não existe reserva aprovada no dia, não há linha para travar.
+- **Por que não a constraint de exclusão:** misturar igualdade (espaço, data) com faixa de horário exige a extensão `btree_gist`, que precisa de superusuário para ser criada; o usuário do back-end não é superusuário (`docker/postgres/init/01-create-app-user.sh`) e as migrations rodam com ele.
+- **Exemplo do que a trava da solicitação evita:** o colaborador aprova e, no mesmo instante, o docente cancela. Sem a trava no cancelamento, os dois recebiam sucesso e a reserva ficava Cancelada depois de aprovada, com um registro de aprovação na auditoria. Com a trava, o cancelamento espera, vê "Aprovada" e é recusado (422).
+- **Custo aceito:** não há uma segunda barreira no banco contra sobreposição; a garantia está no service, e o `ReservationApprovalConcurrencyTest` a prova no PostgreSQL real (duas aprovações sobrepostas, cancelamento e edição durante a aprovação). Duas chaves de trava iguais para pares diferentes (colisão do hash, rara) só fazem uma aprovação esperar a outra; nunca dão resposta errada.
+- **Documento:** RNF025, RN019, RN020, RN022, RN024. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).
 - **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
 - **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.
 - **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
