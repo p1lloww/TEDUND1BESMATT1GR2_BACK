@@ -51,6 +51,7 @@ namespace academic.service {
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
     +findActiveAccountCenterId(UUID accountId) Optional~UUID~
     +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
+    +findProfessors(Collection~UUID~ professorIds) Map~UUID, ProfessorSummary~
   }
 }
 
@@ -61,6 +62,7 @@ namespace academic.api {
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
     +findActiveAccountCenterId(UUID accountId) Optional~UUID~
     +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
+    +findProfessors(Collection~UUID~ professorIds) Map~UUID, ProfessorSummary~
   }
   class CenterSpacesQuery {
     <<interface>>

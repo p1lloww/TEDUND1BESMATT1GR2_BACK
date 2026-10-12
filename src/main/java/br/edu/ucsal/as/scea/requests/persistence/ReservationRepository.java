@@ -20,8 +20,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     Page<Reservation> findByStatusAndSpaceIdIn(ReservationStatus status, Collection<UUID> spaceIds, Pageable pageable);
 
     /**
-     * The request, locked for writing until the end of the transaction (SOL-05): two collaborators
-     * reviewing it at the same time, or the author cancelling it meanwhile, run one after the other.
+     * The request, locked for writing until the end of the transaction (SOL-05, D36): two collaborators
+     * reviewing it at the same time, or the author editing or cancelling it meanwhile, run one after the
+     * other. Every use case that changes a request reads it through here, never through {@code findById}.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Reservation r where r.id = :id")
