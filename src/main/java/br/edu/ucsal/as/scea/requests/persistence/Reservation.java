@@ -143,7 +143,7 @@ public class Reservation {
     /**
      * Changes the space, the date and the times of a PENDING request of the author (RF040, RN022).
      * RN017 is checked again; the date of use cannot be before today, since a request edited today
-     * is a request for today on. The service checks the new space (RN018, RN030).
+     * is a request for today on (D35). The service checks the new space (RN018, RN030).
      *
      * @param authorProfessorId professor of the logged-in account
      * @param today             today, in the time zone of the institution

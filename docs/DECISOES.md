@@ -328,7 +328,18 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Consequência:** D25 detalhada neste ponto ("Esqueci minha senha"). Documento de Requisitos sem mudança de texto (RF050, RN026, RN029).
 - **Situação:** fechada.
 
+## D35 — RN017 na edição da reserva: a data de uso conta a partir do dia da edição
+- **Origem:** SOL-03 (PR #121), revisão em 12/10/2026. A RN017 diz que a data de uso não pode ser anterior à **data da solicitação**. No cadastro, a data da solicitação é o próprio dia, então a regra equivale a "de hoje em diante". Na edição (RF040) as duas datas se separam: a data da solicitação continua sendo a do cadastro, e a regra, lida ao pé da letra, deixaria remarcar a reserva para um dia que já passou.
+- **Exemplo:** pedido feito em 01/10 para 13/10. Em 05/10 o docente tenta mudar a data de uso para 03/10. Pela letra da RN017 passaria (03/10 é depois de 01/10), mas é uma reserva para o passado.
+- **Opções avaliadas:** (1) na edição, comparar com o dia da edição; (2) seguir a letra e comparar com a data da solicitação original.
+- **Decisão (12/10/2026, Robson):** opção 1. Na edição, a data de uso não pode ser anterior ao dia em que a edição é feita. A data da solicitação não muda com a edição (D06). O cadastro (RF039) segue como estava.
+- **Onde fica a regra:** na entidade `Reservation` (`reschedule`), como as demais regras de data (D24). O `CHECK` do banco (`usage_date >= request_date`) continua válido, porque o dia da edição nunca é anterior à data da solicitação.
+- **O que não muda:** o horário já passado no mesmo dia continua aceito, no cadastro e na edição; a RN017 trata só da data. O cancelamento não olha a data de uso.
+- **Consequência:** a solicitação de instalação de software não tem data de uso, então a decisão vale só para a reserva. Documento de Requisitos sem mudança de texto (RN017, RF040).
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
 - **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.
 - **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
 - **11/10/2026 — D33 nova:** caixa web do Mailpit publicada em `127.0.0.1:8025` também no modo entrega; SMTP sem porta no arquivo base (GES-09).
