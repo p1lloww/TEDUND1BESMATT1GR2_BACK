@@ -6,6 +6,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.SoftwareItemResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -122,6 +124,40 @@ class SoftwareRequestControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void collaboratorListsApprovesAndCompletesSoftwareRequests() throws Exception {
+        when(service.listPending(ACCOUNT, 0, 20))
+                .thenReturn(new PageResponse<>(List.of(response(SoftwareRequestStatus.PENDING)), 0, 20, 1, 1));
+        when(service.approve(ACCOUNT, REQUEST_ID)).thenReturn(response(SoftwareRequestStatus.APPROVED));
+        when(service.install(ACCOUNT, REQUEST_ID)).thenReturn(response(SoftwareRequestStatus.INSTALLED));
+
+        mvc.perform(get("/software-requests/pending").with(collaborator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"));
+        mvc.perform(patch("/software-requests/{id}/approve", REQUEST_ID).with(collaborator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+        mvc.perform(patch("/software-requests/{id}/install", REQUEST_ID).with(collaborator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INSTALLED"));
+
+        verify(service).listPending(ACCOUNT, 0, 20);
+        verify(service).approve(ACCOUNT, REQUEST_ID);
+        verify(service).install(ACCOUNT, REQUEST_ID);
+    }
+
+    @Test
+    void collaboratorEndpointsRejectUserAndInvalidPageSize() throws Exception {
+        mvc.perform(get("/software-requests/pending").with(user())).andExpect(status().isForbidden());
+        mvc.perform(get("/software-requests/pending").with(collaborator()).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch("/software-requests/{id}/approve", REQUEST_ID).with(user()))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/software-requests/{id}/install", REQUEST_ID).with(user()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
     private static RequestPostProcessor user() {
         return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
                 .authorities(new SimpleGrantedAuthority("ROLE_USER"));
@@ -130,6 +166,11 @@ class SoftwareRequestControllerTest {
     private static RequestPostProcessor admin() {
         return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
                 .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
+    private static RequestPostProcessor collaborator() {
+        return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_COLLABORATOR"));
     }
 
     private static SoftwareRequestResponse response(SoftwareRequestStatus status) {

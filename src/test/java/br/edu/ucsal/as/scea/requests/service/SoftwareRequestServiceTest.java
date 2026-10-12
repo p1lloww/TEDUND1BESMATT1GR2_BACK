@@ -13,6 +13,7 @@ import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.spaces.api.LicenseType;
+import br.edu.ucsal.as.scea.spaces.api.NewInstalledSoftware;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
 import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
@@ -25,6 +26,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -32,13 +35,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,6 +57,7 @@ class SoftwareRequestServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-12T13:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 12);
     private static final UUID ACCOUNT = UUID.randomUUID();
+    private static final UUID REVIEWER_ACCOUNT = UUID.randomUUID();
     private static final UUID PROFESSOR = UUID.randomUUID();
     private static final UUID OTHER_PROFESSOR = UUID.randomUUID();
     private static final UUID CENTER = UUID.randomUUID();
@@ -60,6 +68,8 @@ class SoftwareRequestServiceTest {
 
     private static final ProfessorSummary AUTHOR =
             new ProfessorSummary(PROFESSOR, "Ana Souza", CENTER, "CCET", INSTITUTION);
+    private static final ProfessorSummary REVIEWER =
+            new ProfessorSummary(UUID.randomUUID(), "Bruno Lima", LAB_CENTER, "Engenharia", INSTITUTION);
 
     @Mock
     private SoftwareRequestRepository requests;
@@ -77,6 +87,9 @@ class SoftwareRequestServiceTest {
         service = new SoftwareRequestService(requests, academic, spaces, events,
                 Clock.fixed(NOW, ZoneId.of("America/Bahia")));
         when(academic.findActiveAccountProfessor(ACCOUNT)).thenReturn(Optional.of(AUTHOR));
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(REVIEWER));
+        when(academic.findActiveAccountCenterId(REVIEWER_ACCOUNT)).thenReturn(Optional.of(LAB_CENTER));
+        when(academic.findProfessors(Set.of(PROFESSOR))).thenReturn(Map.of(PROFESSOR, AUTHOR));
         when(spaces.findSpace(LAB)).thenReturn(Optional.of(lab(true, true)));
         when(academic.findCenterInstitutionId(LAB_CENTER)).thenReturn(Optional.of(INSTITUTION));
         when(requests.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
@@ -180,6 +193,84 @@ class SoftwareRequestServiceTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Aprovada");
         verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void listsOnlyPendingRequestsOfTheCollaboratorsCenter() {
+        SoftwareRequest request = existing(PROFESSOR);
+        when(spaces.findSpaceIdsOfCenter(LAB_CENTER)).thenReturn(List.of(LAB));
+        when(requests.findByStatusAndComputerLabIdIn(eq(SoftwareRequestStatus.PENDING),
+                eq(List.of(LAB)), any())).thenReturn(new PageImpl<>(List.of(request), PageRequest.of(0, 20), 1));
+
+        var page = service.listPending(REVIEWER_ACCOUNT, 0, 20);
+
+        assertThat(page.content()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(REQUEST_ID);
+            assertThat(item.requesterName()).isEqualTo("Ana Souza");
+            assertThat(item.status()).isEqualTo(SoftwareRequestStatus.PENDING);
+        });
+        assertThat(page.totalElements()).isOne();
+    }
+
+    @Test
+    void collaboratorApprovesPendingRequestOfOwnCenterAndAuditsIt() {
+        SoftwareRequest request = existing(PROFESSOR);
+
+        SoftwareRequestResponse response = service.approve(REVIEWER_ACCOUNT, REQUEST_ID);
+
+        assertThat(response.status()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        assertThat(request.getReviewedByProfessorId()).isEqualTo(REVIEWER.professorId());
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.APPROVE);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "APPROVED")
+                .containsEntry("reviewedByProfessorId", REVIEWER.professorId().toString());
+    }
+
+    @Test
+    void collaboratorCannotApproveRequestOfAnotherCenter() {
+        existing(PROFESSOR);
+        when(spaces.findSpace(LAB)).thenReturn(Optional.of(
+                new SpaceSummary(LAB, UUID.randomUUID(), SpaceType.LABORATORY, true, true)));
+
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, REQUEST_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(SoftwareRequestService.OTHER_CENTER);
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void completingApprovedRequestInstallsEveryItemInTheInventory() {
+        SoftwareRequest request = SoftwareRequest.create(LAB, PROFESSOR, CENTER, TODAY, List.of(
+                SoftwareRequestItem.create("VS Code", "https://example.com/vscode", LicenseType.FREE,
+                        "Programação"),
+                SoftwareRequestItem.create("IntelliJ", "https://example.com/intellij",
+                        LicenseType.PROPRIETARY, "Programação Java")));
+        ReflectionTestUtils.setField(request, "id", REQUEST_ID);
+        request.approve(REVIEWER.professorId(), NOW.minusSeconds(60));
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+
+        SoftwareRequestResponse response = service.install(REVIEWER_ACCOUNT, REQUEST_ID);
+
+        assertThat(response.status()).isEqualTo(SoftwareRequestStatus.INSTALLED);
+        assertThat(request.getInstalledAt()).isEqualTo(NOW);
+        ArgumentCaptor<NewInstalledSoftware> inventory = ArgumentCaptor.forClass(NewInstalledSoftware.class);
+        verify(spaces, times(2)).registerInstalledSoftware(eq(REVIEWER_ACCOUNT), eq(LAB), inventory.capture());
+        assertThat(inventory.getAllValues()).extracting(NewInstalledSoftware::name)
+                .containsExactly("VS Code", "IntelliJ");
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.newValues()).containsEntry("status", "INSTALLED");
+    }
+
+    @Test
+    void pendingRequestCannotBeMarkedInstalledOrAddedToInventory() {
+        existing(PROFESSOR);
+
+        assertThatThrownBy(() -> service.install(REVIEWER_ACCOUNT, REQUEST_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Instalada");
+        verify(spaces, never()).registerInstalledSoftware(any(), any(), any());
     }
 
     private SoftwareRequest existing(UUID professorId) {
