@@ -59,7 +59,7 @@ Não são utilizados relacionamentos JPA, chaves estrangeiras ou referências di
 
 As entidades seguem a D24 (06/10/2026): a entidade cuida do próprio estado, e o service cuida do que depende de outros registros ou de outros módulos.
 
-- **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe, como `approve`, `reject`, `cancel`, `confirmRelease` e `overlaps` em `Reservation`; `approve`, `reject`, `cancel` e `markInstalled` em `SoftwareRequest`; `deactivate` em `Professor`, `Space` e `UserAccount`.
+- **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe, como `approve`, `reject`, `cancel`, `confirmRelease` e `overlaps` em `Reservation`; `approve`, `reject`, `cancel` e `install` em `SoftwareRequest`; `deactivate` em `Professor`, `Space` e `UserAccount`.
 - **No service:** o que precisa de outros registros ou de outro módulo, como o conflito de horário (RN019), a verificação de que o espaço existe e está ativo, a criação da conta do docente (D15) e a publicação do `AuditEvent`.
 
 Isso não contraria a RNF022, porque a entidade também está no back-end. O DOC-05 mostra apenas as transições de status principais; a lista completa de métodos está nos DOC-01 a DOC-04.

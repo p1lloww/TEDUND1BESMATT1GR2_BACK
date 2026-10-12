@@ -23,8 +23,8 @@ namespace requests.service {
     +cancel(UUID softwareRequestId) void
     +approve(UUID softwareRequestId) void
     +reject(UUID softwareRequestId, String justification) void
-    +markInstalled(UUID softwareRequestId) void
-    +listPending() List~SoftwareRequestResponse~
+    +install(UUID softwareRequestId) void
+    +listPending(int page, int size) PageResponse~SoftwareRequestResponse~
   }
   class RequestReportService {
     <<service>>
@@ -77,7 +77,7 @@ namespace requests.persistence {
     +approve(UUID reviewerId) void
     +reject(UUID reviewerId, String justification) void
     +cancel(UUID requesterId) void
-    +markInstalled() void
+    +install() void
     +isPending() boolean
   }
   class SoftwareRequestItem {
@@ -154,6 +154,6 @@ SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
 note for Reservation "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → FINISHED (confirmação de liberação, RN023).<br>Edita e cancela só o autor, enquanto PENDING (RN022).<br>overlaps: início fechado e fim aberto (D02)"
 note for SoftwareRequest "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → INSTALLED. Independe de reserva (D03)"
 note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015)"
-note for SoftwareRequestService "markInstalled (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
+note for SoftwareRequestService "install (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
 note for RequestReportService "RF037 (colaborador) e RF047 (usuário),<br>filtrados por período; RF042 (minhas solicitações)"
 note for Request "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"
