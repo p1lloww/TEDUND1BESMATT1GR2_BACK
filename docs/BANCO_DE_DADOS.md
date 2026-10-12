@@ -140,7 +140,7 @@ Uma migration por módulo, em `db/migration/<módulo>/`:
 | `identity` | `user_account`, `user_account_role` |
 | `spaces` | `space`, `computer_type`, `computer_lab`, `installed_software`, `installed_software_subject` |
 | `requests` | `reservation`, `software_request`, `software_request_item` |
-| `audit` | `log` (somente inclusão: um gatilho bloqueia `UPDATE` e `DELETE`, D08) |
+| `audit` | `log` (somente inclusão, D08, AUD-02: o usuário do back não tem `UPDATE`, `DELETE` nem `TRUNCATE` na tabela, e gatilhos recusam os três para qualquer usuário) |
 
 Todas as tabelas levam o prefixo do módulo (`academic_center`, `identity_user_account`...).
 
