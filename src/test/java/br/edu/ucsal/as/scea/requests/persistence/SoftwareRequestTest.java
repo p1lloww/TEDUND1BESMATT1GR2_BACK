@@ -8,8 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 
 /** Life cycle of a software installation request as the entity applies it (RN021, RN024, D03, D11). */
 class SoftwareRequestTest {
@@ -18,7 +21,13 @@ class SoftwareRequestTest {
     private static final Instant NOW = Instant.parse("2026-10-06T12:00:00Z");
 
     private static SoftwareRequest pending() {
-        return SoftwareRequest.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 3, 1));
+        return SoftwareRequest.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                LocalDate.of(2026, 3, 1), List.of(item("IntelliJ IDEA")));
+    }
+
+    private static SoftwareRequestItem item(String name) {
+        return SoftwareRequestItem.create(name, "https://example.com/download", LicenseType.FREE,
+                "Aulas de programação");
     }
 
     private static SoftwareRequest approved() {
@@ -86,6 +95,31 @@ class SoftwareRequestTest {
         assertThrows(BusinessRuleException.class, request::cancel);
 
         assertEquals(SoftwareRequestStatus.APPROVED, request.getStatus());
+    }
+
+    @Test
+    void authorCanReplaceLabAndItemsWhilePending() {
+        SoftwareRequest request = pending();
+        UUID newLab = UUID.randomUUID();
+
+        request.update(newLab, List.of(item("PostgreSQL")));
+
+        assertEquals(newLab, request.getComputerLabId());
+        assertEquals("PostgreSQL", request.getItems().getFirst().getSoftwareName());
+    }
+
+    @Test
+    void approvedRequestCannotBeEdited() {
+        SoftwareRequest request = approved();
+
+        assertThrows(BusinessRuleException.class,
+                () -> request.update(UUID.randomUUID(), List.of(item("PostgreSQL"))));
+    }
+
+    @Test
+    void requestMustContainAtLeastOneSoftware() {
+        assertThrows(BusinessRuleException.class, () -> SoftwareRequest.create(UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 3, 1), List.of()));
     }
 
     @Test

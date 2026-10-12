@@ -8,10 +8,16 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+
+import static jakarta.persistence.CascadeType.ALL;
 
 /**
  * Request to install software in a computer lab (RF044, D03). It does not depend on any reservation (D03).
@@ -63,22 +69,35 @@ public class SoftwareRequest {
     @Column(name = "installed_at")
     private Instant installedAt;
 
+    @OneToMany(cascade = ALL, orphanRemoval = true)
+    @JoinColumn(name = "software_request_id", nullable = false, updatable = false)
+    private List<SoftwareRequestItem> items = new ArrayList<>();
+
     /** For JPA only. */
     protected SoftwareRequest() {}
 
-    private SoftwareRequest(
-            UUID computerLabId, UUID requesterProfessorId, UUID requesterCenterId, LocalDate requestDate) {
+    private SoftwareRequest(UUID computerLabId, UUID requesterProfessorId, UUID requesterCenterId,
+                            LocalDate requestDate, List<SoftwareRequestItem> items) {
         this.computerLabId = computerLabId;
         this.requesterProfessorId = requesterProfessorId;
         this.requesterCenterId = requesterCenterId;
         this.requestDate = requestDate;
         this.status = SoftwareRequestStatus.PENDING;
+        replaceItems(items);
     }
 
     /** A new request always starts as {@link SoftwareRequestStatus#PENDING}. */
-    public static SoftwareRequest create(
-            UUID computerLabId, UUID requesterProfessorId, UUID requesterCenterId, LocalDate requestDate) {
-        return new SoftwareRequest(computerLabId, requesterProfessorId, requesterCenterId, requestDate);
+    public static SoftwareRequest create(UUID computerLabId, UUID requesterProfessorId,
+                                         UUID requesterCenterId, LocalDate requestDate,
+                                         List<SoftwareRequestItem> items) {
+        return new SoftwareRequest(computerLabId, requesterProfessorId, requesterCenterId, requestDate, items);
+    }
+
+    /** Changes a request only while it is pending (RF045, RN022). */
+    public void update(UUID computerLabId, List<SoftwareRequestItem> items) {
+        requirePending();
+        this.computerLabId = computerLabId;
+        replaceItems(items);
     }
 
     /** PENDING -> APPROVED (RF034): the request goes on to the installation step. */
@@ -105,6 +124,24 @@ public class SoftwareRequest {
     public void cancel() {
         status.requireTransitionTo(SoftwareRequestStatus.CANCELED);
         this.status = SoftwareRequestStatus.CANCELED;
+    }
+
+    private void requirePending() {
+        if (status != SoftwareRequestStatus.PENDING) {
+            throw new BusinessRuleException("status",
+                    "Somente solicitações pendentes podem ser editadas.");
+        }
+    }
+
+    private void replaceItems(List<SoftwareRequestItem> newItems) {
+        if (newItems == null || newItems.isEmpty()) {
+            throw new BusinessRuleException("items", "Informe ao menos um software.");
+        }
+        if (newItems.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new BusinessRuleException("items", "Os softwares informados são inválidos.");
+        }
+        this.items.clear();
+        this.items.addAll(newItems);
     }
 
     /** APPROVED -> INSTALLED (RF036, D03). */
@@ -152,5 +189,9 @@ public class SoftwareRequest {
 
     public Instant getInstalledAt() {
         return installedAt;
+    }
+
+    public List<SoftwareRequestItem> getItems() {
+        return List.copyOf(items);
     }
 }
