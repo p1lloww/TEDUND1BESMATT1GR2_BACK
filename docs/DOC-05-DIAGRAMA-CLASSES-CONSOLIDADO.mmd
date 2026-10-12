@@ -94,6 +94,7 @@ namespace academic {
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
     +findActiveAccountCenterId(UUID accountId) Optional~UUID~
     +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
+    +findProfessors(Collection~UUID~ professorIds) Map~UUID, ProfessorSummary~
   }
 
   class AcademicApiImpl {
@@ -160,6 +161,7 @@ namespace spaces {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +findSpaceIdsOfCenter(UUID centerId) List~UUID~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
 

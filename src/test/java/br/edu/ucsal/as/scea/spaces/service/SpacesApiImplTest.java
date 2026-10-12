@@ -152,4 +152,14 @@ class SpacesApiImplTest {
                 .isInstanceOf(BusinessRuleException.class);
         verify(installedSoftware, never()).register(any(), any(), any());
     }
+
+    @Test
+    void findSpaceIdsOfCenterListsEverySpaceOfTheCenter() {
+        // SOL-04: the pending requests of the collaborator are the ones of these spaces (RN015).
+        UUID room = UUID.randomUUID();
+        UUID lab = UUID.randomUUID();
+        when(spaces.findIdsByAcademicCenterId(CENTER)).thenReturn(List.of(room, lab));
+
+        assertThat(api.findSpaceIdsOfCenter(CENTER)).containsExactly(room, lab);
+    }
 }

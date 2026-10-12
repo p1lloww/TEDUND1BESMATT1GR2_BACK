@@ -14,7 +14,7 @@ namespace requests.service {
     +approve(UUID reservationId) void
     +reject(UUID reservationId, String justification) void
     +confirmRelease(UUID reservationId) void
-    +listPending() List~ReservationResponse~
+    +listPending(int page, int size) PageResponse~ReservationResponse~
   }
   class SoftwareRequestService {
     <<service>>
@@ -110,6 +110,7 @@ namespace spaces.api {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +findSpaceIdsOfCenter(UUID centerId) List~UUID~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {
@@ -128,7 +129,9 @@ namespace academic.api {
   class AcademicApi {
     <<interface>>
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
     +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
+    +findProfessors(Collection~UUID~ professorIds) Map~UUID, ProfessorSummary~
   }
 }
 
@@ -141,7 +144,8 @@ SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
 ReservationService ..> Reservation : mantém
 SoftwareRequestService ..> SoftwareRequest : mantém
 RequestReportService ..> Request : lê
-ReservationService ..> SpacesApi : espaço existe e está ativo (RN018)
+RequestReportService ..> AcademicApi : docente da conta (RF042)
+ReservationService ..> SpacesApi : espaço existe e está ativo (RN018), espaços do CA (RF030)
 SoftwareRequestService ..> SpacesApi : laboratório ativo (RN025) e instalação (RF036)
 ReservationService ..> AcademicApi : solicitante e CA (RF039), mesma IES (RN030)
 SoftwareRequestService ..> AcademicApi : solicitante e CA

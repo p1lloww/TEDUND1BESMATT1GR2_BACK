@@ -4,6 +4,7 @@ import br.edu.ucsal.as.scea.academic.api.AcademicApi;
 import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.requests.persistence.Reservation;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
+import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
@@ -11,23 +12,29 @@ import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
 import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Use cases of the space reservation request made by the user (SOL-02, SOL-03, DOC-04).
+ * Use cases of the space reservation request (SOL-02 to SOL-04, DOC-04).
  *
- * <p>Requirements: RF039 to RF041, RN016 to RN018, RN022, RN030. Decisions: D06, D11, D16, D24, D26. The rules that
+ * <p>Requirements: RF030, RF039 to RF041, RN015 to RN018, RN022, RN030. Decisions: D06, D11, D16, D24, D26. The rules that
  * depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
  * other modules, through their public APIs only (D16): the requester of the logged-in account and
  * the IES of their CA ({@link AcademicApi}), and the space ({@link SpacesApi}). Every change
@@ -39,6 +46,8 @@ public class ReservationService {
     static final String NO_PROFESSOR =
             "Sua conta não tem docente ativo vinculado e não pode registrar solicitações.";
     static final String NOT_FOUND = "Solicitação de reserva não encontrada.";
+    static final String NO_CENTER =
+            "Sua conta não tem docente ativo vinculado a um centro acadêmico para analisar solicitações.";
     static final String OTHER_INSTITUTION =
             "Só é possível solicitar espaços da IES do centro acadêmico ao qual o seu docente está vinculado.";
 
@@ -116,6 +125,31 @@ public class ReservationService {
         return response(reservation, requester);
     }
 
+    // ---------------------------------------------------------------- pending list (SOL-04, RF030)
+
+    /**
+     * Pending requests of the spaces of the collaborator's CA (RF030, RN015), oldest use first, so the
+     * nearest dates are reviewed first. The CA comes from the logged-in account, never from the request.
+     * Spaces deactivated later are included: their pending requests still need an answer.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ReservationResponse> listPending(UUID accountId, int page, int size) {
+        UUID centerId = academic.findActiveAccountCenterId(accountId)
+                .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
+        List<UUID> spaceIds = spaces.findSpaceIdsOfCenter(centerId);
+        PageRequest pageable = PageRequest.of(page, size, Sort.by("usageDate", "startTime", "id"));
+        if (spaceIds.isEmpty()) {
+            return PageResponse.of(Page.<Reservation>empty(pageable), reservation -> response(reservation, null));
+        }
+        Page<Reservation> pending = reservations.findByStatusAndSpaceIdIn(ReservationStatus.PENDING, spaceIds,
+                pageable);
+        // The requesters of the whole page in one call (D16: names come from Academic Structure).
+        Map<UUID, ProfessorSummary> requesters = academic.findProfessors(pending.getContent().stream()
+                .map(Reservation::getRequesterProfessorId).collect(Collectors.toSet()));
+        return PageResponse.of(pending,
+                reservation -> response(reservation, requesters.get(reservation.getRequesterProfessorId())));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** The active professor of the account (RN030): an account without one does not request. */
@@ -148,10 +182,12 @@ public class ReservationService {
         }
     }
 
+    /** @param requester the requester's data; {@code null} only if the professor is not found */
     private static ReservationResponse response(Reservation reservation, ProfessorSummary requester) {
         return new ReservationResponse(reservation.getId(), reservation.getSpaceId(),
-                reservation.getRequesterProfessorId(), requester.fullName(), reservation.getRequesterCenterId(),
-                requester.centerName(), reservation.getRequestDate(), reservation.getUsageDate(),
+                reservation.getRequesterProfessorId(), requester == null ? null : requester.fullName(),
+                reservation.getRequesterCenterId(), requester == null ? null : requester.centerName(),
+                reservation.getRequestDate(), reservation.getUsageDate(),
                 reservation.getStartTime(), reservation.getEndTime(), reservation.getStatus(),
                 reservation.getStatus().label());
     }

@@ -5,19 +5,24 @@ import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,8 +33,9 @@ import java.util.UUID;
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link ReservationService}
  * and in the entity (RNF022, D24). The requester comes from the token, never from the body (D06).
- * There is no DELETE (D07): cancelling is a PATCH and the request stays as Cancelada. Every route is
- * of the Usuário profile (IDA-03); without a token the filter refuses with 401.
+ * There is no DELETE (D07): cancelling is a PATCH and the request stays as Cancelada. The routes are
+ * of the Usuário profile (IDA-03), except the pending list, of the Colaborador (RF030, RN015); without
+ * a token the filter refuses with 401.
  */
 @RestController
 @PreAuthorize(AccessProfiles.USER)
@@ -49,6 +55,17 @@ public class ReservationController {
     public ReservationResponse create(@AuthenticationPrincipal Jwt token,
                                       @Valid @RequestBody CreateReservationRequest request) {
         return service.create(account(token), request);
+    }
+
+    @GetMapping("/pending")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Lista as solicitações pendentes dos espaços do CA do colaborador, da data de uso mais "
+            + "próxima para a mais distante (RF030); o CA vem da conta logada")
+    public PageResponse<ReservationResponse> listPending(
+            @AuthenticationPrincipal Jwt token,
+            @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+            @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE) @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.listPending(account(token), page, size);
     }
 
     @PutMapping("/{id}")
