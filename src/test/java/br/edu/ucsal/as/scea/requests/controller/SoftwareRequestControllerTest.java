@@ -1,0 +1,142 @@
+package br.edu.ucsal.as.scea.requests.controller;
+
+import br.edu.ucsal.as.scea.requests.persistence.SoftwareRequestStatus;
+import br.edu.ucsal.as.scea.requests.service.SoftwareRequestService;
+import br.edu.ucsal.as.scea.requests.service.dto.SoftwareItemResponse;
+import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
+import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
+import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** HTTP contract and authorization of SOL-09. */
+@WebMvcTest(SoftwareRequestController.class)
+@Import(WebSecurityTestConfig.class)
+class SoftwareRequestControllerTest {
+
+    private static final UUID ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000009");
+    private static final UUID REQUEST_ID = UUID.fromString("00000000-0000-0000-0000-000000000007");
+    private static final UUID LAB = UUID.fromString("00000000-0000-0000-0000-000000000005");
+    private static final UUID PROFESSOR = UUID.fromString("00000000-0000-0000-0000-000000000003");
+    private static final UUID CENTER = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+    private static final String BODY = """
+            {"computerLabId":"%s","items":[{"softwareName":"VS Code",
+            "downloadUrl":"https://code.visualstudio.com/download","licenseType":"FREE",
+            "purpose":"Aulas de programação"}]}""".formatted(LAB);
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private SoftwareRequestService service;
+
+    @Test
+    void createReturns201AndUsesTheAuthenticatedAccount() throws Exception {
+        when(service.create(eq(ACCOUNT), any())).thenReturn(response(SoftwareRequestStatus.PENDING));
+
+        mvc.perform(post("/software-requests").with(user()).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(REQUEST_ID.toString()))
+                .andExpect(jsonPath("$.requesterName").value("Ana Souza"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].licenseType").value("FREE"));
+
+        ArgumentCaptor<SoftwareRequestInput> input = ArgumentCaptor.forClass(SoftwareRequestInput.class);
+        verify(service).create(eq(ACCOUNT), input.capture());
+        assertThat(input.getValue().items()).singleElement()
+                .extracting(item -> item.softwareName()).isEqualTo("VS Code");
+    }
+
+    @Test
+    void updateAndCancelUseTheIdAndAuthenticatedAccount() throws Exception {
+        when(service.update(eq(ACCOUNT), eq(REQUEST_ID), any()))
+                .thenReturn(response(SoftwareRequestStatus.PENDING));
+        when(service.cancel(ACCOUNT, REQUEST_ID)).thenReturn(response(SoftwareRequestStatus.CANCELED));
+
+        mvc.perform(put("/software-requests/{id}", REQUEST_ID).with(user())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+        mvc.perform(patch("/software-requests/{id}/cancel", REQUEST_ID).with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"));
+
+        verify(service).update(eq(ACCOUNT), eq(REQUEST_ID), any());
+        verify(service).cancel(ACCOUNT, REQUEST_ID);
+    }
+
+    @Test
+    void validatesRequiredLabItemsAndItemFields() throws Exception {
+        mvc.perform(post("/software-requests").with(user()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"softwareName\":\"\",\"downloadUrl\":\"\",\"purpose\":\"\"}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("computerLabId")))
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("items[0].licenseType")));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void requesterFieldsCannotBeChosenInTheBody() throws Exception {
+        String body = BODY.substring(0, BODY.length() - 1)
+                + ",\"requesterProfessorId\":\"" + UUID.randomUUID() + "\"}";
+
+        mvc.perform(post("/software-requests").with(user()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void withoutTokenReturns401AndWrongProfileReturns403() throws Exception {
+        mvc.perform(post("/software-requests").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/software-requests").with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    private static RequestPostProcessor user() {
+        return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+    }
+
+    private static RequestPostProcessor admin() {
+        return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
+    private static SoftwareRequestResponse response(SoftwareRequestStatus status) {
+        return new SoftwareRequestResponse(REQUEST_ID, LAB, PROFESSOR, "Ana Souza", CENTER, "CCET",
+                LocalDate.of(2026, 10, 12), status, status.label(),
+                List.of(new SoftwareItemResponse(UUID.randomUUID(), "VS Code",
+                        "https://code.visualstudio.com/download", LicenseType.FREE,
+                        "Aulas de programação")));
+    }
+}

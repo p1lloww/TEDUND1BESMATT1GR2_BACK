@@ -5,10 +5,12 @@ import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.requests.persistence.Reservation;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
 import br.edu.ucsal.as.scea.requests.persistence.SoftwareRequest;
+import br.edu.ucsal.as.scea.requests.persistence.SoftwareRequestItem;
 import br.edu.ucsal.as.scea.requests.persistence.SoftwareRequestRepository;
 import br.edu.ucsal.as.scea.requests.service.dto.MyRequestResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.MyRequestResponse.RequestType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -55,7 +57,8 @@ class RequestReportServiceTest {
         Reservation rejected = reservation(OCT_1.plusDays(3), OCT_1.plusDays(5));
         rejected.reject(UUID.randomUUID(), "Espaço em manutenção.", NOW);
         SoftwareRequest software = SoftwareRequest.create(UUID.randomUUID(), PROFESSOR_ID, CENTER_ID,
-                OCT_1.plusDays(2));
+                OCT_1.plusDays(2), List.of(SoftwareRequestItem.create("MATLAB", "https://example.com/matlab",
+                        LicenseType.PROPRIETARY, "Aulas de cálculo numérico.")));
         org.springframework.test.util.ReflectionTestUtils.setField(software, "id", UUID.randomUUID());
         when(reservations.findByRequesterProfessorId(PROFESSOR_ID)).thenReturn(List.of(older, rejected));
         when(softwareRequests.findByRequesterProfessorId(PROFESSOR_ID)).thenReturn(List.of(software));

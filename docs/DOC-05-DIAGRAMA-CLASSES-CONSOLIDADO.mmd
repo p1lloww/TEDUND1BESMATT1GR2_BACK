@@ -227,7 +227,7 @@ namespace requests {
 
   class SoftwareRequestService {
     <<service>>
-    +create(CreateSoftwareRequestRequest request) SoftwareRequestResponse
+    +create(SoftwareRequestInput request) SoftwareRequestResponse
     +markInstalled(UUID softwareRequestId) void
   }
 
