@@ -70,6 +70,94 @@ class ReservationTest {
         assertEquals(ReservationStatus.PENDING, sameDay.getStatus());
     }
 
+    // ---------------------------------------------------------------- edit and cancel by the author (SOL-03)
+
+    private static final UUID AUTHOR = UUID.randomUUID();
+    private static final LocalDate TODAY = LocalDate.of(2026, 3, 5);
+
+    private static Reservation ofAuthor() {
+        return Reservation.create(UUID.randomUUID(), AUTHOR, UUID.randomUUID(), LocalDate.of(2026, 3, 1),
+                LocalDate.of(2026, 3, 13), LocalTime.of(7, 0), LocalTime.of(9, 30));
+    }
+
+    @Test
+    void authorReschedulesAPendingRequest() {
+        Reservation reservation = ofAuthor();
+        UUID otherSpace = UUID.randomUUID();
+
+        reservation.reschedule(AUTHOR, otherSpace, LocalDate.of(2026, 3, 20), LocalTime.of(14, 0), LocalTime.of(16, 0),
+                TODAY);
+
+        assertEquals(otherSpace, reservation.getSpaceId());
+        assertEquals(LocalDate.of(2026, 3, 20), reservation.getUsageDate());
+        assertEquals(LocalTime.of(14, 0), reservation.getStartTime());
+        assertEquals(LocalTime.of(16, 0), reservation.getEndTime());
+        assertEquals(LocalDate.of(2026, 3, 1), reservation.getRequestDate());
+        assertEquals(ReservationStatus.PENDING, reservation.getStatus());
+    }
+
+    @Test
+    void onlyTheAuthorReschedulesOrCancels() {
+        Reservation reservation = ofAuthor();
+        UUID someoneElse = UUID.randomUUID();
+
+        BusinessRuleException edit = assertThrows(BusinessRuleException.class, () -> reservation.reschedule(someoneElse,
+                reservation.getSpaceId(), LocalDate.of(2026, 3, 20), LocalTime.of(14, 0), LocalTime.of(16, 0), TODAY));
+        assertEquals(Reservation.NOT_AUTHOR, edit.getMessage());
+        assertThrows(BusinessRuleException.class, () -> reservation.cancel(someoneElse));
+        assertEquals(LocalDate.of(2026, 3, 13), reservation.getUsageDate());
+        assertEquals(ReservationStatus.PENDING, reservation.getStatus());
+    }
+
+    @Test
+    void rescheduleChecksRn017AgainWithTodayAsTheFirstDay() {
+        Reservation reservation = ofAuthor();
+        UUID space = reservation.getSpaceId();
+
+        BusinessRuleException times = assertThrows(BusinessRuleException.class, () -> reservation.reschedule(AUTHOR,
+                space, LocalDate.of(2026, 3, 20), LocalTime.of(16, 0), LocalTime.of(14, 0), TODAY));
+        assertEquals("endTime", times.getField());
+        // After the date of the request (01/03) but before today (05/03): refused.
+        BusinessRuleException date = assertThrows(BusinessRuleException.class, () -> reservation.reschedule(AUTHOR,
+                space, LocalDate.of(2026, 3, 4), LocalTime.of(7, 0), LocalTime.of(9, 0), TODAY));
+        assertEquals("usageDate", date.getField());
+        assertEquals("A data de uso não pode ser anterior à data de hoje.", date.getMessage());
+
+        reservation.reschedule(AUTHOR, space, TODAY, LocalTime.of(7, 0), LocalTime.of(9, 0), TODAY);
+        assertEquals(TODAY, reservation.getUsageDate());
+    }
+
+    @Test
+    void authorCancelsAPendingRequest() {
+        Reservation reservation = ofAuthor();
+
+        reservation.cancel(AUTHOR);
+
+        assertEquals(ReservationStatus.CANCELED, reservation.getStatus());
+    }
+
+    @Test
+    void onlyAPendingRequestIsRescheduledOrCanceled() {
+        Reservation reservation = ofAuthor();
+        reservation.approve(REVIEWER, NOW);
+
+        BusinessRuleException edit = assertThrows(BusinessRuleException.class, () -> reservation.reschedule(AUTHOR,
+                reservation.getSpaceId(), LocalDate.of(2026, 3, 20), LocalTime.of(14, 0), LocalTime.of(16, 0), TODAY));
+        assertEquals("Só é possível editar ou cancelar uma solicitação Pendente. Esta está \"Aprovada\".",
+                edit.getMessage());
+        assertThrows(BusinessRuleException.class, () -> reservation.cancel(AUTHOR));
+        assertEquals(ReservationStatus.APPROVED, reservation.getStatus());
+        assertEquals(LocalDate.of(2026, 3, 13), reservation.getUsageDate());
+    }
+
+    @Test
+    void aCanceledRequestIsNotCanceledAgain() {
+        Reservation reservation = ofAuthor();
+        reservation.cancel(AUTHOR);
+
+        assertThrows(BusinessRuleException.class, () -> reservation.cancel(AUTHOR));
+    }
+
     // ---------------------------------------------------------------- life cycle
 
     @Test

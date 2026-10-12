@@ -7,6 +7,7 @@ import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
+import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
@@ -203,7 +204,163 @@ class ReservationServiceTest {
         verifyNothingSaved();
     }
 
+    // ---------------------------------------------------------------- update (SOL-03, RF040, RN022)
+
+    @Test
+    void authorChangesSpaceDateAndTimesOfAPendingRequest() {
+        Reservation reservation = existing(PROFESSOR_ID);
+        UUID otherSpace = UUID.randomUUID();
+        when(spaces.findSpace(otherSpace)).thenReturn(Optional.of(
+                new SpaceSummary(otherSpace, CENTER_ID, SpaceType.ROOM, false, true)));
+        when(academic.findCenterInstitutionId(CENTER_ID)).thenReturn(Optional.of(UCSAL));
+
+        ReservationResponse response = service.update(ACCOUNT_ID, RESERVATION_ID,
+                new UpdateReservationRequest(otherSpace, TODAY.plusDays(5), LocalTime.of(14, 0), LocalTime.of(16, 0)));
+
+        assertThat(response.spaceId()).isEqualTo(otherSpace);
+        assertThat(response.usageDate()).isEqualTo(TODAY.plusDays(5));
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(response.status()).isEqualTo(ReservationStatus.PENDING);
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.userId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.oldValues()).containsEntry("spaceId", SPACE_ID.toString());
+        assertThat(event.newValues()).containsEntry("spaceId", otherSpace.toString())
+                .containsEntry("startTime", "14:00");
+    }
+
+    @Test
+    void updateToASpaceOfAnotherInstitutionIsRefused() {
+        // RN030, D26: changing the space checks the IES again.
+        existing(PROFESSOR_ID);
+        UUID pucSpace = UUID.randomUUID();
+        UUID pucCenter = UUID.randomUUID();
+        when(spaces.findSpace(pucSpace)).thenReturn(Optional.of(
+                new SpaceSummary(pucSpace, pucCenter, SpaceType.LABORATORY, true, true)));
+        when(academic.findCenterInstitutionId(pucCenter)).thenReturn(Optional.of(PUC_RIO));
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID,
+                new UpdateReservationRequest(pucSpace, TODAY.plusDays(5), LocalTime.of(14, 0), LocalTime.of(16, 0))))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_INSTITUTION);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void updateToAnInactiveSpaceIsRefused() {
+        existing(PROFESSOR_ID);
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, false)));
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O espaço está inativo e não pode receber solicitações.");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void updateChecksRn017Again() {
+        existing(PROFESSOR_ID);
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 9, 7)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A hora final deve ser posterior à hora inicial.");
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.minusDays(1), 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A data de uso não pode ser anterior à data de hoje.");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void someoneElseCannotUpdateAndDoesNotEvenReachTheSpace() {
+        existing(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 7, 9)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Reservation.NOT_AUTHOR);
+        verifyNothingSaved();
+        verifyNoInteractions(spaces);
+    }
+
+    @Test
+    void updateOfAnUnknownRequestIsNotFound() {
+        when(reservations.findById(RESERVATION_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 7, 9)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage(ReservationService.NOT_FOUND);
+    }
+
+    @Test
+    void accountWithoutActiveProfessorDoesNotUpdateOrCancel() {
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 7, 9)))
+                .hasMessage(ReservationService.NO_PROFESSOR);
+        assertThatThrownBy(() -> service.cancel(ACCOUNT_ID, RESERVATION_ID))
+                .hasMessage(ReservationService.NO_PROFESSOR);
+        verifyNoInteractions(reservations);
+    }
+
+    // ---------------------------------------------------------------- cancel (SOL-03, RF041, RN022)
+
+    @Test
+    void authorCancelsAPendingRequestAndItIsAudited() {
+        Reservation reservation = existing(PROFESSOR_ID);
+
+        ReservationResponse response = service.cancel(ACCOUNT_ID, RESERVATION_ID);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.CANCELED);
+        assertThat(response.statusLabel()).isEqualTo("Cancelada");
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "CANCELED");
+    }
+
+    @Test
+    void someoneElseCannotCancel() {
+        Reservation reservation = existing(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.cancel(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Reservation.NOT_AUTHOR);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PENDING);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void anApprovedRequestIsNotCanceled() {
+        Reservation reservation = existing(PROFESSOR_ID);
+        reservation.approve(UUID.randomUUID(), NOW);
+
+        assertThatThrownBy(() -> service.cancel(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Pendente");
+        verifyNothingSaved();
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /** A PENDING request of the given professor, for the space SPACE_ID, made yesterday. */
+    private Reservation existing(UUID authorProfessorId) {
+        Reservation reservation = Reservation.create(SPACE_ID, authorProfessorId, CENTER_ID, TODAY.minusDays(1),
+                TODAY.plusDays(2), LocalTime.of(7, 0), LocalTime.of(9, 0));
+        ReflectionTestUtils.setField(reservation, "id", RESERVATION_ID);
+        when(reservations.findById(RESERVATION_ID)).thenReturn(Optional.of(reservation));
+        return reservation;
+    }
+
+    private AuditEvent publishedEvent() {
+        ArgumentCaptor<AuditEvent> event = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(events).publishEvent(event.capture());
+        return event.getValue();
+    }
+
+    private static UpdateReservationRequest update(LocalDate usageDate, int startHour, int endHour) {
+        return new UpdateReservationRequest(SPACE_ID, usageDate, LocalTime.of(startHour, 0), LocalTime.of(endHour, 0));
+    }
 
     private void verifyNothingSaved() {
         verify(reservations, never()).saveAndFlush(any());
