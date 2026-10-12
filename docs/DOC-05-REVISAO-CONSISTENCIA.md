@@ -49,8 +49,8 @@ Não são utilizados relacionamentos JPA, chaves estrangeiras ou referências di
 | Estrutura Acadêmica | `AccountsApi` | Identidade | Criar a conta do docente, atualizar o login e inativar a conta (D15) |
 | Estrutura Acadêmica | `AccountsApi` | Identidade | Obter o `professorId` da conta autenticada, para devolver ao Espaços o CA do docente (`findActiveAccountCenterId`) |
 | Espaços | `AcademicApi` | Estrutura Acadêmica | Consultar centros acadêmicos |
-| Solicitações | `AcademicApi` | Estrutura Acadêmica | Consultar dados acadêmicos necessários às solicitações |
-| Solicitações | `SpacesApi` | Espaços | Consultar o espaço (`findSpace`) e registrar o software instalado (`registerInstalledSoftware`) |
+| Solicitações | `AcademicApi` | Estrutura Acadêmica | Consultar dados acadêmicos necessários às solicitações: docente e CA da conta, IES do CA e nomes dos solicitantes das listas (`findProfessors`) |
+| Solicitações | `SpacesApi` | Espaços | Consultar o espaço (`findSpace`), listar os espaços de um CA para as pendentes do colaborador (`findSpaceIdsOfCenter`) e registrar o software instalado (`registerInstalledSoftware`) |
 | Espaços | `SpaceReservationsQuery` | Espaços, com implementação em Solicitações | Consultar reservas para calcular a disponibilidade de um espaço |
 | Estrutura Acadêmica | `CenterSpacesQuery` | Estrutura Acadêmica, com implementação em Espaços | Consultar espaços associados a um centro acadêmico |
 | Todos os módulos | `AuditEvent` | Contrato compartilhado | Publicar eventos para o módulo de Auditoria |
