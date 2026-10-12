@@ -18,8 +18,8 @@ namespace requests.service {
   }
   class SoftwareRequestService {
     <<service>>
-    +create(CreateSoftwareRequestRequest request) SoftwareRequestResponse
-    +update(UUID softwareRequestId, UpdateSoftwareRequestRequest request) SoftwareRequestResponse
+    +create(SoftwareRequestInput request) SoftwareRequestResponse
+    +update(UUID softwareRequestId, SoftwareRequestInput request) SoftwareRequestResponse
     +cancel(UUID softwareRequestId) void
     +approve(UUID softwareRequestId) void
     +reject(UUID softwareRequestId, String justification) void
@@ -73,7 +73,7 @@ namespace requests.persistence {
     -UUID computerLabId
     -SoftwareRequestStatus status
     -Instant installedAt
-    +replaceItems(List~SoftwareRequestItem~ items) void
+    +update(UUID requesterId, UUID computerLabId, List~SoftwareRequestItem~ items) void
     +approve(UUID reviewerId) void
     +reject(UUID reviewerId, String justification) void
     +cancel(UUID requesterId) void
