@@ -72,6 +72,11 @@ namespace identity.api {
   class CreatedAccount {
     <<record>>
     +UUID accountId
+    +LinkDelivery invitation
+  }
+  class LinkDelivery {
+    <<interface>>
+    +wasSent() boolean
   }
 }
 
@@ -157,6 +162,7 @@ AccountUserDetailsService ..|> UserDetailsService
 %% Dependências dos services.
 AccountsApi ..> CreateAccountCommand : recebe
 AccountsApi ..> CreatedAccount : devolve
+CreatedAccount ..> LinkDelivery : resultado do e-mail do convite
 AccountsApiImpl ..> UserAccount : cria, atualiza o login e inativa
 AccountsApiImpl ..> PasswordToken : gera o convite
 AuthenticationService ..> AccountUserDetailsService : carrega a conta
@@ -183,3 +189,4 @@ note for PasswordLinkMailer "@TransactionalEventListener(AFTER_COMMIT): o e-mail
 note for AuthenticationService "RF001 e RNF008: credenciais em banco, senha conferida com BCrypt<br>(RNF009). Conta sem senha, inativa ou inexistente recebe a mesma<br>mensagem genérica. RF003: logout e expiração do JWT (IDA-04)"
 note for AccountsApi "Chamada pelo ProfessorService (DOC-01) na mesma transação<br>do cadastro do docente (D15). Nenhuma senha cruza a API (D25)"
 note for InitialAdminSeeder "D15: cria o admin inicial na subida se não houver nenhum,<br>com e-mail e senha das variáveis de ambiente (IDA-01)"
+note for LinkDelivery "RN029, IDA-11: o e-mail sai depois do commit;<br>quem chamou lê wasSent() só com a transação encerrada"

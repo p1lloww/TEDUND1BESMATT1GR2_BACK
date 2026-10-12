@@ -102,6 +102,10 @@ public class ProfessorService {
      * <p>The answer says whether the invitation left (IDA-11). The registration commits first,
      * without waiting for the SMTP, and only then is the outcome read. A failed sending does not
      * undo the registration (RN029): the administrator resends the invitation (RF049).
+     *
+     * <p>Do not call this inside another transaction: the registration would join it, the commit
+     * would not have happened yet when the outcome is read, and {@code emailSent} would be
+     * {@code false} for an e-mail that leaves right after.
      */
     public CreatedProfessorResponse create(UUID administratorId, CreateProfessorRequest request) {
         Registration registration = transactions.execute(status -> register(administratorId, request));

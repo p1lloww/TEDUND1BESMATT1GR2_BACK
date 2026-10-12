@@ -78,6 +78,10 @@ public class PasswordResetService {
      * <p>The answer says whether the e-mail left (IDA-11). The e-mail is sent after the commit, so
      * the transaction ends first and only then is the outcome read: the commit never waits for the
      * SMTP, and a failed sending changes neither the link nor the audit of the request (RN029).
+     *
+     * <p>Do not call this inside another transaction: the request would join it, the commit would
+     * not have happened yet when the outcome is read, and {@code emailSent} would be {@code false}
+     * for an e-mail that leaves right after.
      */
     public PasswordLinkResponse sendLink(UUID accountId, UUID administratorId) {
         IssuedLink issued = transactions.execute(status -> issueFor(accountId, administratorId));
