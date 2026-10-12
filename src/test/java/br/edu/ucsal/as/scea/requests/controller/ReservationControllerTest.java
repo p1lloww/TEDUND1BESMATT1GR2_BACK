@@ -6,6 +6,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
@@ -236,6 +237,43 @@ class ReservationControllerTest {
         mvc.perform(get("/reservations/pending")).andExpect(status().isUnauthorized());
         mvc.perform(get("/reservations/pending").with(account("COLLABORATOR")).param("size", "101"))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- approval (SOL-05, RF031)
+
+    @Test
+    void collaboratorApprovesAndGetsTheApprovedRequest() throws Exception {
+        ReservationResponse pending = response();
+        when(service.approve(ACCOUNT_ID, RESERVATION_ID)).thenReturn(new ReservationResponse(pending.id(),
+                pending.spaceId(), pending.requesterProfessorId(), pending.requesterName(), pending.requesterCenterId(),
+                pending.requesterCenterName(), pending.requestDate(), pending.usageDate(), pending.startTime(),
+                pending.endTime(), ReservationStatus.APPROVED, "Aprovada"));
+
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("USER", "COLLABORATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.statusLabel").value("Aprovada"));
+    }
+
+    @Test
+    void overlappingApprovalReturns409WithTheConflictingPeriod() throws Exception {
+        when(service.approve(ACCOUNT_ID, RESERVATION_ID)).thenThrow(new ConflictException(
+                "O espaço já tem reserva aprovada que se sobrepõe a este horário: 09:00 às 10:00."));
+
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("COLLABORATOR")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message")
+                        .value("O espaço já tem reserva aprovada que se sobrepõe a este horário: 09:00 às 10:00."));
+    }
+
+    @Test
+    void onlyTheCollaboratorApproves() throws Exception {
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID)).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 

@@ -11,6 +11,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
@@ -28,13 +29,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Use cases of the space reservation request (SOL-02 to SOL-04, DOC-04).
+ * Use cases of the space reservation request (SOL-02 to SOL-05, DOC-04).
  *
- * <p>Requirements: RF030, RF039 to RF041, RN015 to RN018, RN022, RN030. Decisions: D06, D11, D16, D24, D26. The rules that
+ * <p>Requirements: RF030, RF031, RF039 to RF041, RN015 to RN020, RN022, RN030, RNF025. Decisions: D06, D11, D16, D24, D26. The rules that
  * depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
  * other modules, through their public APIs only (D16): the requester of the logged-in account and
  * the IES of their CA ({@link AcademicApi}), and the space ({@link SpacesApi}). Every change
@@ -48,6 +50,8 @@ public class ReservationService {
     static final String NOT_FOUND = "Solicitação de reserva não encontrada.";
     static final String NO_CENTER =
             "Sua conta não tem docente ativo vinculado a um centro acadêmico para analisar solicitações.";
+    static final String OTHER_CENTER =
+            "O colaborador só analisa solicitações dos espaços do centro acadêmico ao qual está vinculado.";
     static final String OTHER_INSTITUTION =
             "Só é possível solicitar espaços da IES do centro acadêmico ao qual o seu docente está vinculado.";
 
@@ -150,6 +154,61 @@ public class ReservationService {
                 reservation -> response(reservation, requesters.get(reservation.getRequesterProfessorId())));
     }
 
+    // ---------------------------------------------------------------- approval (SOL-05, RF031)
+
+    /**
+     * Approves a PENDING request of a space of the collaborator's CA (RF031, RN015), only if no
+     * approved reservation of the same space and date overlaps it (RN019, D02). From then on the period
+     * is unavailable; the other dates and times stay available (RN020, D01).
+     *
+     * <p>Concurrency (RNF025, D36): the request row is locked, and so is the pair space and date, until
+     * the end of the transaction. A second approval for the same space and date waits for the first one
+     * and then sees it approved, so two overlapping approvals never both pass. The author editing or
+     * cancelling the same request waits on the row too, and is then refused because it is not PENDING.
+     *
+     * @throws ConflictException when an approved reservation overlaps the period (409)
+     */
+    @Transactional
+    public ReservationResponse approve(UUID accountId, UUID reservationId) {
+        ProfessorSummary reviewer = academic.findActiveAccountProfessor(accountId)
+                .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
+        Reservation reservation = findReservation(reservationId);
+        SpaceSummary space = spaces.findSpace(reservation.getSpaceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
+        if (!space.academicCenterId().equals(reviewer.centerId())) {
+            throw new BusinessRuleException(OTHER_CENTER);
+        }
+        if (!space.active()) {
+            // RN018: only active spaces get a reservation approved.
+            throw new BusinessRuleException("spaceId", "O espaço está inativo e não pode ter reservas aprovadas.");
+        }
+
+        reservations.lockSpaceAndDate(lockKey(reservation.getSpaceId(), reservation.getUsageDate()));
+        reservations.findBySpaceIdAndUsageDateAndStatus(reservation.getSpaceId(), reservation.getUsageDate(),
+                        ReservationStatus.APPROVED).stream()
+                .filter(approved -> approved.overlaps(reservation.getUsageDate(), reservation.getStartTime(),
+                        reservation.getEndTime()))
+                .findFirst()
+                .ifPresent(conflict -> {
+                    throw new ConflictException("O espaço já tem reserva aprovada que se sobrepõe a este horário: "
+                            + conflict.getStartTime() + " às " + conflict.getEndTime() + ".");
+                });
+
+        Map<String, String> before = values(reservation);
+        reservation.approve(reviewer.professorId(), clock.instant());
+        reservations.saveAndFlush(reservation);
+        Map<String, String> after = new LinkedHashMap<>(values(reservation));
+        after.put("reviewedByProfessorId", reviewer.professorId().toString());
+        publish(accountId, OperationType.APPROVE, reservationId, before, after);
+        return response(reservation, academic.findProfessors(Set.of(reservation.getRequesterProfessorId()))
+                .get(reservation.getRequesterProfessorId()));
+    }
+
+    /** Key of the transaction lock of a space on a date; see {@link ReservationRepository#lockSpaceAndDate}. */
+    static long lockKey(UUID spaceId, LocalDate date) {
+        return 31 * (31 * spaceId.getMostSignificantBits() + spaceId.getLeastSignificantBits()) + date.toEpochDay();
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** The active professor of the account (RN030): an account without one does not request. */
@@ -158,8 +217,14 @@ public class ReservationService {
                 .orElseThrow(() -> new BusinessRuleException(NO_PROFESSOR));
     }
 
+    /**
+     * The request, with its row locked until the end of the transaction (D36). Editing, cancelling and
+     * reviewing all read it here, so they run one after the other: whoever comes second sees the status
+     * the first one left and is refused by the entity (RN022, RN024).
+     */
     private Reservation findReservation(UUID reservationId) {
-        return reservations.findById(reservationId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        return reservations.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
     }
 
     /** The space exists, is active (RN018) and belongs to the IES of the requester (RN030, D26). */
