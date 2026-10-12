@@ -119,6 +119,19 @@ class AuditLogRepositoryTest {
                 Boolean.class)).isTrue();
     }
 
+    @Test
+    void bothTriggersExistAndAreEnabled() {
+        // The application user is refused by the permission before any trigger runs, so the tests above
+        // would stay green without the triggers. They are the layer that stops whoever has the
+        // permission (e.g. a superuser), so the catalog is checked: 'O' means enabled.
+        List<String> triggers = jdbc.queryForList("""
+                select tgname from pg_trigger
+                where tgrelid = 'scea.audit_log'::regclass and not tgisinternal and tgenabled = 'O'
+                """, String.class);
+
+        assertThat(triggers).contains("tg_audit_log_immutable", "tg_audit_log_no_truncate");
+    }
+
     private void savedLog(String entityType) {
         publishAndLoad(new AuditEvent(null, Instant.parse("2026-10-10T12:00:02Z"), OperationType.CREATE,
                 entityType, UUID.randomUUID(), null, Map.of("name", "x")));
