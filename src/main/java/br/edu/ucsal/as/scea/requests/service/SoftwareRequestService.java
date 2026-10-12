@@ -39,7 +39,8 @@ import java.util.stream.Collectors;
  * Registration, edition, cancellation and collaborator workflow of software installation requests
  * (SOL-09, SOL-10).
  *
- * <p>Requirements: RF044 to RF046, RN014, RN022, RN025 and RN030. The requester comes from
+ * <p>Requirements: RF033, RF034, RF036, RF044 to RF046, RN014, RN015, RN022, RN024, RN025 and
+ * RN030. The requester comes from
  * the authenticated account (D06); Academic and Spaces are accessed only through their public
  * APIs (D16, D26). The request is independent of a reservation (D03). Only the author edits or
  * cancels, and only while PENDING: both are rules of {@link SoftwareRequest} (D24).

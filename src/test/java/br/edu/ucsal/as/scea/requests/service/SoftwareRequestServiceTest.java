@@ -240,6 +240,22 @@ class SoftwareRequestServiceTest {
     }
 
     @Test
+    void collaboratorCannotInstallRequestOfAnotherCenter() {
+        // RN015: refused here, before Spaces is asked to change the inventory.
+        SoftwareRequest request = existing(PROFESSOR);
+        request.approve(REVIEWER.professorId(), NOW.minusSeconds(60));
+        when(spaces.findSpace(LAB)).thenReturn(Optional.of(
+                new SpaceSummary(LAB, UUID.randomUUID(), SpaceType.LABORATORY, true, true)));
+
+        assertThatThrownBy(() -> service.install(REVIEWER_ACCOUNT, REQUEST_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(SoftwareRequestService.OTHER_CENTER);
+        assertThat(request.getStatus()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        verify(spaces, never()).registerInstalledSoftware(any(), any(), any());
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
     void completingApprovedRequestInstallsEveryItemInTheInventory() {
         SoftwareRequest request = SoftwareRequest.create(LAB, PROFESSOR, CENTER, TODAY, List.of(
                 SoftwareRequestItem.create("VS Code", "https://example.com/vscode", LicenseType.FREE,
