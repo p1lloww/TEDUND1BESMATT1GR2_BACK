@@ -324,6 +324,43 @@ class ReservationControllerTest {
         verifyNoInteractions(service);
     }
 
+    // ---------------------------------------------------------------- release (SOL-07, RF043)
+
+    @Test
+    void authorConfirmsTheReleaseAndGetsTheFinishedReservation() throws Exception {
+        ReservationResponse approved = response();
+        when(service.confirmRelease(ACCOUNT_ID, RESERVATION_ID)).thenReturn(new ReservationResponse(approved.id(),
+                approved.spaceId(), approved.requesterProfessorId(), approved.requesterName(),
+                approved.requesterCenterId(), approved.requesterCenterName(), approved.requestDate(),
+                approved.usageDate(), approved.startTime(), approved.endTime(), ReservationStatus.FINISHED,
+                "Finalizada"));
+
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FINISHED"))
+                .andExpect(jsonPath("$.statusLabel").value("Finalizada"));
+    }
+
+    @Test
+    void someoneElseConfirmingTheReleaseGets422() throws Exception {
+        when(service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .thenThrow(new BusinessRuleException("Só o autor da reserva pode confirmar a liberação do espaço."));
+
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("Só o autor da reserva pode confirmar a liberação do espaço."));
+    }
+
+    @Test
+    void theReleaseIsOfTheUserProfile() throws Exception {
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("COLLABORATOR")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A valid token of the account, with the given profiles, as the JWT converter of IDA-02 builds it. */

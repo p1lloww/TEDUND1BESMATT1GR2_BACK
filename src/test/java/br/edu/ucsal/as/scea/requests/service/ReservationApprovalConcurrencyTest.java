@@ -183,6 +183,29 @@ class ReservationApprovalConcurrencyTest {
         assertThat(saved.getReviewedByProfessorId()).isNotNull();
     }
 
+    @Test
+    void afterTheReleaseTheRestOfThePeriodCanBeApproved() {
+        // SOL-07, RN020, D01: a FINISHED reservation no longer counts in the availability.
+        LocalDate day = LocalDate.now().plusDays(32);
+        UUID authorAccount = UUID.randomUUID();
+        UUID authorProfessor = UUID.randomUUID();
+        when(academic.findActiveAccountProfessor(authorAccount)).thenReturn(Optional.of(
+                new ProfessorSummary(authorProfessor, "Ana Souza", UUID.randomUUID(), "CEDU", UUID.randomUUID())));
+        Reservation morning = reservations.saveAndFlush(Reservation.create(SPACE, authorProfessor, UUID.randomUUID(),
+                LocalDate.now(), day, LocalTime.of(7, 0), LocalTime.of(11, 0)));
+        created.add(morning.getId());
+        UUID later = pending(day, LocalTime.of(9, 0), LocalTime.of(10, 0));
+        service.approve(REVIEWER_ACCOUNT, morning.getId());
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, later)).isInstanceOf(ConflictException.class);
+
+        service.confirmRelease(authorAccount, morning.getId());
+        service.approve(REVIEWER_ACCOUNT, later);
+
+        assertThat(reservations.findById(morning.getId())).map(Reservation::getStatus)
+                .contains(ReservationStatus.FINISHED);
+        assertThat(reservations.findById(later)).map(Reservation::getStatus).contains(ReservationStatus.APPROVED);
+    }
+
     private UUID pending(LocalDate day, LocalTime start, LocalTime end) {
         return pendingOf(UUID.randomUUID(), day, start, end);
     }

@@ -616,6 +616,69 @@ class ReservationServiceTest {
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.REJECTED);
     }
 
+    // ---------------------------------------------------------------- release (SOL-07, RF043, RN023)
+
+    private Reservation approvedOfAna() {
+        Reservation reservation = pendingForApproval();
+        reservation.approve(CARLA, NOW.minusSeconds(3600));
+        return reservation;
+    }
+
+    @Test
+    void authorConfirmsTheReleaseAndItIsAudited() {
+        Reservation reservation = approvedOfAna();
+
+        ReservationResponse response = service.confirmRelease(ACCOUNT_ID, RESERVATION_ID);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.FINISHED);
+        assertThat(response.statusLabel()).isEqualTo("Finalizada");
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(reservation.getReleasedAt()).isEqualTo(NOW);
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.userId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.oldValues()).containsEntry("status", "APPROVED");
+        assertThat(event.newValues()).containsEntry("status", "FINISHED")
+                .containsEntry("releasedAt", NOW.toString());
+    }
+
+    @Test
+    void someoneElseCannotConfirmTheRelease() {
+        // The collaborator who approved is not the author either (RN023).
+        Reservation reservation = approvedOfAna();
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(
+                new ProfessorSummary(CARLA, "Carla Dias", OTHER_CENTER_ID, "CCET", UCSAL)));
+
+        assertThatThrownBy(() -> service.confirmRelease(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Reservation.NOT_AUTHOR_RELEASE);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.APPROVED);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void aPendingReservationIsNotReleased() {
+        pendingForApproval();
+
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Pendente");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void releaseOfAnUnknownReservationOrWithoutProfessor() {
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_PROFESSOR);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A PENDING request of the given professor, for the space SPACE_ID, made yesterday. */
