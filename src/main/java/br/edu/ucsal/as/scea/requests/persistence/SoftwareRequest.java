@@ -33,6 +33,8 @@ import static jakarta.persistence.CascadeType.ALL;
 @Table(name = "requests_software_request")
 public class SoftwareRequest {
 
+    public static final String NOT_AUTHOR = "Só o autor pode editar ou cancelar a solicitação de software.";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -93,11 +95,35 @@ public class SoftwareRequest {
         return new SoftwareRequest(computerLabId, requesterProfessorId, requesterCenterId, requestDate, items);
     }
 
-    /** Changes a request only while it is pending (RF045, RN022). */
-    public void update(UUID computerLabId, List<SoftwareRequestItem> items) {
+    /**
+     * Changes the lab and the softwares of a PENDING request of the author (RF045, RN022). The service
+     * checks the new lab (RN025, RN030).
+     *
+     * @param authorProfessorId professor of the logged-in account
+     */
+    public void update(UUID authorProfessorId, UUID computerLabId, List<SoftwareRequestItem> items) {
+        requireAuthor(authorProfessorId);
         requirePending();
         this.computerLabId = computerLabId;
         replaceItems(items);
+    }
+
+    /** PENDING -> CANCELED by the author (RF046, RN022). The request stays, with its history (D07). */
+    public void cancel(UUID authorProfessorId) {
+        requireAuthor(authorProfessorId);
+        requirePending();
+        cancel();
+    }
+
+    public boolean isAuthor(UUID professorId) {
+        return requesterProfessorId.equals(professorId);
+    }
+
+    /** RN022. Checked before the status, so someone else does not learn how the request is going. */
+    private void requireAuthor(UUID professorId) {
+        if (!isAuthor(professorId)) {
+            throw new BusinessRuleException(NOT_AUTHOR);
+        }
     }
 
     /** PENDING -> APPROVED (RF034): the request goes on to the installation step. */
@@ -128,8 +154,8 @@ public class SoftwareRequest {
 
     private void requirePending() {
         if (status != SoftwareRequestStatus.PENDING) {
-            throw new BusinessRuleException("status",
-                    "Somente solicitações pendentes podem ser editadas.");
+            throw new BusinessRuleException("status", "Só é possível editar ou cancelar uma solicitação Pendente. "
+                    + "Esta está \"" + status.label() + "\".");
         }
     }
 

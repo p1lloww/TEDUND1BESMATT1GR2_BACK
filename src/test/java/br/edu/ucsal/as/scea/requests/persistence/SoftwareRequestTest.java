@@ -18,10 +18,11 @@ import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 class SoftwareRequestTest {
 
     private static final UUID REVIEWER = UUID.randomUUID();
+    private static final UUID AUTHOR = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-10-06T12:00:00Z");
 
     private static SoftwareRequest pending() {
-        return SoftwareRequest.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+        return SoftwareRequest.create(UUID.randomUUID(), AUTHOR, UUID.randomUUID(),
                 LocalDate.of(2026, 3, 1), List.of(item("IntelliJ IDEA")));
     }
 
@@ -102,7 +103,7 @@ class SoftwareRequestTest {
         SoftwareRequest request = pending();
         UUID newLab = UUID.randomUUID();
 
-        request.update(newLab, List.of(item("PostgreSQL")));
+        request.update(AUTHOR, newLab, List.of(item("PostgreSQL")));
 
         assertEquals(newLab, request.getComputerLabId());
         assertEquals("PostgreSQL", request.getItems().getFirst().getSoftwareName());
@@ -112,8 +113,37 @@ class SoftwareRequestTest {
     void approvedRequestCannotBeEdited() {
         SoftwareRequest request = approved();
 
-        assertThrows(BusinessRuleException.class,
-                () -> request.update(UUID.randomUUID(), List.of(item("PostgreSQL"))));
+        BusinessRuleException edit = assertThrows(BusinessRuleException.class,
+                () -> request.update(AUTHOR, UUID.randomUUID(), List.of(item("PostgreSQL"))));
+        assertEquals("Só é possível editar ou cancelar uma solicitação Pendente. Esta está \"Aprovada\".",
+                edit.getMessage());
+        assertThrows(BusinessRuleException.class, () -> request.cancel(AUTHOR));
+        assertEquals(SoftwareRequestStatus.APPROVED, request.getStatus());
+    }
+
+    @Test
+    void onlyTheAuthorEditsOrCancels() {
+        // RN022, D24: the rule is of the entity, as in Reservation.
+        SoftwareRequest request = pending();
+        UUID someoneElse = UUID.randomUUID();
+        UUID lab = request.getComputerLabId();
+
+        BusinessRuleException edit = assertThrows(BusinessRuleException.class,
+                () -> request.update(someoneElse, UUID.randomUUID(), List.of(item("PostgreSQL"))));
+        assertEquals(SoftwareRequest.NOT_AUTHOR, edit.getMessage());
+        assertThrows(BusinessRuleException.class, () -> request.cancel(someoneElse));
+        assertEquals(lab, request.getComputerLabId());
+        assertEquals("IntelliJ IDEA", request.getItems().getFirst().getSoftwareName());
+        assertEquals(SoftwareRequestStatus.PENDING, request.getStatus());
+    }
+
+    @Test
+    void authorCancelsAPendingRequest() {
+        SoftwareRequest request = pending();
+
+        request.cancel(AUTHOR);
+
+        assertEquals(SoftwareRequestStatus.CANCELED, request.getStatus());
     }
 
     @Test

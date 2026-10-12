@@ -149,10 +149,10 @@ class SoftwareRequestServiceTest {
 
         assertThatThrownBy(() -> service.update(ACCOUNT, REQUEST_ID, input(LAB, "PostgreSQL")))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(SoftwareRequestService.NOT_AUTHOR);
+                .hasMessage(SoftwareRequest.NOT_AUTHOR);
         assertThatThrownBy(() -> service.cancel(ACCOUNT, REQUEST_ID))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(SoftwareRequestService.NOT_AUTHOR);
+                .hasMessage(SoftwareRequest.NOT_AUTHOR);
         verify(requests, never()).saveAndFlush(any());
     }
 
@@ -174,9 +174,12 @@ class SoftwareRequestServiceTest {
         existing.approve(UUID.randomUUID(), NOW);
 
         assertThatThrownBy(() -> service.update(ACCOUNT, REQUEST_ID, input(LAB, "PostgreSQL")))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Aprovada");
         assertThatThrownBy(() -> service.cancel(ACCOUNT, REQUEST_ID))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Aprovada");
+        verify(requests, never()).saveAndFlush(any());
     }
 
     private SoftwareRequest existing(UUID professorId) {
@@ -184,7 +187,7 @@ class SoftwareRequestServiceTest {
                 List.of(SoftwareRequestItem.create("VS Code", "https://example.com/vscode",
                         LicenseType.FREE, "Programação")));
         ReflectionTestUtils.setField(request, "id", REQUEST_ID);
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
         return request;
     }
 

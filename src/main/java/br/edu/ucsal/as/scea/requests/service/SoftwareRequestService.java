@@ -33,15 +33,14 @@ import java.util.stream.Collectors;
  *
  * <p>Requirements: RF044 to RF046, RN014, RN022, RN025 and RN030. The requester comes from
  * the authenticated account (D06); Academic and Spaces are accessed only through their public
- * APIs (D16, D26). The request is independent of a reservation (D03).
+ * APIs (D16, D26). The request is independent of a reservation (D03). Only the author edits or
+ * cancels, and only while PENDING: both are rules of {@link SoftwareRequest} (D24).
  */
 @Service
 public class SoftwareRequestService {
 
     static final String NO_PROFESSOR =
             "Sua conta não tem docente ativo vinculado e não pode registrar solicitações.";
-    static final String NOT_AUTHOR =
-            "Somente o autor pode editar ou cancelar a solicitação.";
     static final String OTHER_INSTITUTION =
             "Só é possível solicitar laboratórios da IES do centro acadêmico ao qual o seu docente está vinculado.";
 
@@ -80,11 +79,14 @@ public class SoftwareRequestService {
     public SoftwareRequestResponse update(UUID accountId, UUID requestId, SoftwareRequestInput input) {
         ProfessorSummary requester = requester(accountId);
         SoftwareRequest request = find(requestId);
-        requireAuthor(request, requester);
+        if (!request.isAuthor(requester.professorId())) {
+            // Before looking at the lab: someone else gets the same answer whatever they send.
+            throw new BusinessRuleException(SoftwareRequest.NOT_AUTHOR);
+        }
         requireEligibleLab(input.computerLabId(), requester);
 
         Map<String, String> before = values(request);
-        request.update(input.computerLabId(), items(input.items()));
+        request.update(requester.professorId(), input.computerLabId(), items(input.items()));
         requests.saveAndFlush(request);
         publish(accountId, OperationType.UPDATE, request.getId(), before, values(request));
         return response(request, requester);
@@ -95,10 +97,9 @@ public class SoftwareRequestService {
     public SoftwareRequestResponse cancel(UUID accountId, UUID requestId) {
         ProfessorSummary requester = requester(accountId);
         SoftwareRequest request = find(requestId);
-        requireAuthor(request, requester);
 
         Map<String, String> before = values(request);
-        request.cancel();
+        request.cancel(requester.professorId());
         requests.saveAndFlush(request);
         publish(accountId, OperationType.UPDATE, request.getId(), before, values(request));
         return response(request, requester);
@@ -109,15 +110,10 @@ public class SoftwareRequestService {
                 .orElseThrow(() -> new BusinessRuleException(NO_PROFESSOR));
     }
 
+    /** The request, with its row locked until the end of the transaction (D36). */
     private SoftwareRequest find(UUID requestId) {
-        return requests.findById(requestId)
+        return requests.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Solicitação de software não encontrada."));
-    }
-
-    private static void requireAuthor(SoftwareRequest request, ProfessorSummary requester) {
-        if (!request.getRequesterProfessorId().equals(requester.professorId())) {
-            throw new BusinessRuleException(NOT_AUTHOR);
-        }
     }
 
     /** RN025 and RN030/D26: active computer lab, in the requester's institution. */

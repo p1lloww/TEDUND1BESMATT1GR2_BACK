@@ -57,11 +57,12 @@ class SoftwareRequestRepositoryTest {
 
     @Test
     void editingReplacesThePersistedItems() {
+        UUID author = UUID.randomUUID();
         SoftwareRequest request = requests.saveAndFlush(SoftwareRequest.create(UUID.randomUUID(),
-                UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 10, 12),
+                author, UUID.randomUUID(), LocalDate.of(2026, 10, 12),
                 List.of(item("VS Code", LicenseType.FREE))));
 
-        request.update(UUID.randomUUID(), List.of(item("PostgreSQL", LicenseType.FREE)));
+        request.update(author, UUID.randomUUID(), List.of(item("PostgreSQL", LicenseType.FREE)));
         requests.saveAndFlush(request);
 
         assertThat(jdbc.queryForList("""
