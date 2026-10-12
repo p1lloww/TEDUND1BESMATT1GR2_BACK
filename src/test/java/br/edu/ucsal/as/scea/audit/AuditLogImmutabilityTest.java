@@ -34,7 +34,7 @@ class AuditLogImmutabilityTest {
     @Test
     void theAuditModuleHasNoWriteRoute() {
         // Only GET: the logs are written by the events of the modules (AUD-01), never through HTTP.
-        // Empty is allowed: the read routes come with AUD-03.
+        // Empty is allowed, so the rule also holds while the module has no controller.
         noMethods().that().areDeclaredInClassesThat().resideInAPackage("..audit..")
                 .should().beAnnotatedWith(PostMapping.class)
                 .orShould().beAnnotatedWith(PutMapping.class)
@@ -48,9 +48,10 @@ class AuditLogImmutabilityTest {
 
     @Test
     void theRepositoryOnlyInsertsAndReads() {
+        // A new query is welcome as a read (find...); anything else (delete, saveAll, update...) breaks here.
         List<String> methods = Arrays.stream(AuditLogRepository.class.getMethods()).map(Method::getName).toList();
 
-        assertThat(methods).containsExactlyInAnyOrder("save", "findById", "findAll");
+        assertThat(methods).contains("save").allMatch(name -> name.equals("save") || name.startsWith("find"));
     }
 
     @Test
