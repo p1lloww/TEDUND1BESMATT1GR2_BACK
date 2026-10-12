@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.requests.controller;
 
 import br.edu.ucsal.as.scea.requests.service.SoftwareRequestService;
+import br.edu.ucsal.as.scea.requests.service.dto.RejectRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
@@ -64,6 +65,15 @@ public class SoftwareRequestController {
     @Operation(summary = "Aprova uma solicitação Pendente de um laboratório do CA do colaborador")
     public SoftwareRequestResponse approve(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return service.approve(UUID.fromString(token.getSubject()), id);
+    }
+
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Reprova uma solicitação Pendente de um laboratório do CA do colaborador; a "
+            + "justificativa é obrigatória e aparece para o solicitante")
+    public SoftwareRequestResponse reject(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                          @Valid @RequestBody RejectRequest request) {
+        return service.reject(UUID.fromString(token.getSubject()), id, request.justification());
     }
 
     @PatchMapping("/{id}/install")

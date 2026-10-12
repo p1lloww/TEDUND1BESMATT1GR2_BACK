@@ -289,6 +289,64 @@ class SoftwareRequestServiceTest {
         verify(spaces, never()).registerInstalledSoftware(any(), any(), any());
     }
 
+    // ---------------------------------------------------------------- reject (SOL-06, RF035, RN021)
+
+    @Test
+    void rejectWithJustificationRecordsTheReviewerAndTheAudit() {
+        SoftwareRequest request = existing(PROFESSOR);
+
+        SoftwareRequestResponse response = service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "  Licença não disponível.  ");
+
+        assertThat(response.status()).isEqualTo(SoftwareRequestStatus.REJECTED);
+        assertThat(response.statusLabel()).isEqualTo("Reprovada");
+        assertThat(request.getJustification()).isEqualTo("Licença não disponível.");
+        assertThat(request.getReviewedByProfessorId()).isEqualTo(REVIEWER.professorId());
+        assertThat(request.getReviewedAt()).isEqualTo(NOW);
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.REJECT);
+        assertThat(event.userId()).isEqualTo(REVIEWER_ACCOUNT);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "REJECTED")
+                .containsEntry("justification", "Licença não disponível.")
+                .containsEntry("reviewedByProfessorId", REVIEWER.professorId().toString());
+    }
+
+    @Test
+    void rejectWithoutJustificationIsRefused() {
+        SoftwareRequest request = existing(PROFESSOR);
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "   "))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A justificativa é obrigatória para reprovar a solicitação.");
+        assertThat(request.getStatus()).isEqualTo(SoftwareRequestStatus.PENDING);
+        verify(requests, never()).saveAndFlush(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void onlyAPendingSoftwareRequestIsRejected() {
+        SoftwareRequest request = existing(PROFESSOR);
+        request.approve(REVIEWER.professorId(), NOW.minusSeconds(60));
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "Mudou de ideia."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Aprovada");
+        assertThat(request.getStatus()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void collaboratorCannotRejectRequestOfAnotherCenter() {
+        existing(PROFESSOR);
+        when(spaces.findSpace(LAB)).thenReturn(Optional.of(
+                new SpaceSummary(LAB, UUID.randomUUID(), SpaceType.LABORATORY, true, true)));
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "Fora do escopo."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(SoftwareRequestService.OTHER_CENTER);
+        verify(requests, never()).saveAndFlush(any());
+    }
+
     private SoftwareRequest existing(UUID professorId) {
         SoftwareRequest request = SoftwareRequest.create(LAB, professorId, CENTER, TODAY,
                 List.of(SoftwareRequestItem.create("VS Code", "https://example.com/vscode",

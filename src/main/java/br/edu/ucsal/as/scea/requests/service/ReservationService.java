@@ -34,10 +34,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Use cases of the space reservation request (SOL-02 to SOL-05, DOC-04).
+ * Use cases of the space reservation request (SOL-02 to SOL-06, DOC-04).
  *
- * <p>Requirements: RF030, RF031, RF039 to RF041, RN015 to RN020, RN022, RN030, RNF025. Decisions: D06, D11, D16, D24, D26. The rules that
- * depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
+ * <p>Requirements: RF030 to RF032, RF039 to RF041, RN015 to RN022, RN030, RNF025. Decisions: D06,
+ * D11, D16, D24, D26. The rules that depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
  * other modules, through their public APIs only (D16): the requester of the logged-in account and
  * the IES of their CA ({@link AcademicApi}), and the space ({@link SpacesApi}). Every change
  * publishes an {@link AuditEvent} (RF021).
@@ -170,14 +170,9 @@ public class ReservationService {
      */
     @Transactional
     public ReservationResponse approve(UUID accountId, UUID reservationId) {
-        ProfessorSummary reviewer = academic.findActiveAccountProfessor(accountId)
-                .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
+        ProfessorSummary reviewer = reviewer(accountId);
         Reservation reservation = findReservation(reservationId);
-        SpaceSummary space = spaces.findSpace(reservation.getSpaceId())
-                .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
-        if (!space.academicCenterId().equals(reviewer.centerId())) {
-            throw new BusinessRuleException(OTHER_CENTER);
-        }
+        SpaceSummary space = spaceOfTheReviewerCenter(reservation, reviewer);
         if (!space.active()) {
             // RN018: only active spaces get a reservation approved.
             throw new BusinessRuleException("spaceId", "O espaço está inativo e não pode ter reservas aprovadas.");
@@ -202,6 +197,44 @@ public class ReservationService {
         publish(accountId, OperationType.APPROVE, reservationId, before, after);
         return response(reservation, academic.findProfessors(Set.of(reservation.getRequesterProfessorId()))
                 .get(reservation.getRequesterProfessorId()));
+    }
+
+    /**
+     * Rejects a PENDING request of a space of the collaborator's CA, with the justification (RF032,
+     * RN015, RN021). Allowed on an inactive space too: its pending requests still need an answer.
+     * The justification goes to the requester in "Minhas solicitações" (RF042).
+     */
+    @Transactional
+    public ReservationResponse reject(UUID accountId, UUID reservationId, String justification) {
+        ProfessorSummary reviewer = reviewer(accountId);
+        Reservation reservation = findReservation(reservationId);
+        spaceOfTheReviewerCenter(reservation, reviewer);
+
+        Map<String, String> before = values(reservation);
+        reservation.reject(reviewer.professorId(), justification, clock.instant());
+        reservations.saveAndFlush(reservation);
+        Map<String, String> after = new LinkedHashMap<>(values(reservation));
+        after.put("reviewedByProfessorId", reviewer.professorId().toString());
+        after.put("justification", reservation.getJustification());
+        publish(accountId, OperationType.REJECT, reservationId, before, after);
+        return response(reservation, academic.findProfessors(Set.of(reservation.getRequesterProfessorId()))
+                .get(reservation.getRequesterProfessorId()));
+    }
+
+    /** The active professor of the collaborator's account, with the CA they review (RN015). */
+    private ProfessorSummary reviewer(UUID accountId) {
+        return academic.findActiveAccountProfessor(accountId)
+                .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
+    }
+
+    /** RN015: the collaborator reviews only requests of the spaces of their own CA. */
+    private SpaceSummary spaceOfTheReviewerCenter(Reservation reservation, ProfessorSummary reviewer) {
+        SpaceSummary space = spaces.findSpace(reservation.getSpaceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
+        if (!space.academicCenterId().equals(reviewer.centerId())) {
+            throw new BusinessRuleException(OTHER_CENTER);
+        }
+        return space;
     }
 
     /** Key of the transaction lock of a space on a date; see {@link ReservationRepository#lockSpaceAndDate}. */
