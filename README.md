@@ -19,32 +19,43 @@ Leia antes de codar:
 - [Guia do Sistema](docs/GUIA_DO_SISTEMA.md): o sistema explicado para quem vai programar nele (módulos, camadas, chamada × evento, glossário PT → EN).
 - [Dados de demonstração](docs/DADOS_DE_DEMONSTRACAO.md): seed do cenário (perfil `demo`) e o que fica para o cadastro ao vivo.
 
-## Como rodar
+## Como executar o sistema
 
-Pré-requisito: JDK 21 ou superior e Docker. Maven não precisa estar instalado (use o wrapper).
+É o **modo entrega** (GES-09, D23, RNF013): front, back, banco e Mailpit em containers, com o proxy Nginx em HTTPS como única porta de entrada. É o modo da demonstração e o caminho para quem só quer usar o sistema.
+
+### Pré-requisitos
+
+- **Docker** com o Compose v2 (`docker compose version` 2.20 ou superior). No Windows e no macOS, o Docker Desktop já traz os dois.
+- **Git**, para clonar os dois repositórios **na mesma pasta**, um ao lado do outro:
 
 ```bash
-cp .env.example .env     # uma vez; troque as senhas
-docker compose up -d     # PostgreSQL e Mailpit (os testes usam os dois)
-./mvnw verify            # compila e roda os testes
-./mvnw spring-boot:run   # sobe a aplicação em http://localhost:8080
+git clone https://github.com/p1lloww/TEDUND1BESMATT1GR2_BACK.git
+git clone https://github.com/p1lloww/TEDUND1BESMATT1GR2_FRONT.git
 ```
 
-No Windows, use `mvnw.cmd` no lugar de `./mvnw`. Pela IDE, rode a classe `br.edu.ucsal.as.scea.SceaApplication`.
+Java, Maven, Node e PostgreSQL **não** precisam estar instalados: tudo é compilado e executado dentro dos containers. Se o front estiver em outra pasta, aponte-a em `FRONT_DIR` no `.env`.
 
-Ainda não há endpoints: um `404` em `http://localhost:8080/` é o esperado neste momento.
+### Passo a passo
 
-**E-mails em desenvolvimento** (GES-10, D25, RNF029): o back-end envia o convite e a redefinição de senha por SMTP para o **Mailpit** do Docker Compose, que guarda as mensagens e não entrega nada para fora. Para ler os e-mails e clicar nos links, abra a caixa web em `http://localhost:8025`. O servidor SMTP vem só das variáveis `SMTP_*` do `.env`.
-
-## Rodar o sistema completo, em HTTPS
-
-É o **modo entrega** (GES-09, D23, RNF013): front, back, banco e Mailpit em containers, com o proxy Nginx como única porta de entrada. Precisa só do Docker e do [repositório do front](https://github.com/p1lloww/TEDUND1BESMATT1GR2_FRONT) clonado na pasta ao lado (ou em outro lugar, apontado por `FRONT_DIR` no `.env`).
+Na pasta `TEDUND1BESMATT1GR2_BACK`:
 
 ```bash
-cp .env.example .env                                         # uma vez; troque as senhas
+cp .env.example .env                                         # uma vez; preencha as variáveis obrigatórias (tabela abaixo)
 docker compose -f docker-compose.yml up -d --build --wait    # o -f é o que escolhe o modo entrega
-docker compose -f docker-compose.yml down                    # desliga
 ```
+
+A primeira subida demora alguns minutos, porque compila o back-end e o front. O comando só termina quando os quatro containers estão saudáveis. Depois:
+
+1. Abra **`https://localhost`**. O certificado é autoassinado, então o navegador mostra um aviso uma vez: avance ("Avançado" → "Continuar").
+2. Entre com o **administrador inicial**: o e-mail e a senha que você pôs em `SCEA_ADMIN_EMAIL` e `SCEA_ADMIN_PASSWORD`.
+3. Os e-mails que o sistema envia (convite do docente e redefinição de senha) ficam na caixa do Mailpit, em **`http://localhost:8025`**.
+
+```bash
+docker compose -f docker-compose.yml down       # desliga e mantém os dados
+docker compose -f docker-compose.yml down -v    # desliga e apaga o banco (recomeça do zero)
+```
+
+Desligue sempre com o mesmo `-f` usado para subir.
 
 ```
 navegador ──http://localhost──▶ proxy ──▶ 301 para https://localhost
@@ -53,14 +64,91 @@ navegador ──https://localhost─▶ proxy (Nginx, TLS)
                                   └─▶ /api/**  → back-end, sem o /api ──▶ banco e Mailpit
 ```
 
-- **Endereço:** `https://localhost`. O certificado é autoassinado, criado na primeira subida em `docker/proxy/certs/` (fora do git). O navegador mostra um aviso uma vez: avance. Para não ter o aviso, coloque nessa pasta um par do [mkcert](https://github.com/FiloSottile/mkcert) como `scea.crt` e `scea.key`.
-- **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão. Se a 80 ou a 443 estiverem ocupadas, use `HTTP_PORT`, `HTTPS_PORT` e `SCEA_PUBLIC_URL` do `.env`.
-- **E-mails:** a caixa do Mailpit fica em `http://localhost:8025`, acessível só desta máquina (D33). Os links do convite e da redefinição já apontam para `https://localhost`.
+- **Certificado:** criado na primeira subida em `docker/proxy/certs/` (fora do git). Para não ter o aviso, coloque nessa pasta um par do [mkcert](https://github.com/FiloSottile/mkcert) como `scea.crt` e `scea.key`.
+- **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão.
 - **Swagger:** desligado neste modo (perfil `prod`).
 - **Restrições de acesso** (QUA-02; RNF011, RNF012, RNF013): com o sistema no ar, `scripts/verify-access.sh` confere o HTTPS, o CORS, o token e as portas, e sai com erro se algo estiver aberto. Resultados e limites conhecidos em [Verificação das restrições de acesso](docs/VERIFICACAO_ACESSO.md).
-- **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md).
+- **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md) na subida.
 
-Sem o `-f`, o `docker compose up` mescla o `docker-compose.override.yml` e sobe o **modo desenvolvimento** da seção anterior: só banco e Mailpit, com portas em `127.0.0.1`, para o back-end na IDE e o front no `ng serve`.
+### Variáveis do `.env`
+
+O `.env` fica fora do git. As **obrigatórias** não têm valor padrão: sem elas o sistema não sobe.
+
+| Variável | Obrigatória | Padrão | Para que serve |
+|---|---|---|---|
+| `POSTGRES_DB` | Sim | — | Nome do banco (`scea` no exemplo). |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | Sim | — | Superusuário do PostgreSQL. Só a imagem do banco usa, na criação; a aplicação nunca. |
+| `DB_APP_USER`, `DB_APP_PASSWORD` | Sim | — | Credencial dedicada do back-end, sem superusuário (RNF020). |
+| `SCEA_ADMIN_EMAIL`, `SCEA_ADMIN_PASSWORD` | Sim | — | Login e senha do administrador inicial (seção abaixo). |
+| `SCEA_JWT_SECRET` | Sim | — | Segredo que assina os tokens de login. Mínimo de 32 bytes; gere com `openssl rand -base64 48`. |
+| `SCEA_JWT_EXPIRATION` | Não | `PT1H` | Duração da sessão (ISO-8601). |
+| `FRONT_DIR` | Não | `../TEDUND1BESMATT1GR2_FRONT` | Pasta do clone do front, compilado dentro da imagem do proxy. |
+| `HTTP_PORT`, `HTTPS_PORT` | Não | `80`, `443` | Portas do proxy nesta máquina. A 80 só redireciona para HTTPS. |
+| `SCEA_PUBLIC_URL` | Não | `https://localhost` | Endereço digitado no navegador: origem aceita pelo CORS e base dos links dos e-mails. Com outra `HTTPS_PORT`, inclua a porta. |
+| `SCEA_PROFILES` | Não | `prod` | Perfis do Spring no container. `prod,demo` carrega o seed. |
+| `MAILPIT_UI_PORT` | Não | `8025` | Porta local da caixa web do Mailpit. |
+| `SMTP_*`, `SCEA_MAIL_FROM` | Não | Mailpit | Servidor de e-mail (seção "E-mails"). |
+
+Só no modo desenvolvimento: `SCEA_FRONT_ORIGIN` e `SCEA_FRONT_URL` (padrão `http://localhost:4200`), `DB_HOST`, `DB_PORT` e `MAILPIT_SMTP_PORT`. No modo entrega, o compose define esses valores sozinho.
+
+### Administrador inicial
+
+Só o administrador cadastra docentes, então o primeiro nasce junto com o sistema (D15, D25):
+
+- Na subida, se **não existe nenhum administrador**, o back-end cria a conta com `SCEA_ADMIN_EMAIL` e `SCEA_ADMIN_PASSWORD`. No banco fica só o hash da senha.
+- Se já existe um administrador, nada acontece: **mudar as variáveis depois não muda a conta**. Para trocar, recomece com `down -v`.
+- Sem as duas variáveis e sem administrador no banco, o back-end para na subida com a mensagem `No administrator account found`.
+- É a única conta sem docente vinculado. As demais nascem no cadastro do docente, sem senha, e o docente a define pelo link do convite.
+
+### E-mails (Mailpit)
+
+O back-end envia o convite e a redefinição de senha por SMTP (GES-10, D25, RNF029). O servidor é o **Mailpit** do Docker Compose: ele guarda toda mensagem e **não entrega nada para fora**, então qualquer endereço serve no cadastro.
+
+- **Caixa web:** `http://localhost:8025`, nos dois modos, acessível só desta máquina (D33). É ali que se abre o e-mail e se clica no link.
+- **Links:** apontam para `SCEA_PUBLIC_URL` (padrão `https://localhost`). O convite vale 48 horas e a redefinição, 1 hora; cada link funciona uma vez.
+
+| Variável | Padrão | Para que serve |
+|---|---|---|
+| `SMTP_HOST` | `localhost` | Servidor SMTP. No modo entrega o compose fixa `mailpit`. |
+| `SMTP_PORT` | `1025` | Porta do SMTP. No modo entrega o compose fixa `1025`. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | vazio | Login do SMTP. O Mailpit não pede. |
+| `SMTP_AUTH`, `SMTP_STARTTLS` | `false` | Autenticação e STARTTLS, para um servidor real. |
+| `SCEA_MAIL_FROM` | `SCEA <nao-responda@scea.local>` | Remetente mostrado nos e-mails. |
+| `MAILPIT_UI_PORT` | `8025` | Porta local da caixa web. |
+| `MAILPIT_SMTP_PORT` | `1025` | Porta local do SMTP, publicada só no modo desenvolvimento. |
+
+Um servidor SMTP real fica fora do escopo da 1ª unidade: a rede do back-end com o Mailpit não tem saída para a internet (D25).
+
+### Problemas comuns
+
+| Sintoma | Causa e solução |
+|---|---|
+| `port is already allocated` na 80 ou na 443 | Outra aplicação usa a porta. No `.env`: `HTTP_PORT=8081`, `HTTPS_PORT=8443` e `SCEA_PUBLIC_URL=https://localhost:8443`. |
+| O build do proxy falha com `"/package.json": not found` | O clone do front não está em `../TEDUND1BESMATT1GR2_FRONT`. Clone-o ali ou ajuste `FRONT_DIR`. |
+| O back-end não fica saudável depois de trocar senhas do `.env` | O banco já foi criado com as senhas antigas. `docker compose -f docker-compose.yml down -v` e suba de novo. |
+| O back-end para com `No administrator account found` ou erro do segredo JWT | Falta `SCEA_ADMIN_*` ou `SCEA_JWT_SECRET` (mínimo de 32 bytes) no `.env`. |
+| O login do administrador falha | A conta foi criada numa subida anterior, com outra senha. Recomece com `down -v`. |
+
+Para ver o que aconteceu: `docker compose -f docker-compose.yml logs backend`.
+
+## Modo desenvolvimento
+
+Para quem vai programar (D22): só o banco e o Mailpit sobem em containers, e o back-end roda na IDE. Pré-requisitos: JDK 21 ou superior e Docker. Maven não precisa estar instalado (use o wrapper).
+
+```bash
+cp .env.example .env     # uma vez; preencha as variáveis obrigatórias
+docker compose up -d     # PostgreSQL e Mailpit (os testes usam os dois)
+./mvnw verify            # compila e roda os testes
+./mvnw spring-boot:run   # sobe a aplicação em http://localhost:8080
+```
+
+No Windows, use `mvnw.cmd` no lugar de `./mvnw`. Pela IDE, rode a classe `br.edu.ucsal.as.scea.SceaApplication`.
+
+- **Sem o `-f`**, o `docker compose up` mescla o `docker-compose.override.yml`: o proxy e o back-end ficam desligados, e o banco e o SMTP do Mailpit ganham portas em `127.0.0.1` (5432 e 1025). Desligue com `docker compose down`, também sem o `-f`.
+- **O banco com porta local existe só neste modo** e nunca é o da demonstração (D22, RNF012). A porta escuta só na própria máquina.
+- **Swagger:** `http://localhost:8080/swagger-ui.html`.
+- **Front:** `npm start` no [repositório do front](https://github.com/p1lloww/TEDUND1BESMATT1GR2_FRONT), em `http://localhost:4200`. Os links dos e-mails apontam para esse endereço.
+- **Seed do cenário:** `SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run`.
 
 ## Mapa do código
 

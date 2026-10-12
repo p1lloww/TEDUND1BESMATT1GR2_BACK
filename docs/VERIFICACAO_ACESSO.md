@@ -42,7 +42,7 @@ Os blocos 3, 4 e 5 têm checagens de **controle** (o proxy alcança o back-end, 
 
 ## Como reproduzir
 
-Precisa de `bash`, `curl` e Docker, e do repositório do front clonado na pasta ao lado (ver "Rodar o sistema completo, em HTTPS" no [README](../README.md)).
+Precisa de `bash`, `curl` e Docker, e do repositório do front clonado na pasta ao lado (ver "Como executar o sistema" no [README](../README.md)).
 
 ```bash
 docker compose -f docker-compose.yml up -d --build --wait    # modo entrega
