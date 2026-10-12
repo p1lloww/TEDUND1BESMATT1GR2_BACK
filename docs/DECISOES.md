@@ -360,7 +360,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
   - **Componentes próprios** para o que o Material não tem: aviso, selo de status e cabeçalho de página.
 - **Por que não o PrimeNG:** a partir da versão 22 ele exige chave de licença. A licença gratuita cobre até 4 desenvolvedores por organização, é renovada a cada 12 meses e a chave ficaria no código; sem chave válida a biblioteca pode exibir um aviso de licença na tela. A versão 21, de licença MIT, exige Angular 21, e o projeto está no 22.
 - **Custo aceito:** o carregamento inicial do front sobe para cerca de 610 kB (o limite de aviso do build passou de 500 kB para 750 kB); `app-form-field` e o diálogo de confirmação feitos à mão no GES-08 foram substituídos pelos equivalentes do Material.
-- **Documento:** RNF018 (o Angular Material é uma biblioteca Angular) e RNF001, RNF003 a RNF005 (layout e padrões de interface). Documento de Requisitos sem mudança de texto. O livro da identidade fica no repositório do front, em `docs/identidade-visual/`.
+- **Documento:** RNF018 (o Angular Material é uma biblioteca Angular) e RNF001, RNF003 a RNF005 (layout e padrões de interface). Documento de Requisitos sem mudança de texto. O livro da identidade fica em `docs/identidade-visual/` (PDF, com o HTML e o CSS de origem).
 - **Situação:** fechada.
 
 ## Histórico de mudanças
