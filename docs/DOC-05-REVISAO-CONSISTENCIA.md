@@ -49,8 +49,8 @@ Não são utilizados relacionamentos JPA, chaves estrangeiras ou referências di
 | Estrutura Acadêmica | `AccountsApi` | Identidade | Criar a conta do docente, atualizar o login e inativar a conta (D15) |
 | Estrutura Acadêmica | `AccountsApi` | Identidade | Obter o `professorId` da conta autenticada, para devolver ao Espaços o CA do docente (`findActiveAccountCenterId`) |
 | Espaços | `AcademicApi` | Estrutura Acadêmica | Consultar centros acadêmicos |
-| Solicitações | `AcademicApi` | Estrutura Acadêmica | Consultar dados acadêmicos necessários às solicitações |
-| Solicitações | `SpacesApi` | Espaços | Consultar o espaço (`findSpace`) e registrar o software instalado (`registerInstalledSoftware`) |
+| Solicitações | `AcademicApi` | Estrutura Acadêmica | Consultar dados acadêmicos necessários às solicitações: docente e CA da conta, IES do CA e nomes dos solicitantes das listas (`findProfessors`) |
+| Solicitações | `SpacesApi` | Espaços | Consultar o espaço (`findSpace`), listar os espaços de um CA para as pendentes do colaborador (`findSpaceIdsOfCenter`) e registrar o software instalado (`registerInstalledSoftware`) |
 | Espaços | `SpaceReservationsQuery` | Espaços, com implementação em Solicitações | Consultar reservas para calcular a disponibilidade de um espaço |
 | Estrutura Acadêmica | `CenterSpacesQuery` | Estrutura Acadêmica, com implementação em Espaços | Consultar espaços associados a um centro acadêmico |
 | Todos os módulos | `AuditEvent` | Contrato compartilhado | Publicar eventos para o módulo de Auditoria |
@@ -59,7 +59,7 @@ Não são utilizados relacionamentos JPA, chaves estrangeiras ou referências di
 
 As entidades seguem a D24 (06/10/2026): a entidade cuida do próprio estado, e o service cuida do que depende de outros registros ou de outros módulos.
 
-- **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe, como `approve`, `reject`, `cancel`, `confirmRelease` e `overlaps` em `Reservation`; `approve`, `reject`, `cancel` e `markInstalled` em `SoftwareRequest`; `deactivate` em `Professor`, `Space` e `UserAccount`.
+- **Na entidade:** métodos que usam só os dados da própria entidade e das partes que ela compõe, como `approve`, `reject`, `cancel`, `confirmRelease` e `overlaps` em `Reservation`; `approve`, `reject`, `cancel` e `install` em `SoftwareRequest`; `deactivate` em `Professor`, `Space` e `UserAccount`.
 - **No service:** o que precisa de outros registros ou de outro módulo, como o conflito de horário (RN019), a verificação de que o espaço existe e está ativo, a criação da conta do docente (D15) e a publicação do `AuditEvent`.
 
 Isso não contraria a RNF022, porque a entidade também está no back-end. O DOC-05 mostra apenas as transições de status principais; a lista completa de métodos está nos DOC-01 a DOC-04.

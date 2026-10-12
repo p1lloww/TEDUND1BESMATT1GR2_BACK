@@ -328,7 +328,46 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Consequência:** D25 detalhada neste ponto ("Esqueci minha senha"). Documento de Requisitos sem mudança de texto (RF050, RN026, RN029).
 - **Situação:** fechada.
 
+## D35 — RN017 na edição da reserva: a data de uso conta a partir do dia da edição
+- **Origem:** SOL-03 (PR #121), revisão em 12/10/2026. A RN017 diz que a data de uso não pode ser anterior à **data da solicitação**. No cadastro, a data da solicitação é o próprio dia, então a regra equivale a "de hoje em diante". Na edição (RF040) as duas datas se separam: a data da solicitação continua sendo a do cadastro, e a regra, lida ao pé da letra, deixaria remarcar a reserva para um dia que já passou.
+- **Exemplo:** pedido feito em 01/10 para 13/10. Em 05/10 o docente tenta mudar a data de uso para 03/10. Pela letra da RN017 passaria (03/10 é depois de 01/10), mas é uma reserva para o passado.
+- **Opções avaliadas:** (1) na edição, comparar com o dia da edição; (2) seguir a letra e comparar com a data da solicitação original.
+- **Decisão (12/10/2026, Robson):** opção 1. Na edição, a data de uso não pode ser anterior ao dia em que a edição é feita. A data da solicitação não muda com a edição (D06). O cadastro (RF039) segue como estava.
+- **Onde fica a regra:** na entidade `Reservation` (`reschedule`), como as demais regras de data (D24). O `CHECK` do banco (`usage_date >= request_date`) continua válido, porque o dia da edição nunca é anterior à data da solicitação.
+- **O que não muda:** o horário já passado no mesmo dia continua aceito, no cadastro e na edição; a RN017 trata só da data. O cancelamento não olha a data de uso.
+- **Consequência:** a solicitação de instalação de software não tem data de uso, então a decisão vale só para a reserva. Documento de Requisitos sem mudança de texto (RN017, RF040).
+- **Situação:** fechada.
+
+## D36 — Concorrência na aprovação de reserva: trava da solicitação e trava por espaço e data
+- **Origem:** SOL-05 (PR #123), revisão em 12/10/2026. O RNF025 exige controle transacional e de concorrência na aprovação, sem dizer como; o card citava "lock por espaço/data ou constraint de exclusão".
+- **Opções avaliadas:** (1) constraint de exclusão no banco (`EXCLUDE USING gist` sobre espaço, data e faixa de horário das reservas aprovadas); (2) travas dentro da transação da aprovação.
+- **Decisão (12/10/2026, Robson):** opção 2, com duas travas, as duas liberadas no commit ou no rollback.
+  - **Trava da solicitação** (`SELECT ... FOR UPDATE`, `ReservationRepository.findByIdForUpdate`): toda operação que muda uma solicitação de reserva lê a linha com essa trava. Vale para aprovar e também para **editar e cancelar** (RF040, RF041); as próximas (reprovar, confirmar liberação) seguem a mesma regra. A **solicitação de software** segue a mesma regra desde o SOL-09 (`SoftwareRequestRepository.findByIdForUpdate`), para que a aprovação do SOL-10 já encontre editar e cancelar protegidos. Quem chega depois espera, enxerga o status que o primeiro deixou e é recusado pela entidade (RN022, RN024).
+  - **Trava do par espaço e data** (`pg_advisory_xact_lock`, com chave derivada do espaço e da data): duas aprovações do mesmo espaço e dia rodam uma depois da outra, e a segunda já enxerga a primeira aprovada (RN019). A trava de linha sozinha não cobre esse caso: quando ainda não existe reserva aprovada no dia, não há linha para travar.
+- **Por que não a constraint de exclusão:** misturar igualdade (espaço, data) com faixa de horário exige a extensão `btree_gist`, que precisa de superusuário para ser criada; o usuário do back-end não é superusuário (`docker/postgres/init/01-create-app-user.sh`) e as migrations rodam com ele.
+- **Exemplo do que a trava da solicitação evita:** o colaborador aprova e, no mesmo instante, o docente cancela. Sem a trava no cancelamento, os dois recebiam sucesso e a reserva ficava Cancelada depois de aprovada, com um registro de aprovação na auditoria. Com a trava, o cancelamento espera, vê "Aprovada" e é recusado (422).
+- **Custo aceito:** não há uma segunda barreira no banco contra sobreposição; a garantia está no service, e o `ReservationApprovalConcurrencyTest` a prova no PostgreSQL real (duas aprovações sobrepostas, cancelamento e edição durante a aprovação). Duas chaves de trava iguais para pares diferentes (colisão do hash, rara) só fazem uma aprovação esperar a outra; nunca dão resposta errada.
+- **Documento:** RNF025, RN019, RN020, RN022, RN024. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
+## D37 — Identidade visual e biblioteca de componentes do front
+- **Origem:** início das telas dos módulos, em 12/10/2026 (Robson). O front tinha cores e espaçamentos fixos em cada `.scss` (cinco azuis e três anéis de foco diferentes), a fonte declarada não era carregada, e as telas que faltavam (listagens com filtro, formulários, aprovações) pediam tabela, seletor de data e diálogo.
+- **Opções avaliadas:** (1) seguir com componentes feitos à mão; (2) PrimeNG 22; (3) Angular Material 22.
+- **Decisão (12/10/2026, Robson):** opção 3. O front adota o **Angular Material 22** vestido com a identidade visual do SCEA:
+  - **Tokens:** cor, espaço, raio, sombra e fonte são variáveis CSS em `src/styles/_tokens.scss`. As telas não usam valor fixo; as cores de sistema do Material apontam para os tokens (`src/styles/_material.scss`).
+  - **Tema claro e escuro:** os mesmos tokens com dois conjuntos de valores. O escuro entra pela preferência do sistema operacional ou pela escolha do usuário, guardada no navegador.
+  - **Marca:** o símbolo é uma grade de horários de 3 × 3 com uma célula dupla em âmbar (a reserva). Títulos em Archivo e texto em IBM Plex Sans, as duas com licença aberta e servidas pelo próprio front, sem CDN.
+  - **Componentes próprios** para o que o Material não tem: aviso, selo de status e cabeçalho de página.
+- **Por que não o PrimeNG:** a partir da versão 22 ele exige chave de licença. A licença gratuita cobre até 4 desenvolvedores por organização, é renovada a cada 12 meses e a chave ficaria no código; sem chave válida a biblioteca pode exibir um aviso de licença na tela. A versão 21, de licença MIT, exige Angular 21, e o projeto está no 22.
+- **Custo aceito:** o carregamento inicial do front sobe para cerca de 610 kB (o limite de aviso do build passou de 500 kB para 750 kB); `app-form-field` e o diálogo de confirmação feitos à mão no GES-08 foram substituídos pelos equivalentes do Material.
+- **Documento:** RNF018 (o Angular Material é uma biblioteca Angular) e RNF001, RNF003 a RNF005 (layout e padrões de interface). Documento de Requisitos sem mudança de texto. O livro da identidade fica em `docs/identidade-visual/` (PDF, com o HTML e o CSS de origem).
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
+- **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).
+- **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).
+- **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
 - **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.
 - **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
 - **11/10/2026 — D33 nova:** caixa web do Mailpit publicada em `127.0.0.1:8025` também no modo entrega; SMTP sem porta no arquivo base (GES-09).

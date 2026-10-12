@@ -23,13 +23,16 @@ import java.util.UUID;
  * {@link ReservationStatus} (RN024, D11).
  *
  * <p>Following D24, the rules that depend only on the reservation are here: one space per request
- * (RN016) and the date and times of use (RN017, SOL-02). Not here (other cards and the service):
+ * (RN016), the date and times of use (RN017, SOL-02), and only the author edits or cancels, and
+ * only while PENDING (RN022, SOL-03). Not here (other cards and the service):
  * whether the space exists, is active and belongs to the IES of the requester (RN018, RN030),
- * conflict of times (RN019) and who may call each method (RN022, RN023).
+ * conflict of times (RN019) and who reviews the request (RN023).
  */
 @Entity
 @Table(name = "requests_reservation")
 public class Reservation {
+
+    public static final String NOT_AUTHOR = "Só o autor pode editar ou cancelar a solicitação de reserva.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -123,12 +126,76 @@ public class Reservation {
      */
     private static void checkPeriod(LocalDate requestDate, LocalDate usageDate, LocalTime startTime,
                                     LocalTime endTime) {
-        if (!endTime.isAfter(startTime)) {
-            throw new BusinessRuleException("endTime", "A hora final deve ser posterior à hora inicial.");
-        }
+        checkTimes(startTime, endTime);
         if (usageDate.isBefore(requestDate)) {
             throw new BusinessRuleException("usageDate", "A data de uso não pode ser anterior à data da solicitação.");
         }
+    }
+
+    private static void checkTimes(LocalTime startTime, LocalTime endTime) {
+        if (!endTime.isAfter(startTime)) {
+            throw new BusinessRuleException("endTime", "A hora final deve ser posterior à hora inicial.");
+        }
+    }
+
+    // ---------------------------------------------------------------- edit and cancel by the author (SOL-03)
+
+    /**
+     * Changes the space, the date and the times of a PENDING request of the author (RF040, RN022).
+     * RN017 is checked again; the date of use cannot be before today, since a request edited today
+     * is a request for today on (D35). The service checks the new space (RN018, RN030).
+     *
+     * @param authorProfessorId professor of the logged-in account
+     * @param today             today, in the time zone of the institution
+     */
+    public void reschedule(UUID authorProfessorId, UUID spaceId, LocalDate usageDate, LocalTime startTime,
+                           LocalTime endTime, LocalDate today) {
+        requireAuthor(authorProfessorId);
+        requirePending();
+        checkTimes(startTime, endTime);
+        if (usageDate.isBefore(today)) {
+            throw new BusinessRuleException("usageDate", "A data de uso não pode ser anterior à data de hoje.");
+        }
+        this.spaceId = spaceId;
+        this.usageDate = usageDate;
+        this.startTime = startTime;
+        this.endTime = endTime;
+    }
+
+    /** PENDING -> CANCELED by the author (RF041, RN022). The request stays, with its history (D07). */
+    public void cancel(UUID authorProfessorId) {
+        requireAuthor(authorProfessorId);
+        requirePending();
+        cancel();
+    }
+
+    public boolean isAuthor(UUID professorId) {
+        return requesterProfessorId.equals(professorId);
+    }
+
+    /** RN022. Checked before the status, so someone else does not learn how the request is going. */
+    private void requireAuthor(UUID professorId) {
+        if (!isAuthor(professorId)) {
+            throw new BusinessRuleException(NOT_AUTHOR);
+        }
+    }
+
+    private void requirePending() {
+        if (status != ReservationStatus.PENDING) {
+            throw new BusinessRuleException("status", "Só é possível editar ou cancelar uma solicitação Pendente. "
+                    + "Esta está \"" + status.label() + "\".");
+        }
+    }
+
+    // ---------------------------------------------------------------- review and release
+
+    /**
+     * Whether this reservation takes any part of the period on the date (RN019, D02). The interval is
+     * closed at the start and open at the end: 07:00–09:30 and 09:30–11:00 do not overlap, while
+     * 07:00–09:30 and 09:00–10:00 do.
+     */
+    public boolean overlaps(LocalDate date, LocalTime start, LocalTime end) {
+        return usageDate.equals(date) && startTime.isBefore(end) && start.isBefore(endTime);
     }
 
     /** PENDING -> APPROVED (RF031). */

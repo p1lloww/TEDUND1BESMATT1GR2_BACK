@@ -9,6 +9,7 @@ import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.service.dto.InstalledSoftwareRequest;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,12 @@ class SpacesApiImpl implements SpacesApi {
         return spaces.findById(spaceId)
                 .map(space -> new SpaceSummary(space.getId(), space.getAcademicCenterId(), space.getType(),
                         computerLabs.existsById(space.getId()), space.isActive()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findSpaceIdsOfCenter(UUID centerId) {
+        return spaces.findIdsByAcademicCenterId(centerId);
     }
 
     /**

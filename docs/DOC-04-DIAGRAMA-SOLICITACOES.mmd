@@ -14,17 +14,18 @@ namespace requests.service {
     +approve(UUID reservationId) void
     +reject(UUID reservationId, String justification) void
     +confirmRelease(UUID reservationId) void
-    +listPending() List~ReservationResponse~
+    +listPending(int page, int size) PageResponse~ReservationResponse~
+    +availability(UUID spaceId, LocalDate date, LocalTime startTime, LocalTime endTime) AvailabilityResponse
   }
   class SoftwareRequestService {
     <<service>>
-    +create(CreateSoftwareRequestRequest request) SoftwareRequestResponse
-    +update(UUID softwareRequestId, UpdateSoftwareRequestRequest request) SoftwareRequestResponse
+    +create(SoftwareRequestInput request) SoftwareRequestResponse
+    +update(UUID softwareRequestId, SoftwareRequestInput request) SoftwareRequestResponse
     +cancel(UUID softwareRequestId) void
     +approve(UUID softwareRequestId) void
     +reject(UUID softwareRequestId, String justification) void
-    +markInstalled(UUID softwareRequestId) void
-    +listPending() List~SoftwareRequestResponse~
+    +install(UUID softwareRequestId) void
+    +listPending(int page, int size) PageResponse~SoftwareRequestResponse~
   }
   class RequestReportService {
     <<service>>
@@ -73,11 +74,11 @@ namespace requests.persistence {
     -UUID computerLabId
     -SoftwareRequestStatus status
     -Instant installedAt
-    +replaceItems(List~SoftwareRequestItem~ items) void
+    +update(UUID requesterId, UUID computerLabId, List~SoftwareRequestItem~ items) void
     +approve(UUID reviewerId) void
     +reject(UUID reviewerId, String justification) void
     +cancel(UUID requesterId) void
-    +markInstalled() void
+    +install() void
     +isPending() boolean
   }
   class SoftwareRequestItem {
@@ -110,6 +111,7 @@ namespace spaces.api {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +findSpaceIdsOfCenter(UUID centerId) List~UUID~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {
@@ -128,7 +130,9 @@ namespace academic.api {
   class AcademicApi {
     <<interface>>
     +findCenterInstitutionId(UUID centerId) Optional~UUID~
+    +findActiveAccountCenterId(UUID accountId) Optional~UUID~
     +findActiveAccountProfessor(UUID accountId) Optional~ProfessorSummary~
+    +findProfessors(Collection~UUID~ professorIds) Map~UUID, ProfessorSummary~
   }
 }
 
@@ -141,7 +145,8 @@ SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
 ReservationService ..> Reservation : mantém
 SoftwareRequestService ..> SoftwareRequest : mantém
 RequestReportService ..> Request : lê
-ReservationService ..> SpacesApi : espaço existe e está ativo (RN018)
+RequestReportService ..> AcademicApi : docente da conta (RF042)
+ReservationService ..> SpacesApi : espaço existe e está ativo (RN018), espaços do CA (RF030)
 SoftwareRequestService ..> SpacesApi : laboratório ativo (RN025) e instalação (RF036)
 ReservationService ..> AcademicApi : solicitante e CA (RF039), mesma IES (RN030)
 SoftwareRequestService ..> AcademicApi : solicitante e CA
@@ -149,7 +154,7 @@ SpaceReservationsQueryImpl ..|> SpaceReservationsQuery
 
 note for Reservation "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → FINISHED (confirmação de liberação, RN023).<br>Edita e cancela só o autor, enquanto PENDING (RN022).<br>overlaps: início fechado e fim aberto (D02)"
 note for SoftwareRequest "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → INSTALLED. Independe de reserva (D03)"
-note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015)"
-note for SoftwareRequestService "markInstalled (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
+note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015). availability (RF038): livre se nenhuma<br>reserva aprovada se sobrepõe (D01, D02)"
+note for SoftwareRequestService "install (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
 note for RequestReportService "RF037 (colaborador) e RF047 (usuário),<br>filtrados por período; RF042 (minhas solicitações)"
 note for Request "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"
