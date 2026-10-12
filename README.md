@@ -67,6 +67,7 @@ navegador ──https://localhost─▶ proxy (Nginx, TLS)
 - **Certificado:** criado na primeira subida em `docker/proxy/certs/` (fora do git). Para não ter o aviso, coloque nessa pasta um par do [mkcert](https://github.com/FiloSottile/mkcert) como `scea.crt` e `scea.key`.
 - **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão.
 - **Swagger:** desligado neste modo (perfil `prod`).
+- **Restrições de acesso** (QUA-02; RNF011, RNF012, RNF013): com o sistema no ar, `scripts/verify-access.sh` confere o HTTPS, o CORS, o token e as portas, e sai com erro se algo estiver aberto. Resultados e limites conhecidos em [Verificação das restrições de acesso](docs/VERIFICACAO_ACESSO.md).
 - **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md) na subida.
 
 ### Variáveis do `.env`
