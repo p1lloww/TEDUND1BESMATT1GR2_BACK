@@ -161,9 +161,10 @@ public class ReservationService {
      * approved reservation of the same space and date overlaps it (RN019, D02). From then on the period
      * is unavailable; the other dates and times stay available (RN020, D01).
      *
-     * <p>Concurrency (RNF025): the request row is locked, and so is the pair space and date, until the
-     * end of the transaction. A second approval for the same space and date waits for the first one
-     * and then sees it approved, so two overlapping approvals never both pass.
+     * <p>Concurrency (RNF025, D36): the request row is locked, and so is the pair space and date, until
+     * the end of the transaction. A second approval for the same space and date waits for the first one
+     * and then sees it approved, so two overlapping approvals never both pass. The author editing or
+     * cancelling the same request waits on the row too, and is then refused because it is not PENDING.
      *
      * @throws ConflictException when an approved reservation overlaps the period (409)
      */
@@ -171,8 +172,7 @@ public class ReservationService {
     public ReservationResponse approve(UUID accountId, UUID reservationId) {
         ProfessorSummary reviewer = academic.findActiveAccountProfessor(accountId)
                 .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
-        Reservation reservation = reservations.findByIdForUpdate(reservationId)
-                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        Reservation reservation = findReservation(reservationId);
         SpaceSummary space = spaces.findSpace(reservation.getSpaceId())
                 .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
         if (!space.academicCenterId().equals(reviewer.centerId())) {
@@ -217,8 +217,14 @@ public class ReservationService {
                 .orElseThrow(() -> new BusinessRuleException(NO_PROFESSOR));
     }
 
+    /**
+     * The request, with its row locked until the end of the transaction (D36). Editing, cancelling and
+     * reviewing all read it here, so they run one after the other: whoever comes second sees the status
+     * the first one left and is refused by the entity (RN022, RN024).
+     */
     private Reservation findReservation(UUID reservationId) {
-        return reservations.findById(reservationId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        return reservations.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
     }
 
     /** The space exists, is active (RN018) and belongs to the IES of the requester (RN030, D26). */

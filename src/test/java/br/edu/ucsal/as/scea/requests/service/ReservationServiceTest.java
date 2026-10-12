@@ -294,7 +294,7 @@ class ReservationServiceTest {
 
     @Test
     void updateOfAnUnknownRequestIsNotFound() {
-        when(reservations.findById(RESERVATION_ID)).thenReturn(Optional.empty());
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.update(ACCOUNT_ID, RESERVATION_ID, update(TODAY.plusDays(1), 7, 9)))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -551,7 +551,7 @@ class ReservationServiceTest {
         Reservation reservation = Reservation.create(SPACE_ID, authorProfessorId, CENTER_ID, TODAY.minusDays(1),
                 TODAY.plusDays(2), LocalTime.of(7, 0), LocalTime.of(9, 0));
         ReflectionTestUtils.setField(reservation, "id", RESERVATION_ID);
-        when(reservations.findById(RESERVATION_ID)).thenReturn(Optional.of(reservation));
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.of(reservation));
         return reservation;
     }
 
