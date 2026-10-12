@@ -69,6 +69,7 @@ namespace spaces.service {
   class SpacesApiImpl {
     <<service>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +findSpaceIdsOfCenter(UUID centerId) List~UUID~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
 }
@@ -89,6 +90,7 @@ namespace spaces.api {
   class SpacesApi {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
+    +findSpaceIdsOfCenter(UUID centerId) List~UUID~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {

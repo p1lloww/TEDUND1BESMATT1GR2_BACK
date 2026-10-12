@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.academic.api;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,4 +43,12 @@ public interface AcademicApi {
      *     professor is inactive: such an account does not register requests (RN030)
      */
     Optional<ProfessorSummary> findActiveAccountProfessor(UUID accountId);
+
+    /**
+     * Several professors at once, active or not, with their CA and IES (SOL-04). Requests uses it to
+     * show the name of the requester in its lists without one call per request (RF030, RF042).
+     *
+     * @return professor id → summary; an unknown id is left out
+     */
+    Map<UUID, ProfessorSummary> findProfessors(Collection<UUID> professorIds);
 }

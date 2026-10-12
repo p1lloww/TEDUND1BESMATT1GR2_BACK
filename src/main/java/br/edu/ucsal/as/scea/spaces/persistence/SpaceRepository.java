@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.persistence;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,4 +18,8 @@ public interface SpaceRepository extends JpaRepository<Space, UUID> {
     boolean existsByAcademicCenterIdAndStatus(UUID academicCenterId, SpaceStatus status);
 
     List<Space> findByAcademicCenterIdOrderByAcronymAsc(UUID academicCenterId);
+
+    /** Ids of every space of the CA, active or not (SOL-04). */
+    @Query("select s.id from Space s where s.academicCenterId = :academicCenterId")
+    List<UUID> findIdsByAcademicCenterId(UUID academicCenterId);
 }

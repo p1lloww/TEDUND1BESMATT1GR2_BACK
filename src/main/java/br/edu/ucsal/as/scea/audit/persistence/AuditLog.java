@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -19,12 +20,15 @@ import java.util.UUID;
 /**
  * One line of the audit log: who did what, when, to which entity, and what changed (RF021, D08).
  *
- * <p>Insert-only: there is no way to change a log here, and the database refuses any UPDATE or
- * DELETE on the table with a trigger (D08, RNF016). The account and the entity are only ids,
+ * <p>Insert-only (AUD-02, D08, RNF016), in three layers: the entity has no setters and is
+ * {@link Immutable}, so Hibernate never writes an UPDATE for it; {@link AuditLogRepository} offers no
+ * delete; and the database refuses UPDATE, DELETE and TRUNCATE, by permission of the application
+ * user and by triggers. The account and the entity are only ids,
  * without foreign keys, so the log outlives any registration (D16). The column
  * {@code actor_login} is not filled yet: the event carries only the account id.
  */
 @Entity
+@Immutable
 @Table(name = "audit_log")
 public class AuditLog {
 

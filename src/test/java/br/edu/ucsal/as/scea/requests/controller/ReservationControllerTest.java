@@ -4,8 +4,12 @@ import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
 import br.edu.ucsal.as.scea.requests.service.ReservationService;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
+import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +25,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,12 +36,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP layer of the reservation request (SOL-02, RF039): route, status codes, validation, error
+ * HTTP layer of the reservation request (SOL-02, SOL-03, RF039 to RF041): route, status codes, validation, error
  * format, the requester taken from the token (D06) and the Usuário profile (IDA-03). The service is
  * a mock; the rules are tested in {@code ReservationServiceTest} and {@code ReservationTest}.
  */
@@ -128,6 +137,143 @@ class ReservationControllerTest {
         mvc.perform(post("/reservations").with(account("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Acesso negado"));
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- update and cancel (SOL-03)
+
+    @Test
+    void updateReturns200AndSendsTheAccountOfTheToken() throws Exception {
+        when(service.update(eq(ACCOUNT_ID), eq(RESERVATION_ID), any(UpdateReservationRequest.class)))
+                .thenReturn(response());
+
+        mvc.perform(put("/reservations/{id}", RESERVATION_ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(RESERVATION_ID.toString()));
+
+        verify(service).update(ACCOUNT_ID, RESERVATION_ID, new UpdateReservationRequest(SPACE_ID,
+                LocalDate.of(2026, 10, 13), LocalTime.of(7, 0), LocalTime.of(9, 30)));
+    }
+
+    @Test
+    void updateValidatesTheBodyAndRefusesUnknownFields() throws Exception {
+        mvc.perform(put("/reservations/{id}", RESERVATION_ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("spaceId")))
+                .andExpect(jsonPath("$.fields[*].field").value(hasItem("endTime")));
+        // The status changes only through its own routes (D11), never in the edit.
+        mvc.perform(put("/reservations/{id}", RESERVATION_ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"spaceId": "%s", "usageDate": "2026-10-13", "startTime": "07:00", "endTime": "09:30",
+                         "status": "APPROVED"}""".formatted(SPACE_ID)))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void cancelReturns200WithTheCanceledRequest() throws Exception {
+        ReservationResponse pending = response();
+        when(service.cancel(ACCOUNT_ID, RESERVATION_ID)).thenReturn(new ReservationResponse(pending.id(),
+                pending.spaceId(), pending.requesterProfessorId(), pending.requesterName(), pending.requesterCenterId(),
+                pending.requesterCenterName(), pending.requestDate(), pending.usageDate(), pending.startTime(),
+                pending.endTime(), ReservationStatus.CANCELED, "Cancelada"));
+
+        mvc.perform(patch("/reservations/{id}/cancel", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.statusLabel").value("Cancelada"));
+    }
+
+    @Test
+    void someoneElsesRequestReturns422AndAnUnknownOne404() throws Exception {
+        when(service.cancel(ACCOUNT_ID, RESERVATION_ID))
+                .thenThrow(new BusinessRuleException("Só o autor pode editar ou cancelar a solicitação de reserva."));
+        UUID unknown = UUID.randomUUID();
+        when(service.cancel(ACCOUNT_ID, unknown))
+                .thenThrow(new ResourceNotFoundException("Solicitação de reserva não encontrada."));
+
+        mvc.perform(patch("/reservations/{id}/cancel", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("Só o autor pode editar ou cancelar a solicitação de reserva."));
+        mvc.perform(patch("/reservations/{id}/cancel", unknown).with(account("USER")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateAndCancelNeedTheUserProfileAndThereIsNoDelete() throws Exception {
+        mvc.perform(put("/reservations/{id}", RESERVATION_ID).with(account("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/cancel", RESERVATION_ID).with(account("COLLABORATOR")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/cancel", RESERVATION_ID)).andExpect(status().isUnauthorized());
+        // D07: cancelling keeps the request; there is no DELETE.
+        mvc.perform(delete("/reservations/{id}", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().is4xxClientError());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- pending list (SOL-04, RF030)
+
+    @Test
+    void collaboratorGetsThePendingPageOfTheirCenter() throws Exception {
+        when(service.listPending(ACCOUNT_ID, 1, 10)).thenReturn(new PageResponse<>(List.of(response()), 1, 10, 11, 2));
+
+        mvc.perform(get("/reservations/pending").with(account("USER", "COLLABORATOR"))
+                        .param("page", "1").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].requesterName").value("Ana Souza"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.totalElements").value(11));
+    }
+
+    @Test
+    void thePendingListIsOnlyForTheCollaborator() throws Exception {
+        // RN015: the profile Usuário requests; only the Colaborador reviews.
+        mvc.perform(get("/reservations/pending").with(account("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/reservations/pending").with(account("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/reservations/pending")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/reservations/pending").with(account("COLLABORATOR")).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- approval (SOL-05, RF031)
+
+    @Test
+    void collaboratorApprovesAndGetsTheApprovedRequest() throws Exception {
+        ReservationResponse pending = response();
+        when(service.approve(ACCOUNT_ID, RESERVATION_ID)).thenReturn(new ReservationResponse(pending.id(),
+                pending.spaceId(), pending.requesterProfessorId(), pending.requesterName(), pending.requesterCenterId(),
+                pending.requesterCenterName(), pending.requestDate(), pending.usageDate(), pending.startTime(),
+                pending.endTime(), ReservationStatus.APPROVED, "Aprovada"));
+
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("USER", "COLLABORATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.statusLabel").value("Aprovada"));
+    }
+
+    @Test
+    void overlappingApprovalReturns409WithTheConflictingPeriod() throws Exception {
+        when(service.approve(ACCOUNT_ID, RESERVATION_ID)).thenThrow(new ConflictException(
+                "O espaço já tem reserva aprovada que se sobrepõe a este horário: 09:00 às 10:00."));
+
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("COLLABORATOR")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message")
+                        .value("O espaço já tem reserva aprovada que se sobrepõe a este horário: 09:00 às 10:00."));
+    }
+
+    @Test
+    void onlyTheCollaboratorApproves() throws Exception {
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID).with(account("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/approve", RESERVATION_ID)).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 

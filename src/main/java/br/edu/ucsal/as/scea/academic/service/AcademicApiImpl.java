@@ -10,7 +10,11 @@ import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /** Implementation of {@link AcademicApi}. */
@@ -55,6 +59,17 @@ class AcademicApiImpl implements AcademicApi {
                 .flatMap(professors::findById)
                 .filter(Professor::isActive)
                 .map(AcademicApiImpl::summary);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, ProfessorSummary> findProfessors(Collection<UUID> professorIds) {
+        if (professorIds.isEmpty()) {
+            return Map.of();
+        }
+        return professors.findAllById(professorIds).stream()
+                .map(AcademicApiImpl::summary)
+                .collect(Collectors.toMap(ProfessorSummary::professorId, Function.identity()));
     }
 
     private static ProfessorSummary summary(Professor professor) {
