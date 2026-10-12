@@ -11,6 +11,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -44,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -398,6 +401,147 @@ class ReservationServiceTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage(ReservationService.NO_CENTER);
         verifyNoInteractions(spaces, reservations);
+    }
+
+    // ---------------------------------------------------------------- approval (SOL-05, RF031, RN019)
+
+    /** The collaborator Carla, of the CA of the space (OTHER_CENTER_ID), reviews. */
+    private static final UUID REVIEWER_ACCOUNT = UUID.randomUUID();
+    private static final UUID CARLA = UUID.randomUUID();
+
+    private void collaboratorOfTheSpaceCenter() {
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(
+                new ProfessorSummary(CARLA, "Carla Dias", OTHER_CENTER_ID, "CCET", UCSAL)));
+    }
+
+    /** A PENDING request of Ana for SPACE_ID, 13/10 07:00–09:30, found with the row lock. */
+    private Reservation pendingForApproval() {
+        Reservation reservation = Reservation.create(SPACE_ID, PROFESSOR_ID, CENTER_ID, TODAY, TODAY.plusDays(2),
+                LocalTime.of(7, 0), LocalTime.of(9, 30));
+        ReflectionTestUtils.setField(reservation, "id", RESERVATION_ID);
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.of(reservation));
+        return reservation;
+    }
+
+    private void approved(LocalTime start, LocalTime end) {
+        Reservation other = Reservation.create(SPACE_ID, UUID.randomUUID(), CENTER_ID, TODAY, TODAY.plusDays(2),
+                start, end);
+        other.approve(UUID.randomUUID(), NOW);
+        when(reservations.findBySpaceIdAndUsageDateAndStatus(SPACE_ID, TODAY.plusDays(2), ReservationStatus.APPROVED))
+                .thenReturn(List.of(other));
+    }
+
+    @Test
+    void approvesWithoutOverlapRecordingTheReviewerAndTheAudit() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        // 09:30–11:00 only touches 07:00–09:30: no conflict (D02).
+        approved(LocalTime.of(9, 30), LocalTime.of(11, 0));
+        when(academic.findProfessors(Set.of(PROFESSOR_ID))).thenReturn(Map.of(PROFESSOR_ID, ANA));
+
+        ReservationResponse response = service.approve(REVIEWER_ACCOUNT, RESERVATION_ID);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.APPROVED);
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(reservation.getReviewedByProfessorId()).isEqualTo(CARLA);
+        assertThat(reservation.getReviewedAt()).isEqualTo(NOW);
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.APPROVE);
+        assertThat(event.userId()).isEqualTo(REVIEWER_ACCOUNT);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "APPROVED")
+                .containsEntry("reviewedByProfessorId", CARLA.toString());
+    }
+
+    @Test
+    void theSpaceAndDateAreLockedBeforeLookingForConflicts() {
+        // RNF025: a simultaneous approval waits here and then sees this one approved.
+        collaboratorOfTheSpaceCenter();
+        pendingForApproval();
+
+        service.approve(REVIEWER_ACCOUNT, RESERVATION_ID);
+
+        InOrder order = inOrder(reservations);
+        order.verify(reservations).findByIdForUpdate(RESERVATION_ID);
+        order.verify(reservations).lockSpaceAndDate(ReservationService.lockKey(SPACE_ID, TODAY.plusDays(2)));
+        order.verify(reservations).findBySpaceIdAndUsageDateAndStatus(SPACE_ID, TODAY.plusDays(2),
+                ReservationStatus.APPROVED);
+        order.verify(reservations).saveAndFlush(any());
+    }
+
+    @Test
+    void partialOverlapWithAnApprovedReservationIsRefusedWith409() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        approved(LocalTime.of(9, 0), LocalTime.of(10, 0));
+
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("O espaço já tem reserva aprovada que se sobrepõe a este horário: 09:00 às 10:00.");
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PENDING);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void collaboratorOfAnotherCenterDoesNotApprove() {
+        // RN015: Ana's CA (CENTER_ID) is not the CA of the space (OTHER_CENTER_ID).
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(ANA));
+        pendingForApproval();
+
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_CENTER);
+        verify(reservations, never()).lockSpaceAndDate(org.mockito.ArgumentMatchers.anyLong());
+        verifyNothingSaved();
+    }
+
+    @Test
+    void inactiveSpaceDoesNotGetAReservationApproved() {
+        collaboratorOfTheSpaceCenter();
+        pendingForApproval();
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, false)));
+
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O espaço está inativo e não pode ter reservas aprovadas.");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void onlyAPendingRequestIsApproved() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        reservation.cancel();
+
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Cancelada");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void unknownRequestOrAccountWithoutProfessor() {
+        collaboratorOfTheSpaceCenter();
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage(ReservationService.NOT_FOUND);
+
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.approve(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_CENTER);
+    }
+
+    @Test
+    void lockKeyIsTheSameForTheSameSpaceAndDateOnly() {
+        UUID space = UUID.randomUUID();
+        LocalDate day = LocalDate.of(2026, 3, 13);
+
+        assertThat(ReservationService.lockKey(space, day)).isEqualTo(ReservationService.lockKey(space, day))
+                .isNotEqualTo(ReservationService.lockKey(space, day.plusDays(1)))
+                .isNotEqualTo(ReservationService.lockKey(UUID.randomUUID(), day));
     }
 
     // ---------------------------------------------------------------- helpers

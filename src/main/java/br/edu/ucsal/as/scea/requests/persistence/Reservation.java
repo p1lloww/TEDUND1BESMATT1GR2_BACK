@@ -189,6 +189,15 @@ public class Reservation {
 
     // ---------------------------------------------------------------- review and release
 
+    /**
+     * Whether this reservation takes any part of the period on the date (RN019, D02). The interval is
+     * closed at the start and open at the end: 07:00–09:30 and 09:30–11:00 do not overlap, while
+     * 07:00–09:30 and 09:00–10:00 do.
+     */
+    public boolean overlaps(LocalDate date, LocalTime start, LocalTime end) {
+        return usageDate.equals(date) && startTime.isBefore(end) && start.isBefore(endTime);
+    }
+
     /** PENDING -> APPROVED (RF031). */
     public void approve(UUID reviewerProfessorId, Instant now) {
         status.requireTransitionTo(ReservationStatus.APPROVED);

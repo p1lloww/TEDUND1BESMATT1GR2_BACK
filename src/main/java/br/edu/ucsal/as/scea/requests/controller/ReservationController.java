@@ -34,7 +34,8 @@ import java.util.UUID;
  * <p>Only translates HTTP to service calls: rules and validations are in {@link ReservationService}
  * and in the entity (RNF022, D24). The requester comes from the token, never from the body (D06).
  * There is no DELETE (D07): cancelling is a PATCH and the request stays as Cancelada. The routes are
- * of the Usuário profile (IDA-03), except the pending list, of the Colaborador (RF030, RN015); without
+ * of the Usuário profile (IDA-03), except the pending list and the review, of the Colaborador (RF030,
+ * RF031, RN015); without
  * a token the filter refuses with 401.
  */
 @RestController
@@ -66,6 +67,14 @@ public class ReservationController {
             @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
             @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE) @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
         return service.listPending(account(token), page, size);
+    }
+
+    @PatchMapping("/{id}/approve")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Aprova uma solicitação Pendente de espaço do CA do colaborador, se não houver reserva "
+            + "aprovada sobreposta no mesmo espaço e data (início fechado, fim aberto); 409 se houver")
+    public ReservationResponse approve(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.approve(account(token), id);
     }
 
     @PutMapping("/{id}")

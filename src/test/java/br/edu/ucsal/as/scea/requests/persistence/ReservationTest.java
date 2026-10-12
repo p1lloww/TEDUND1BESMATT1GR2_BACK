@@ -1,9 +1,11 @@
 package br.edu.ucsal.as.scea.requests.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import java.time.Instant;
@@ -156,6 +158,25 @@ class ReservationTest {
         reservation.cancel(AUTHOR);
 
         assertThrows(BusinessRuleException.class, () -> reservation.cancel(AUTHOR));
+    }
+
+    // ---------------------------------------------------------------- overlap (RN019, D02, SOL-05)
+
+    @Test
+    void overlapIsClosedAtTheStartAndOpenAtTheEnd() {
+        // Example of the scenario: 13/03/2026, 07:00 to 09:30.
+        Reservation approved = Reservation.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 13), LocalTime.of(7, 0), LocalTime.of(9, 30));
+        LocalDate day = LocalDate.of(2026, 3, 13);
+
+        assertTrue(approved.overlaps(day, LocalTime.of(9, 0), LocalTime.of(10, 0)), "partial, at the end");
+        assertTrue(approved.overlaps(day, LocalTime.of(6, 0), LocalTime.of(7, 30)), "partial, at the start");
+        assertTrue(approved.overlaps(day, LocalTime.of(7, 30), LocalTime.of(8, 0)), "inside");
+        assertTrue(approved.overlaps(day, LocalTime.of(6, 0), LocalTime.of(12, 0)), "around");
+        assertTrue(approved.overlaps(day, LocalTime.of(7, 0), LocalTime.of(9, 30)), "the same period");
+        assertFalse(approved.overlaps(day, LocalTime.of(9, 30), LocalTime.of(11, 0)), "starts when it ends");
+        assertFalse(approved.overlaps(day, LocalTime.of(6, 0), LocalTime.of(7, 0)), "ends when it starts");
+        assertFalse(approved.overlaps(day.plusDays(1), LocalTime.of(7, 0), LocalTime.of(9, 30)), "another day");
     }
 
     // ---------------------------------------------------------------- life cycle
