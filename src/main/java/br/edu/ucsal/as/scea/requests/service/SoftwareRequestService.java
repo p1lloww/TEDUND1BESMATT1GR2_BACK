@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 
 /**
  * Registration, edition, cancellation and collaborator workflow of software installation requests
- * (SOL-09, SOL-10).
+ * (SOL-09, SOL-10, SOL-06 for the rejection).
  *
  * <p>Requirements: RF033, RF034, RF036, RF044 to RF046, RN014, RN015, RN022, RN024, RN025 and
  * RN030. The requester comes from
@@ -149,6 +149,26 @@ public class SoftwareRequestService {
         Map<String, String> after = new LinkedHashMap<>(values(request));
         after.put("reviewedByProfessorId", reviewer.professorId().toString());
         publish(accountId, OperationType.APPROVE, requestId, before, after);
+        return response(request, requesterSummary(request));
+    }
+
+    /**
+     * PENDING -> REJECTED for a laboratory of the collaborator's CA, with the justification (RF035,
+     * RN015, RN021, SOL-06). The justification goes to the requester in "Minhas solicitações" (RF042).
+     */
+    @Transactional
+    public SoftwareRequestResponse reject(UUID accountId, UUID requestId, String justification) {
+        ProfessorSummary reviewer = reviewer(accountId);
+        SoftwareRequest request = find(requestId);
+        requireOwnCenter(request, reviewer);
+
+        Map<String, String> before = values(request);
+        request.reject(reviewer.professorId(), justification, clock.instant());
+        requests.saveAndFlush(request);
+        Map<String, String> after = new LinkedHashMap<>(values(request));
+        after.put("reviewedByProfessorId", reviewer.professorId().toString());
+        after.put("justification", request.getJustification());
+        publish(accountId, OperationType.REJECT, requestId, before, after);
         return response(request, requesterSummary(request));
     }
 

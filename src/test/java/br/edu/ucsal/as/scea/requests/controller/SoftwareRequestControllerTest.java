@@ -158,6 +158,43 @@ class SoftwareRequestControllerTest {
         verifyNoInteractions(service);
     }
 
+    // ---------------------------------------------------------------- reject (SOL-06, RF035, RN021)
+
+    @Test
+    void collaboratorRejectsWithJustification() throws Exception {
+        when(service.reject(ACCOUNT, REQUEST_ID, "Licença não disponível."))
+                .thenReturn(response(SoftwareRequestStatus.REJECTED));
+
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(collaborator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"justification\": \"Licença não disponível.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.statusLabel").value("Reprovada"));
+    }
+
+    @Test
+    void rejectWithoutJustificationReturns400() throws Exception {
+        for (String body : new String[] {"{}", "{\"justification\": \"   \"}"}) {
+            mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(collaborator())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields[0].field").value("justification"));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void onlyTheCollaboratorRejectsASoftwareRequest() throws Exception {
+        String body = "{\"justification\": \"Fora do escopo.\"}";
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(user())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
     private static RequestPostProcessor user() {
         return jwt().jwt(token -> token.subject(ACCOUNT.toString()))
                 .authorities(new SimpleGrantedAuthority("ROLE_USER"));

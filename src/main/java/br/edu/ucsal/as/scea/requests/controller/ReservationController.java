@@ -3,6 +3,7 @@ package br.edu.ucsal.as.scea.requests.controller;
 import br.edu.ucsal.as.scea.requests.service.ReservationService;
 import br.edu.ucsal.as.scea.requests.service.dto.AvailabilityResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
+import br.edu.ucsal.as.scea.requests.service.dto.RejectRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
@@ -89,6 +90,15 @@ public class ReservationController {
             + "aprovada sobreposta no mesmo espaço e data (início fechado, fim aberto); 409 se houver")
     public ReservationResponse approve(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return service.approve(account(token), id);
+    }
+
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Reprova uma solicitação Pendente de espaço do CA do colaborador; a justificativa é "
+            + "obrigatória e aparece para o solicitante")
+    public ReservationResponse reject(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                      @Valid @RequestBody RejectRequest request) {
+        return service.reject(account(token), id, request.justification());
     }
 
     @PutMapping("/{id}")
