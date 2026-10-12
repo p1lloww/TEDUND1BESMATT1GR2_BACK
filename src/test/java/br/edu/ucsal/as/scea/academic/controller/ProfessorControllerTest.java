@@ -75,7 +75,7 @@ class ProfessorControllerTest {
     @Test
     void createReturns201WithTheAccountAndTheInvitationButNoPassword() throws Exception {
         when(service.create(eq(ADMIN_ID), any(CreateProfessorRequest.class)))
-                .thenReturn(new CreatedProfessorResponse(response(RegistrationStatus.ACTIVE), ACCOUNT_ID, "ana@ucsal.br"));
+                .thenReturn(new CreatedProfessorResponse(response(RegistrationStatus.ACTIVE), ACCOUNT_ID, "ana@ucsal.br", true));
 
         mvc.perform(post("/professors").with(admin()).contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isCreated())
@@ -83,7 +83,20 @@ class ProfessorControllerTest {
                 .andExpect(jsonPath("$.professor.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.accountId").value(ACCOUNT_ID.toString()))
                 .andExpect(jsonPath("$.invitationSentTo").value("ana@ucsal.br"))
+                .andExpect(jsonPath("$.emailSent").value(true))
                 .andExpect(jsonPath("$..password").doesNotExist());
+    }
+
+    @Test
+    void createWhenTheInvitationDidNotLeaveIsStill201AndSaysSo() throws Exception {
+        // RN029, IDA-11: the registration stands; the administrator resends the invitation.
+        when(service.create(eq(ADMIN_ID), any(CreateProfessorRequest.class)))
+                .thenReturn(new CreatedProfessorResponse(response(RegistrationStatus.ACTIVE), ACCOUNT_ID, "ana@ucsal.br", false));
+
+        mvc.perform(post("/professors").with(admin()).contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountId").value(ACCOUNT_ID.toString()))
+                .andExpect(jsonPath("$.emailSent").value(false));
     }
 
     @Test

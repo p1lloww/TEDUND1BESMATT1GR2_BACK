@@ -44,14 +44,26 @@ class AccountPasswordControllerTest {
     private PasswordResetService service;
 
     @Test
-    void returns200WithOnlyWhichLinkWasSent() throws Exception {
-        when(service.sendLink(ACCOUNT_ID, ADMIN_ID)).thenReturn(new PasswordLinkResponse(PasswordTokenPurpose.RESET));
+    void returns200WithOnlyWhichLinkWasSentAndWhetherTheEmailLeft() throws Exception {
+        when(service.sendLink(ACCOUNT_ID, ADMIN_ID)).thenReturn(new PasswordLinkResponse(PasswordTokenPurpose.RESET, true));
 
         mvc.perform(post("/accounts/{id}/password-link", ACCOUNT_ID).with(account("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.purpose").value("RESET"))
+                .andExpect(jsonPath("$.emailSent").value(true))
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void emailThatDidNotLeaveIsStill200AndSaysSo() throws Exception {
+        // RN029, IDA-11: the link was issued; the screen offers to send it again.
+        when(service.sendLink(ACCOUNT_ID, ADMIN_ID)).thenReturn(new PasswordLinkResponse(PasswordTokenPurpose.INVITE, false));
+
+        mvc.perform(post("/accounts/{id}/password-link", ACCOUNT_ID).with(account("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purpose").value("INVITE"))
+                .andExpect(jsonPath("$.emailSent").value(false));
     }
 
     @Test

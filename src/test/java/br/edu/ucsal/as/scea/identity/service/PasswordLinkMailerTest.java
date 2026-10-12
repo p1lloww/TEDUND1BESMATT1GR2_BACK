@@ -48,7 +48,8 @@ class PasswordLinkMailerTest {
     void invitationGoesToTheProfessorWithTheLinkAndIsAudited() {
         when(emailSender.send(any())).thenReturn(true);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false,
+                new PasswordLinkDelivery()));
 
         ArgumentCaptor<EmailMessage> message = ArgumentCaptor.forClass(EmailMessage.class);
         verify(emailSender).send(message.capture());
@@ -74,7 +75,8 @@ class PasswordLinkMailerTest {
         // RN029: the registration stays; the audit log tells the administrator to resend the invitation.
         when(emailSender.send(any())).thenReturn(false);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false,
+                new PasswordLinkDelivery()));
 
         AuditEvent audit = audit();
         assertThat(audit.newValues()).containsEntry("result", "LINK_NOT_SENT");
@@ -82,10 +84,49 @@ class PasswordLinkMailerTest {
     }
 
     @Test
+    void deliveryStartsAsNotSent() {
+        assertThat(new PasswordLinkDelivery().wasSent()).isFalse();
+    }
+
+    @Test
+    void successfulSendingIsRecordedInTheDeliveryOfTheRequest() {
+        // IDA-11: the caller reads this after the commit, to tell the administrator the e-mail left.
+        when(emailSender.send(any())).thenReturn(true);
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false, delivery));
+
+        assertThat(delivery.wasSent()).isTrue();
+    }
+
+    @Test
+    void failedSendingIsRecordedInTheDeliveryAndTheRequestIsStillAudited() {
+        // RN029: a failure is reported, not thrown; nothing is undone.
+        when(emailSender.send(any())).thenReturn(false);
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.INVITE, TOKEN, false, delivery));
+
+        assertThat(delivery.wasSent()).isFalse();
+        assertThat(audit().newValues()).containsEntry("result", "LINK_NOT_SENT");
+    }
+
+    @Test
+    void ownerRequestAlsoRecordsTheOutcome() {
+        when(emailSender.send(any())).thenReturn(true);
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+
+        mailer.onOwnerRequest(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.RESET, TOKEN, true, delivery));
+
+        assertThat(delivery.wasSent()).isTrue();
+    }
+
+    @Test
     void resetLinkSaysItLastsOneHour() {
         when(emailSender.send(any())).thenReturn(true);
 
-        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.RESET, TOKEN, false));
+        mailer.on(new PasswordLinkRequested(ACCOUNT_ID, "ana@ucsal.br", PasswordTokenPurpose.RESET, TOKEN, false,
+                new PasswordLinkDelivery()));
 
         ArgumentCaptor<EmailMessage> message = ArgumentCaptor.forClass(EmailMessage.class);
         verify(emailSender).send(message.capture());

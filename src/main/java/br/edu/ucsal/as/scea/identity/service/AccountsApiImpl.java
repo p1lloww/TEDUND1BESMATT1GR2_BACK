@@ -48,8 +48,8 @@ class AccountsApiImpl implements AccountsApi {
         }
         UserAccount account = accounts.saveAndFlush(
                 UserAccount.forProfessor(command.professorId(), command.email(), clock.instant()));
-        passwordTokens.issue(account, PasswordTokenPurpose.INVITE);
-        return new CreatedAccount(account.getId());
+        PasswordLinkDelivery invitation = passwordTokens.issue(account, PasswordTokenPurpose.INVITE);
+        return new CreatedAccount(account.getId(), invitation);
     }
 
     @Override

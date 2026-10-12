@@ -12,9 +12,11 @@ import java.util.UUID;
  *     thread, so the response time does not tell whether the account exists (IDA-10, D34)
  * @param token the token itself, which exists only in memory; the database keeps only its hash
  *     (RN026), so it never appears in {@link #toString()} or in logs
+ * @param delivery where the mailer records whether the e-mail left, for the caller to read after
+ *     the commit (IDA-11)
  */
 record PasswordLinkRequested(UUID accountId, String email, PasswordTokenPurpose purpose, String token,
-                             boolean requestedByOwner) {
+                             boolean requestedByOwner, PasswordLinkDelivery delivery) {
 
     @Override
     public String toString() {

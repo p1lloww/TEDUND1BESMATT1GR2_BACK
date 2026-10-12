@@ -17,7 +17,8 @@ public interface AccountsApi {
     /**
      * Creates the access account of a professor, without a password and with the Usuário profile,
      * and schedules the invitation e-mail to be sent after the commit (RF015, RN026, RN029, D25).
-     * The e-mail must be unique among accounts, ignoring case (RN027).
+     * The e-mail must be unique among accounts, ignoring case (RN027). The result carries the
+     * outcome of the e-mail, to read after the caller's transaction ends (IDA-11).
      */
     CreatedAccount createForProfessor(CreateAccountCommand command);
 

@@ -35,6 +35,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -51,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -81,16 +84,22 @@ class ProfessorServiceTest {
     private AccountsApi accounts;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private ProfessorService service;
+    /** Outcome of the invitation e-mail: it only turns true when the mailer runs, after the commit (IDA-11). */
+    private boolean invitationLeft;
     private Institution ucsal;
     private AcademicCenter ccet;
 
     @BeforeEach
     void setUp() {
-        service = new ProfessorService(professors, centers, accounts, events, Clock.fixed(NOW, ZONE));
+        service = new ProfessorService(professors, centers, accounts, events, Clock.fixed(NOW, ZONE),
+                new TransactionTemplate(transactionManager));
+        invitationLeft = false;
         when(professors.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
-        when(accounts.createForProfessor(any())).thenReturn(new CreatedAccount(ACCOUNT));
+        when(accounts.createForProfessor(any())).thenReturn(new CreatedAccount(ACCOUNT, () -> invitationLeft));
 
         ucsal = withId(new Institution("UCSal", "Universidade Católica do Salvador",
                 "contato@ucsal.br", "7132038000", TODAY.minusYears(1)));
@@ -114,6 +123,38 @@ class ProfessorServiceTest {
         assertThat(professor.accountId()).isEqualTo(ACCOUNT);
         assertThat(registered.invitationSentTo()).isEqualTo("ana@ucsal.br");
         verify(accounts).createForProfessor(new CreateAccountCommand(professor.id(), "ana@ucsal.br"));
+    }
+
+    @Test
+    void createTellsWhenTheInvitationLeftAndReadsItOnlyAfterTheCommit() {
+        // The e-mail leaves after the commit and the commit does not wait for it (D25, IDA-11):
+        // the mock commit plays the part of the mailer, so the outcome is only true if read after it.
+        doAnswer(call -> {
+            invitationLeft = true;
+            return null;
+        }).when(transactionManager).commit(any());
+
+        CreatedProfessorResponse registered = service.create(ADMIN, createRequest(ccet.getId(), "M-1", "ana@ucsal.br"));
+
+        assertThat(registered.emailSent()).isTrue();
+        InOrder order = inOrder(accounts, transactionManager);
+        order.verify(accounts).createForProfessor(any());
+        order.verify(transactionManager).commit(any());
+    }
+
+    @Test
+    void createTellsWhenTheInvitationDidNotLeaveAndTheRegistrationStands() {
+        // RN029: the sending failed, so the outcome stays false. The professor, the account and the
+        // audit event are kept (the transaction committed) and the administrator resends the invitation.
+        CreatedProfessorResponse registered = service.create(ADMIN, createRequest(ccet.getId(), "M-1", "ana@ucsal.br"));
+
+        assertThat(registered.emailSent()).isFalse();
+        assertThat(registered.accountId()).isEqualTo(ACCOUNT);
+        assertThat(registered.professor().status()).isEqualTo(RegistrationStatus.ACTIVE);
+        verify(professors).saveAndFlush(any(Professor.class));
+        verify(transactionManager).commit(any());
+        verify(transactionManager, never()).rollback(any());
+        assertThat(capturedEvents().getFirst().operationType()).isEqualTo(OperationType.CREATE);
     }
 
     @Test
@@ -193,6 +234,8 @@ class ProfessorServiceTest {
         assertThatThrownBy(() -> service.create(ADMIN, createRequest(ccet.getId(), "M-1", "admin@ucsal.br")))
                 .isInstanceOf(ConflictException.class);
         verify(events, never()).publishEvent(any());
+        verify(transactionManager, never()).commit(any());
+        verify(transactionManager).rollback(any());
     }
 
     // ---------------------------------------------------------------- update (RF016)
