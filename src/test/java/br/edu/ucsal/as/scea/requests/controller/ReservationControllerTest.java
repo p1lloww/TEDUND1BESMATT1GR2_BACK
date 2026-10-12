@@ -2,6 +2,7 @@ package br.edu.ucsal.as.scea.requests.controller;
 
 import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
 import br.edu.ucsal.as.scea.requests.service.ReservationService;
+import br.edu.ucsal.as.scea.requests.service.dto.AvailabilityResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
@@ -137,6 +138,44 @@ class ReservationControllerTest {
         mvc.perform(post("/reservations").with(account("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Acesso negado"));
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- availability (SOL-08, RF038)
+
+    @Test
+    void userChecksAvailabilityWithIsoDateAndTimes() throws Exception {
+        when(service.availability(ACCOUNT_ID, SPACE_ID, LocalDate.of(2026, 10, 13),
+                LocalTime.of(9, 0), LocalTime.of(10, 0)))
+                .thenReturn(new AvailabilityResponse(SPACE_ID, LocalDate.of(2026, 10, 13),
+                        LocalTime.of(9, 0), LocalTime.of(10, 0), false));
+
+        mvc.perform(get("/reservations/availability").with(account("USER"))
+                        .param("spaceId", SPACE_ID.toString())
+                        .param("date", "2026-10-13")
+                        .param("startTime", "09:00")
+                        .param("endTime", "10:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spaceId").value(SPACE_ID.toString()))
+                .andExpect(jsonPath("$.date").value("2026-10-13"))
+                .andExpect(jsonPath("$.startTime").value("09:00"))
+                .andExpect(jsonPath("$.endTime").value("10:00"))
+                .andExpect(jsonPath("$.available").value(false));
+    }
+
+    @Test
+    void availabilityRequiresEveryParameterAndTheUserProfile() throws Exception {
+        mvc.perform(get("/reservations/availability").with(account("USER"))
+                        .param("spaceId", SPACE_ID.toString()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/reservations/availability").with(account("ADMIN"))
+                        .param("spaceId", SPACE_ID.toString())
+                        .param("date", "2026-10-13")
+                        .param("startTime", "09:00")
+                        .param("endTime", "10:00"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/reservations/availability"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 

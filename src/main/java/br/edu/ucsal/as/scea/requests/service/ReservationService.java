@@ -5,6 +5,7 @@ import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.requests.persistence.Reservation;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
+import br.edu.ucsal.as.scea.requests.service.dto.AvailabilityResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,13 +36,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Use cases of the space reservation request (SOL-02 to SOL-06, DOC-04).
+ * Use cases of the space reservation request and availability (SOL-02 to SOL-08, DOC-04).
  *
- * <p>Requirements: RF030 to RF032, RF039 to RF041, RN015 to RN022, RN030, RNF025. Decisions: D06,
- * D11, D16, D24, D26. The rules that depend only on the reservation are in {@link Reservation} (D24); here stay the ones that need
- * other modules, through their public APIs only (D16): the requester of the logged-in account and
- * the IES of their CA ({@link AcademicApi}), and the space ({@link SpacesApi}). Every change
- * publishes an {@link AuditEvent} (RF021).
+ * <p>Requirements: RF030 to RF032, RF038 to RF041, RN015 to RN022, RN030, RNF025. Decisions:
+ * D01, D02, D06, D11, D16, D24, D26. The rules that depend only on the reservation are in
+ * {@link Reservation} (D24); here stay the ones that need other modules, through their public APIs
+ * only (D16): the requester of the logged-in account and the IES of their CA ({@link AcademicApi}),
+ * and the space ({@link SpacesApi}). Every change publishes an {@link AuditEvent} (RF021).
  */
 @Service
 public class ReservationService {
@@ -152,6 +154,28 @@ public class ReservationService {
                 .map(Reservation::getRequesterProfessorId).collect(Collectors.toSet()));
         return PageResponse.of(pending,
                 reservation -> response(reservation, requesters.get(reservation.getRequesterProfessorId())));
+    }
+
+    // ---------------------------------------------------------------- availability (SOL-08, RF038)
+
+    /**
+     * Checks whether an active space of the requester's IES is free in the informed period (RF038,
+     * RN020, RN030, D01, D26). Only APPROVED reservations block a period. The overlap calculation is
+     * the same used by the approval flow, centralized in {@link Reservation#overlaps} (D02).
+     */
+    @Transactional(readOnly = true)
+    public AvailabilityResponse availability(UUID accountId, UUID spaceId, LocalDate date,
+                                             LocalTime startTime, LocalTime endTime) {
+        ProfessorSummary requester = requester(accountId);
+        requestableSpace(requester, spaceId);
+        if (!endTime.isAfter(startTime)) {
+            throw new BusinessRuleException("endTime", "A hora final deve ser posterior à hora inicial.");
+        }
+
+        boolean available = reservations.findBySpaceIdAndUsageDateAndStatus(
+                        spaceId, date, ReservationStatus.APPROVED).stream()
+                .noneMatch(reservation -> reservation.overlaps(date, startTime, endTime));
+        return new AvailabilityResponse(spaceId, date, startTime, endTime, available);
     }
 
     // ---------------------------------------------------------------- approval (SOL-05, RF031)

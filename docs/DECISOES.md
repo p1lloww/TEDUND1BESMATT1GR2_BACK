@@ -350,7 +350,21 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RNF025, RN019, RN020, RN022, RN024. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D37 — Identidade visual e biblioteca de componentes do front
+- **Origem:** início das telas dos módulos, em 12/10/2026 (Robson). O front tinha cores e espaçamentos fixos em cada `.scss` (cinco azuis e três anéis de foco diferentes), a fonte declarada não era carregada, e as telas que faltavam (listagens com filtro, formulários, aprovações) pediam tabela, seletor de data e diálogo.
+- **Opções avaliadas:** (1) seguir com componentes feitos à mão; (2) PrimeNG 22; (3) Angular Material 22.
+- **Decisão (12/10/2026, Robson):** opção 3. O front adota o **Angular Material 22** vestido com a identidade visual do SCEA:
+  - **Tokens:** cor, espaço, raio, sombra e fonte são variáveis CSS em `src/styles/_tokens.scss`. As telas não usam valor fixo; as cores de sistema do Material apontam para os tokens (`src/styles/_material.scss`).
+  - **Tema claro e escuro:** os mesmos tokens com dois conjuntos de valores. O escuro entra pela preferência do sistema operacional ou pela escolha do usuário, guardada no navegador.
+  - **Marca:** o símbolo é uma grade de horários de 3 × 3 com uma célula dupla em âmbar (a reserva). Títulos em Archivo e texto em IBM Plex Sans, as duas com licença aberta e servidas pelo próprio front, sem CDN.
+  - **Componentes próprios** para o que o Material não tem: aviso, selo de status e cabeçalho de página.
+- **Por que não o PrimeNG:** a partir da versão 22 ele exige chave de licença. A licença gratuita cobre até 4 desenvolvedores por organização, é renovada a cada 12 meses e a chave ficaria no código; sem chave válida a biblioteca pode exibir um aviso de licença na tela. A versão 21, de licença MIT, exige Angular 21, e o projeto está no 22.
+- **Custo aceito:** o carregamento inicial do front sobe para cerca de 610 kB (o limite de aviso do build passou de 500 kB para 750 kB); `app-form-field` e o diálogo de confirmação feitos à mão no GES-08 foram substituídos pelos equivalentes do Material.
+- **Documento:** RNF018 (o Angular Material é uma biblioteca Angular) e RNF001, RNF003 a RNF005 (layout e padrões de interface). Documento de Requisitos sem mudança de texto. O livro da identidade fica em `docs/identidade-visual/` (PDF, com o HTML e o CSS de origem).
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
 - **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).
 - **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).
 - **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
