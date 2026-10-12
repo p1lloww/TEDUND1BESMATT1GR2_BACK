@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.requests.controller;
 
 import br.edu.ucsal.as.scea.requests.service.ReservationService;
+import br.edu.ucsal.as.scea.requests.service.dto.AvailabilityResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.CreateReservationRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.ReservationResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
@@ -26,10 +27,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
- * REST endpoints of the space reservation request made by the user (SOL-02, SOL-03, RF039 to RF041).
+ * REST endpoints of availability and space reservation requests (SOL-02 to SOL-08, RF038 to RF041).
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link ReservationService}
  * and in the entity (RNF022, D24). The requester comes from the token, never from the body (D06).
@@ -56,6 +59,17 @@ public class ReservationController {
     public ReservationResponse create(@AuthenticationPrincipal Jwt token,
                                       @Valid @RequestBody CreateReservationRequest request) {
         return service.create(account(token), request);
+    }
+
+    @GetMapping("/availability")
+    @Operation(summary = "Informa se um espaço ativo da IES do usuário está disponível na data e faixa de horário")
+    public AvailabilityResponse availability(
+            @AuthenticationPrincipal Jwt token,
+            @RequestParam UUID spaceId,
+            @RequestParam LocalDate date,
+            @RequestParam LocalTime startTime,
+            @RequestParam LocalTime endTime) {
+        return service.availability(account(token), spaceId, date, startTime, endTime);
     }
 
     @GetMapping("/pending")
