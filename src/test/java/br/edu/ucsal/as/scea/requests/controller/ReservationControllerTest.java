@@ -8,6 +8,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.UpdateReservationRequest;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -208,6 +211,31 @@ class ReservationControllerTest {
         // D07: cancelling keeps the request; there is no DELETE.
         mvc.perform(delete("/reservations/{id}", RESERVATION_ID).with(account("USER")))
                 .andExpect(status().is4xxClientError());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- pending list (SOL-04, RF030)
+
+    @Test
+    void collaboratorGetsThePendingPageOfTheirCenter() throws Exception {
+        when(service.listPending(ACCOUNT_ID, 1, 10)).thenReturn(new PageResponse<>(List.of(response()), 1, 10, 11, 2));
+
+        mvc.perform(get("/reservations/pending").with(account("USER", "COLLABORATOR"))
+                        .param("page", "1").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].requesterName").value("Ana Souza"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.totalElements").value(11));
+    }
+
+    @Test
+    void thePendingListIsOnlyForTheCollaborator() throws Exception {
+        // RN015: the profile Usuário requests; only the Colaborador reviews.
+        mvc.perform(get("/reservations/pending").with(account("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/reservations/pending").with(account("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/reservations/pending")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/reservations/pending").with(account("COLLABORATOR")).param("size", "101"))
+                .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
 

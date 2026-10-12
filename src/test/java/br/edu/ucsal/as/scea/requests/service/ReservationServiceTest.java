@@ -12,6 +12,7 @@ import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
 import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
@@ -24,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -31,12 +34,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -339,6 +346,58 @@ class ReservationServiceTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Pendente");
         verifyNothingSaved();
+    }
+
+    // ---------------------------------------------------------------- pending list (SOL-04, RF030, RN015)
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void collaboratorSeesThePendingRequestsOfTheSpacesOfTheirCenter() {
+        UUID lab = UUID.randomUUID();
+        UUID room = UUID.randomUUID();
+        when(academic.findActiveAccountCenterId(ACCOUNT_ID)).thenReturn(Optional.of(CENTER_ID));
+        when(spaces.findSpaceIdsOfCenter(CENTER_ID)).thenReturn(List.of(lab, room));
+        UUID brunoId = UUID.randomUUID();
+        Reservation fromBruno = Reservation.create(lab, brunoId, OTHER_CENTER_ID, TODAY, TODAY.plusDays(1),
+                LocalTime.of(7, 0), LocalTime.of(9, 0));
+        when(reservations.findByStatusAndSpaceIdIn(eq(ReservationStatus.PENDING), eq(List.of(lab, room)),
+                any(Pageable.class)))
+                .thenAnswer(call -> new PageImpl<>(List.of(fromBruno), call.getArgument(2), 1));
+        when(academic.findProfessors(Set.of(brunoId))).thenReturn(Map.of(brunoId,
+                new ProfessorSummary(brunoId, "Bruno Lima", OTHER_CENTER_ID, "CEDU", UCSAL)));
+
+        PageResponse<ReservationResponse> page = service.listPending(ACCOUNT_ID, 0, 20);
+
+        assertThat(page.content()).singleElement().satisfies(item -> {
+            assertThat(item.spaceId()).isEqualTo(lab);
+            assertThat(item.requesterName()).isEqualTo("Bruno Lima");
+            assertThat(item.requesterCenterName()).isEqualTo("CEDU");
+            assertThat(item.status()).isEqualTo(ReservationStatus.PENDING);
+        });
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(reservations).findByStatusAndSpaceIdIn(eq(ReservationStatus.PENDING), any(), pageable.capture());
+        // The nearest use first; the id breaks ties so no item repeats or skips between pages.
+        assertThat(pageable.getValue().getSort().stream().map(order -> order.getProperty()).toList())
+                .containsExactly("usageDate", "startTime", "id");
+    }
+
+    @Test
+    void centerWithoutSpacesHasNoPendingRequestsAndDoesNotQuery() {
+        when(academic.findActiveAccountCenterId(ACCOUNT_ID)).thenReturn(Optional.of(CENTER_ID));
+        when(spaces.findSpaceIdsOfCenter(CENTER_ID)).thenReturn(List.of());
+
+        assertThat(service.listPending(ACCOUNT_ID, 0, 20).content()).isEmpty();
+        verifyNoInteractions(reservations);
+    }
+
+    @Test
+    void accountWithoutCenterDoesNotSeePendingRequests() {
+        when(academic.findActiveAccountCenterId(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.listPending(ACCOUNT_ID, 0, 20))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_CENTER);
+        verifyNoInteractions(spaces, reservations);
     }
 
     // ---------------------------------------------------------------- helpers

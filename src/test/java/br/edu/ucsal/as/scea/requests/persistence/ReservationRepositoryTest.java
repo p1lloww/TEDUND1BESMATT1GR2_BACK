@@ -70,4 +70,32 @@ class ReservationRepositoryTest {
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @Test
+    void findsThePendingRequestsOfSomeSpacesInPages() {
+        // SOL-04, RF030: the spaces of the CA of the collaborator come from Spaces as ids.
+        UUID lab = UUID.randomUUID();
+        UUID room = UUID.randomUUID();
+        UUID professor = UUID.randomUUID();
+        Reservation first = reservations.saveAndFlush(reservation(lab, professor, 13));
+        Reservation second = reservations.saveAndFlush(reservation(room, professor, 14));
+        Reservation canceled = reservation(lab, professor, 15);
+        canceled.cancel();
+        reservations.saveAndFlush(canceled);
+        reservations.saveAndFlush(reservation(UUID.randomUUID(), professor, 13));
+
+        var page = reservations.findByStatusAndSpaceIdIn(ReservationStatus.PENDING, java.util.List.of(lab, room),
+                org.springframework.data.domain.PageRequest.of(0, 1,
+                        org.springframework.data.domain.Sort.by("usageDate", "startTime", "id")));
+
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(Reservation::getId).containsExactly(first.getId());
+        assertThat(reservations.findByRequesterProfessorId(professor)).extracting(Reservation::getId)
+                .contains(first.getId(), second.getId(), canceled.getId()).hasSize(4);
+    }
+
+    private static Reservation reservation(UUID space, UUID professor, int day) {
+        return Reservation.create(space, professor, UUID.randomUUID(), LocalDate.of(2026, 10, 11),
+                LocalDate.of(2026, 10, day), LocalTime.of(7, 0), LocalTime.of(9, 30));
+    }
 }

@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.spaces.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +18,13 @@ public interface SpacesApi {
      * @return empty when the space does not exist
      */
     Optional<SpaceSummary> findSpace(UUID spaceId);
+
+    /**
+     * Ids of every space of an Academic Center, active or not (SOL-04, RN015): Requests uses them to
+     * show the collaborator the pending requests of the spaces under their management (RF030). Inactive
+     * spaces are included, so a request left pending on a space deactivated later can still be reviewed.
+     */
+    List<UUID> findSpaceIdsOfCenter(UUID centerId);
 
     /**
      * Adds a software to the inventory of a computer lab, when Requests installs a software request
