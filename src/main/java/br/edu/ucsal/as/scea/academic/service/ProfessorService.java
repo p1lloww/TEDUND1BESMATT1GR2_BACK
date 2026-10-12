@@ -17,6 +17,7 @@ import br.edu.ucsal.as.scea.academic.service.dto.UpdateProfessorRequest;
 import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
 import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
+import br.edu.ucsal.as.scea.identity.api.LinkDelivery;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
@@ -25,6 +26,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -58,14 +60,16 @@ public class ProfessorService {
     private final AccountsApi accounts;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final TransactionTemplate transactions;
 
     public ProfessorService(ProfessorRepository professors, AcademicCenterRepository centers, AccountsApi accounts,
-                            ApplicationEventPublisher events, Clock clock) {
+                            ApplicationEventPublisher events, Clock clock, TransactionTemplate transactions) {
         this.professors = professors;
         this.centers = centers;
         this.accounts = accounts;
         this.events = events;
         this.clock = clock;
+        this.transactions = transactions;
     }
 
     // ---------------------------------------------------------------- queries
@@ -94,9 +98,22 @@ public class ProfessorService {
      * Registers an active professor with today's date in an active CA (RF015, RN006, RN008) and
      * creates the access account, without password, in the same transaction (D15, D25). The
      * invitation goes to the e-mail after the commit (RN029).
+     *
+     * <p>The answer says whether the invitation left (IDA-11). The registration commits first,
+     * without waiting for the SMTP, and only then is the outcome read. A failed sending does not
+     * undo the registration (RN029): the administrator resends the invitation (RF049).
      */
-    @Transactional
     public CreatedProfessorResponse create(UUID administratorId, CreateProfessorRequest request) {
+        Registration registration = transactions.execute(status -> register(administratorId, request));
+        return new CreatedProfessorResponse(registration.professor(), registration.accountId(),
+                registration.email(), registration.invitation().wasSent());
+    }
+
+    /** What the registration transaction leaves for the answer, once it has committed. */
+    private record Registration(ProfessorResponse professor, UUID accountId, String email, LinkDelivery invitation) {
+    }
+
+    private Registration register(UUID administratorId, CreateProfessorRequest request) {
         AcademicCenter center = centers.findById(request.centerId())
                 .orElseThrow(() -> new ResourceNotFoundException("CA não encontrado."));
         center.requireActiveForNewLinks();
@@ -109,8 +126,8 @@ public class ProfessorService {
                 new CreateAccountCommand(professor.getId(), professor.getEmail()));
 
         publish(administratorId, OperationType.CREATE, professor.getId(), Map.of(), values(professor));
-        return new CreatedProfessorResponse(response(professor, account.accountId()), account.accountId(),
-                professor.getEmail());
+        return new Registration(response(professor, account.accountId()), account.accountId(),
+                professor.getEmail(), account.invitation());
     }
 
     /**

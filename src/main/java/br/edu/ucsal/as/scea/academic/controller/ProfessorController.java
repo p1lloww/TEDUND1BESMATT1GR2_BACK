@@ -73,7 +73,8 @@ public class ProfessorController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra um docente (ativo, com a data de hoje) num CA ativo e cria a conta de acesso; "
-            + "o convite para definir a senha vai ao e-mail informado")
+            + "o convite para definir a senha vai ao e-mail informado e o campo emailSent diz se ele saiu "
+            + "(se não saiu, o cadastro vale e o convite pode ser reenviado)")
     public CreatedProfessorResponse create(@AuthenticationPrincipal Jwt token,
                                            @Valid @RequestBody CreateProfessorRequest request) {
         return service.create(administrator(token), request);

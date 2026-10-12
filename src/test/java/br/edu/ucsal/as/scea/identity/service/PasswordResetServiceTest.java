@@ -3,7 +3,10 @@ package br.edu.ucsal.as.scea.identity.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,10 +31,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * "Forgot my password", its limit of requests and the administrator's resend (IDA-09, IDA-10, RF049,
@@ -49,13 +55,16 @@ class PasswordResetServiceTest {
     private PasswordTokenService passwordTokens;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private PasswordResetService service;
     private UserAccount account;
 
     @BeforeEach
     void setUp() {
-        service = new PasswordResetService(accounts, passwordTokens, events, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PasswordResetService(accounts, passwordTokens, events, Clock.fixed(NOW, ZoneOffset.UTC),
+                new TransactionTemplate(transactionManager));
         account = UserAccount.forProfessor(UUID.randomUUID(), "ana@ucsal.br", NOW);
         ReflectionTestUtils.setField(account, "id", UUID.randomUUID());
     }
@@ -98,7 +107,8 @@ class PasswordResetServiceTest {
         AtomicReference<Instant> time = new AtomicReference<>(NOW);
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> time.get());
-        service = new PasswordResetService(accounts, passwordTokens, events, clock);
+        service = new PasswordResetService(accounts, passwordTokens, events, clock,
+                new TransactionTemplate(transactionManager));
         account.definePassword("$2a$10$hash");
         when(accounts.findByLoginIgnoreCase("ana@ucsal.br")).thenReturn(Optional.of(account));
         ForgotPasswordRequest request = new ForgotPasswordRequest("ana@ucsal.br");
@@ -151,6 +161,7 @@ class PasswordResetServiceTest {
     @Test
     void administratorResendsTheInvitationToAnAccountWithoutPassword() {
         when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.INVITE, false)).thenReturn(new PasswordLinkDelivery());
 
         PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
 
@@ -162,6 +173,7 @@ class PasswordResetServiceTest {
     void administratorSendsAResetLinkToAnAccountThatHasAPassword() {
         account.definePassword("$2a$10$hash");
         when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.RESET, false)).thenReturn(new PasswordLinkDelivery());
 
         PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
 
@@ -173,6 +185,7 @@ class PasswordResetServiceTest {
     void administratorRequestIsAuditedWithTheAdministratorAndWithoutTokenOrPassword() {
         account.definePassword("$2a$10$hash");
         when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.RESET, false)).thenReturn(new PasswordLinkDelivery());
 
         service.sendLink(account.getId(), ADMIN_ID);
 
@@ -184,6 +197,76 @@ class PasswordResetServiceTest {
                 .containsEntry("requestedBy", "ADMINISTRATOR");
         assertThat(audit.toString()).doesNotContain("$2a$10$hash").doesNotContainIgnoringCase("token=");
         assertThat(audit.newValues().keySet()).doesNotContain("token", "password");
+    }
+
+    // ---------------------------------------------------------------- did the e-mail leave? (IDA-11, RN029)
+
+    @Test
+    void administratorIsToldWhenTheEmailLeft() {
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+        when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.INVITE, false)).thenReturn(delivery);
+        // The mailer runs inside the commit (AFTER_COMMIT); the mock commit plays its part.
+        doAnswer(call -> {
+            delivery.markSent(true);
+            return null;
+        }).when(transactionManager).commit(any());
+
+        PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
+
+        assertThat(response.emailSent()).isTrue();
+        assertThat(response.purpose()).isEqualTo(PasswordTokenPurpose.INVITE);
+    }
+
+    @Test
+    void administratorIsToldWhenTheEmailDidNotLeaveAndTheRequestStillStands() {
+        // RN029: the sending failed, so the delivery stays "not sent". The link was issued and the
+        // request audited; nothing is undone and the administrator can send it again.
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+        when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.INVITE, false)).thenReturn(delivery);
+        doAnswer(call -> {
+            delivery.markSent(false);
+            return null;
+        }).when(transactionManager).commit(any());
+
+        PasswordLinkResponse response = service.sendLink(account.getId(), ADMIN_ID);
+
+        assertThat(response.emailSent()).isFalse();
+        assertThat(response.purpose()).isEqualTo(PasswordTokenPurpose.INVITE);
+        verify(passwordTokens).issue(account, PasswordTokenPurpose.INVITE, false);
+        assertThat(capturedAudit().newValues()).containsEntry("result", "PASSWORD_LINK_REQUESTED");
+        verify(transactionManager, never()).rollback(any());
+    }
+
+    @Test
+    void theOutcomeIsReadOnlyAfterTheCommit() {
+        // The e-mail leaves after the commit and the commit does not wait for it (D25): the
+        // outcome is read once the transaction has ended, never inside it.
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+        when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+        when(passwordTokens.issue(account, PasswordTokenPurpose.INVITE, false)).thenReturn(delivery);
+        doAnswer(call -> {
+            delivery.markSent(true);
+            return null;
+        }).when(transactionManager).commit(any());
+
+        assertThat(service.sendLink(account.getId(), ADMIN_ID).emailSent()).isTrue();
+
+        InOrder order = inOrder(passwordTokens, transactionManager);
+        order.verify(passwordTokens).issue(account, PasswordTokenPurpose.INVITE, false);
+        order.verify(transactionManager).commit(any());
+    }
+
+    @Test
+    void aRefusedRequestRollsBackAndSendsNothing() {
+        account.deactivate();
+        when(accounts.findById(account.getId())).thenReturn(Optional.of(account));
+
+        assertThatThrownBy(() -> service.sendLink(account.getId(), ADMIN_ID)).isInstanceOf(BusinessRuleException.class);
+
+        verify(transactionManager, never()).commit(any());
+        verify(transactionManager).rollback(any());
     }
 
     @Test

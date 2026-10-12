@@ -26,7 +26,8 @@ import java.util.Map;
  *
  * <p>The link of "forgot my password" is sent in another thread, so the response takes the same
  * time whether the account exists or not (RF050, IDA-10, D34). The invitation and the
- * administrator's link stay in the request thread: the caller can still know if the e-mail left.
+ * administrator's link stay in the request thread: the caller can still know if the e-mail left,
+ * through the {@link PasswordLinkDelivery} of the request (IDA-11).
  */
 @Component
 class PasswordLinkMailer {
@@ -61,6 +62,7 @@ class PasswordLinkMailer {
 
     private void send(PasswordLinkRequested request) {
         boolean sent = emailSender.send(message(request));
+        request.delivery().markSent(sent);
         events.publishEvent(new AuditEvent(null, clock.instant(), OperationType.AUTHENTICATION,
                 AuthService.ENTITY_TYPE, request.accountId(), Map.of(),
                 Map.of("result", sent ? "LINK_SENT" : "LINK_NOT_SENT",

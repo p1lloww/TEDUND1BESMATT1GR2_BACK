@@ -32,7 +32,8 @@ public class AccountPasswordController {
 
     @PostMapping("/{id}/password-link")
     @PreAuthorize(AccessProfiles.ADMIN)
-    @Operation(summary = "Reenvia o convite (conta sem senha) ou envia link de redefinição (conta ativa) ao e-mail do docente")
+    @Operation(summary = "Reenvia o convite (conta sem senha) ou envia link de redefinição (conta ativa) ao e-mail do docente. "
+            + "O campo emailSent diz se o e-mail saiu; se não saiu, o link continua válido e o envio pode ser repetido")
     public PasswordLinkResponse sendLink(@PathVariable UUID id, @AuthenticationPrincipal Jwt token) {
         return service.sendLink(id, UUID.fromString(token.getSubject()));
     }

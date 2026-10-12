@@ -88,6 +88,25 @@ class PasswordTokenServiceTest {
     }
 
     @Test
+    void issueReturnsTheDeliveryCarriedByTheEventStartingAsNotSent() {
+        // IDA-11: the mailer fills this one after the commit and the caller reads it.
+        PasswordLinkDelivery delivery = service.issue(account, PasswordTokenPurpose.INVITE);
+
+        ArgumentCaptor<PasswordLinkRequested> event = ArgumentCaptor.forClass(PasswordLinkRequested.class);
+        verify(events).publishEvent(event.capture());
+        assertThat(event.getValue().delivery()).isSameAs(delivery);
+        assertThat(delivery.wasSent()).isFalse();
+    }
+
+    @Test
+    void eachLinkHasItsOwnDelivery() {
+        PasswordLinkDelivery first = service.issue(account, PasswordTokenPurpose.INVITE);
+        PasswordLinkDelivery second = service.issue(account, PasswordTokenPurpose.INVITE);
+
+        assertThat(first).isNotSameAs(second);
+    }
+
+    @Test
     void theEventTellsWhenTheLinkWasRequestedByTheOwner() {
         service.issue(account, PasswordTokenPurpose.INVITE);
         service.issue(account, PasswordTokenPurpose.RESET, true);

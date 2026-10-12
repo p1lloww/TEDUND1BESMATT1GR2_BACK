@@ -178,7 +178,9 @@ class PasswordResetIntegrationTest {
         String firstInvitation = tokenIn(lastMessage());
         clearInvocations(emailSender);
 
-        adminSends(accountId).andExpect(status().isOk()).andExpect(jsonPath("$.purpose").value("INVITE"));
+        adminSends(accountId).andExpect(status().isOk())
+                .andExpect(jsonPath("$.purpose").value("INVITE"))
+                .andExpect(jsonPath("$.emailSent").value(true));
 
         String secondInvitation = tokenIn(lastMessage());
         definePassword(firstInvitation, PASSWORD).andExpect(status().isUnprocessableContent());
@@ -196,6 +198,20 @@ class PasswordResetIntegrationTest {
 
         definePassword(tokenIn(lastMessage()), NEW_PASSWORD).andExpect(status().isNoContent());
         login(email, NEW_PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void administratorIsToldWhenTheEmailDidNotLeaveAndTheLinkIsStillIssued() throws Exception {
+        // RN029, IDA-11: the sending failed; the answer says so and the link stays valid to be sent again.
+        UUID accountId = accountWithPassword();
+        when(emailSender.send(any())).thenReturn(false);
+
+        adminSends(accountId).andExpect(status().isOk())
+                .andExpect(jsonPath("$.purpose").value("RESET"))
+                .andExpect(jsonPath("$.emailSent").value(false));
+
+        assertThat(jdbc.queryForObject("select count(*) from scea.identity_password_token where account_id = ? "
+                + "and purpose = 'RESET' and used_at is null and revoked_at is null", Integer.class, accountId)).isOne();
     }
 
     @Test
