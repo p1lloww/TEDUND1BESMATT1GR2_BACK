@@ -57,6 +57,7 @@ navegador ──https://localhost─▶ proxy (Nginx, TLS)
 - **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão. Se a 80 ou a 443 estiverem ocupadas, use `HTTP_PORT`, `HTTPS_PORT` e `SCEA_PUBLIC_URL` do `.env`.
 - **E-mails:** a caixa do Mailpit fica em `http://localhost:8025`, acessível só desta máquina (D33). Os links do convite e da redefinição já apontam para `https://localhost`.
 - **Swagger:** desligado neste modo (perfil `prod`).
+- **Restrições de acesso** (QUA-02; RNF011, RNF012, RNF013): com o sistema no ar, `scripts/verify-access.sh` confere o HTTPS, o CORS, o token e as portas, e sai com erro se algo estiver aberto. Resultados e limites conhecidos em [Verificação das restrições de acesso](docs/VERIFICACAO_ACESSO.md).
 - **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md).
 
 Sem o `-f`, o `docker compose up` mescla o `docker-compose.override.yml` e sobe o **modo desenvolvimento** da seção anterior: só banco e Mailpit, com portas em `127.0.0.1`, para o back-end na IDE e o front no `ng serve`.
