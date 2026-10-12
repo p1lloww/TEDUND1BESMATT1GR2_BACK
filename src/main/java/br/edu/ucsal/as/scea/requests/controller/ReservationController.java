@@ -101,6 +101,13 @@ public class ReservationController {
         return service.reject(account(token), id, request.justification());
     }
 
+    @PatchMapping("/{id}/release")
+    @Operation(summary = "O autor confirma a liberação de uma reserva Aprovada: ela vira Finalizada e o "
+            + "período volta a ficar disponível")
+    public ReservationResponse confirmRelease(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.confirmRelease(account(token), id);
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Edita espaço, data e horários de uma solicitação Pendente do próprio usuário")
     public ReservationResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,

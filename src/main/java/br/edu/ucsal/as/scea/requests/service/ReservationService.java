@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 /**
  * Use cases of the space reservation request and availability (SOL-02 to SOL-08, DOC-04).
  *
- * <p>Requirements: RF030 to RF032, RF038 to RF041, RN015 to RN022, RN030, RNF025. Decisions:
+ * <p>Requirements: RF030 to RF032, RF038 to RF041, RF043, RN015 to RN023, RN030, RNF025. Decisions:
  * D01, D02, D06, D11, D16, D24, D26. The rules that depend only on the reservation are in
  * {@link Reservation} (D24); here stay the ones that need other modules, through their public APIs
  * only (D16): the requester of the logged-in account and the IES of their CA ({@link AcademicApi}),
@@ -243,6 +243,28 @@ public class ReservationService {
         publish(accountId, OperationType.REJECT, reservationId, before, after);
         return response(reservation, academic.findProfessors(Set.of(reservation.getRequesterProfessorId()))
                 .get(reservation.getRequesterProfessorId()));
+    }
+
+    // ---------------------------------------------------------------- release (SOL-07, RF043)
+
+    /**
+     * The author of an APPROVED reservation confirms that the space was released (RF043, RN023): the
+     * reservation becomes FINISHED and stops counting in the availability (RN020, D01), so an
+     * overlapping request can be approved for the rest of the period. The row is locked, like in the
+     * approval, so the two never run at the same time on the same reservation.
+     */
+    @Transactional
+    public ReservationResponse confirmRelease(UUID accountId, UUID reservationId) {
+        ProfessorSummary requester = requester(accountId);
+        Reservation reservation = findReservation(reservationId);
+
+        Map<String, String> before = values(reservation);
+        reservation.confirmRelease(requester.professorId(), clock.instant());
+        reservations.saveAndFlush(reservation);
+        Map<String, String> after = new LinkedHashMap<>(values(reservation));
+        after.put("releasedAt", reservation.getReleasedAt().toString());
+        publish(accountId, OperationType.UPDATE, reservationId, before, after);
+        return response(reservation, requester);
     }
 
     /** The active professor of the collaborator's account, with the CA they review (RN015). */

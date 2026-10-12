@@ -33,6 +33,7 @@ import java.util.UUID;
 public class Reservation {
 
     public static final String NOT_AUTHOR = "Só o autor pode editar ou cancelar a solicitação de reserva.";
+    public static final String NOT_AUTHOR_RELEASE = "Só o autor da reserva pode confirmar a liberação do espaço.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -222,6 +223,22 @@ public class Reservation {
     public void cancel() {
         status.requireTransitionTo(ReservationStatus.CANCELED);
         this.status = ReservationStatus.CANCELED;
+    }
+
+    /**
+     * The author confirms that the space was released (RF043, RN023): APPROVED -> FINISHED. The
+     * reservation stops counting in the availability, so the rest of the period is free again
+     * (RN020, D01). Someone else gets the refusal before the status is checked.
+     */
+    public void confirmRelease(UUID authorProfessorId, Instant now) {
+        if (!isAuthor(authorProfessorId)) {
+            throw new BusinessRuleException(NOT_AUTHOR_RELEASE);
+        }
+        if (status != ReservationStatus.APPROVED) {
+            throw new BusinessRuleException("status", "Só é possível confirmar a liberação de uma reserva Aprovada. "
+                    + "Esta está \"" + status.label() + "\".");
+        }
+        finish(now);
     }
 
     /** APPROVED -> FINISHED, when the author confirms the release (RF043, RN020). */
