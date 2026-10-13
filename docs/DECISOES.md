@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 10/10/2026 (D31 nova: tamanho da senha)
+Última atualização: 13/10/2026 (Documento de Requisitos v1.2 conferido e exportado em PDF, DOC-11)
 
 ---
 
@@ -298,15 +298,15 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 ---
 
 ## Pontos a conferir
-- O Documento de Requisitos cita itens numerados do cenário original (3.1, 10.1, 12.1). Conferir no cenário original, pois a numeração se perdeu na extração do .docx.
+- ~~O Documento de Requisitos cita itens numerados do cenário original (3.1, 10.1, 12.1). Conferir no cenário original, pois a numeração se perdeu na extração do .docx.~~ Conferido em 13/10/2026 (DOC-11): os itens 3.1, 10.1 e 12.1 existem no cenário (versão 03) com essa numeração e dizem o que a Seção 6 cita.
 - ~~As instruções do projeto no Claude ainda citam os repositórios da UCSal e as decisões D01 a D11. Atualizar para refletir D12 a D17 (repositórios privados do grupo, GitHub Projects, escopo e prazo, módulos revistos e distribuição dinâmica).~~ Atualizadas em 07/10/2026: o `CLAUDE.md` cita os repositórios do grupo, o GitHub Project e as decisões D01 a D26.
 
 ## Pendências com o professor
 - Nenhuma por enquanto. A D01 foi informada ao professor por mensagem; se ele vier a discordar, ajustar RN019, RN020 e a Seção 6 do documento e registrar a mudança no histórico.
 
 ## Pendências internas do grupo
-- ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; falta exportar o PDF (DOC-11). Diagrama de Classes de Identidade (DOC-02) concluído em 08/10/2026.
-- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). Falta exportar o PDF da v1.2 (DOC-11). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
+- ~~**D15:** aplicar as alterações no Documento de Requisitos (inclusive a redefinição de senha, D18 e D19) e no Diagrama de Classes (DOC-11 do backlog cobre a conferência final).~~ Documento de Requisitos v1.1 aplicado em 02/10/2026; ~~falta exportar o PDF (DOC-11)~~ PDF da v1.2 exportado em 13/10/2026. Diagrama de Classes de Identidade (DOC-02) concluído em 08/10/2026.
+- **D25:** Documento de Requisitos v1.2 aplicado em 07/10/2026 (PR #74). ~~Falta exportar o PDF da v1.2 (DOC-11).~~ PDF exportado em 13/10/2026 (`docs/Documento_de_Requisitos_SCEA_v1_2.pdf`). ~~No Diagrama de Classes de Identidade (DOC-02), modelar o token de senha no lugar da troca obrigatória da D15.~~ Feito em 08/10/2026 (`PasswordToken` e `TokenPurpose`, sem `mustChangePassword`).
 
 ## D33 — Caixa do Mailpit publicada em 127.0.0.1 também no modo entrega
 - **Origem:** GES-09, em 11/10/2026. Com o sistema inteiro em containers, o `docker-compose.yml` base não publicava nenhuma porta do Mailpit: o convite chegava, mas ninguém conseguia abrir a caixa, e o docente cadastrado na demonstração não tinha como definir a senha (D25).
@@ -410,6 +410,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada.
 
 ## Histórico de mudanças
+- **13/10/2026 — Documento de Requisitos v1.2 conferido e exportado em PDF (DOC-11):** relido contra as decisões D01 a D41, sem mudança no texto dos requisitos; os 109 IDs (50 RF, 29 RNF e 30 RN) existem no documento, e todo ID citado nos cards e neste arquivo existe nele. Ajustes só de forma no `.md` (título e um resto da extração do .docx). Itens 3.1, 10.1 e 12.1 do cenário conferidos.
 - **13/10/2026 — D41 nova:** relatórios do administrador identificam quem emitiu pelo e-mail de login (e pelo nome, se for docente), trazem ativos e inativos sem filtro e só os vínculos vigentes; emissão não entra na auditoria (EST-09).
 - **13/10/2026 — D40 nova:** nos relatórios do colaborador e do usuário, o período compara com a data da solicitação; o do colaborador inclui Aprovadas, Reprovadas, Finalizadas e Instaladas (SOL-12).
 - **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
