@@ -13,9 +13,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import java.time.LocalDate;
@@ -26,7 +28,9 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AcademicCenterControllerTest {
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID ADMIN_ID = UUID.fromString("00000000-0000-0000-0000-000000000009");
     private static final UUID INSTITUTION_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Autowired
@@ -54,9 +59,9 @@ class AcademicCenterControllerTest {
 
     @Test
     void createReturns201WithTheCenter() throws Exception {
-        when(service.create(any(CreateAcademicCenterRequest.class))).thenReturn(response());
+        when(service.create(eq(ADMIN_ID), any(CreateAcademicCenterRequest.class))).thenReturn(response());
 
-        mvc.perform(post("/academic-centers").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/academic-centers").with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"institutionId": "%s", "name": "CCET",
                          "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}""".formatted(INSTITUTION_ID)))
                 .andExpect(status().isCreated())
@@ -141,9 +146,9 @@ class AcademicCenterControllerTest {
 
     @Test
     void deactivateAlreadyInactiveReturns422() throws Exception {
-        when(service.deactivate(ID)).thenThrow(new BusinessRuleException("O CA já está inativo."));
+        when(service.deactivate(ADMIN_ID, ID)).thenThrow(new BusinessRuleException("O CA já está inativo."));
 
-        mvc.perform(patch("/academic-centers/{id}/deactivate", ID))
+        mvc.perform(patch("/academic-centers/{id}/deactivate", ID).with(admin()))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.message").value("O CA já está inativo."));
     }
@@ -160,10 +165,10 @@ class AcademicCenterControllerTest {
     @Test
     void assignCoordinatorOfAnotherCenterReturns422WithField() throws Exception {
         UUID professorId = UUID.randomUUID();
-        when(service.assignCoordinator(eq(ID), eq(new AssignCoordinatorRequest(professorId))))
+        when(service.assignCoordinator(eq(ADMIN_ID), eq(ID), eq(new AssignCoordinatorRequest(professorId))))
                 .thenThrow(new BusinessRuleException("professorId", "O coordenador deve ser um docente deste CA."));
 
-        mvc.perform(put("/academic-centers/{id}/coordinator", ID).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/academic-centers/{id}/coordinator", ID).with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"professorId\": \"%s\"}".formatted(professorId)))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.fields[0].field").value("professorId"))
@@ -173,5 +178,29 @@ class AcademicCenterControllerTest {
     private static AcademicCenterResponse response() {
         return new AcademicCenterResponse(ID, INSTITUTION_ID, "UCSal", "CCET", "ccet@ucsal.br", "7132038100",
                 LocalDate.of(2026, 10, 9), RegistrationStatus.ACTIVE, null, List.of());
+    }
+
+    @Test
+    void deactivateIsMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // RF021, EST-12: the author of the audit log comes from the token, never from the request.
+        mvc.perform(patch("/academic-centers/{id}/deactivate", ID).with(admin())).andExpect(status().isOk());
+
+        verify(service).deactivate(ADMIN_ID, ID);
+    }
+
+    @Test
+    void updateIsMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // The account id and the CA id are both UUIDs: a swapped argument would compile.
+        mvc.perform(put("/academic-centers/{id}", ID).with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "CCET", "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}"""))
+                .andExpect(status().isOk());
+
+        verify(service).update(eq(ADMIN_ID), eq(ID), any());
+    }
+
+    /** A valid token of an administrator, as the JWT converter of IDA-02 builds it. */
+    private static RequestPostProcessor admin() {
+        return jwt().jwt(token -> token.subject(ADMIN_ID.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
     }
 }
