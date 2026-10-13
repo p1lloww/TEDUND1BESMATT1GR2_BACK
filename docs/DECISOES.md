@@ -388,7 +388,17 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF038, RN020, RN030; D01, D18, D26. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D40 — Relatórios do colaborador e do usuário: data do período e status incluídos
+- **Origem:** SOL-12, em 13/10/2026 (PR #137). O RF037 e o RF047 pedem "filtro por período" sem dizer qual data é comparada, e o RF037 fala em solicitações "aprovadas e reprovadas", sem dizer o que acontece com as que já passaram de Aprovada para Finalizada ou Instalada.
+- **Decisão (13/10/2026, Robson):**
+  - **O período compara com a data da solicitação** (`requestDate`), nos dois relatórios, com `from` e `to` obrigatórios e incluídos no intervalo. É a única data que toda solicitação tem: Pendente e Cancelada não têm data de análise, e solicitação de software não tem data de uso. Exemplo: reserva pedida em 28/09 e reprovada em 02/10 aparece no relatório de setembro.
+  - **Relatório do colaborador (RF037):** entram as solicitações **Aprovadas, Reprovadas, Finalizadas e Instaladas** dos espaços do seu CA. Finalizada e Instalada foram aprovadas antes de chegar ao status final (D11), então continuam no relatório depois da liberação ou da instalação. Pendentes e Canceladas ficam de fora, porque não foram analisadas.
+  - **Relatório do usuário (RF047):** entram as próprias solicitações em qualquer status.
+- **Documento:** RF037, RF047, RNF006; D06, D08, D11, D16. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **13/10/2026 — D40 nova:** nos relatórios do colaborador e do usuário, o período compara com a data da solicitação; o do colaborador inclui Aprovadas, Reprovadas, Finalizadas e Instaladas (SOL-12).
 - **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
 - **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).
 - **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).

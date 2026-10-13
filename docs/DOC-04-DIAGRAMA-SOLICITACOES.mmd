@@ -1,5 +1,5 @@
 %% DOC-04 · Diagrama de Classes: Solicitações (módulo requests)
-%% RF030–RF047, RN015–RN025 · RNF025 · D01, D02, D03, D11, D16, D18, D20, D21, D24
+%% RF030–RF047, RN015–RN025 · RNF025 · D01, D02, D03, D11, D16, D18, D20, D21, D24, D40
 %% Nomes conforme o glossário (GUIA_DO_SISTEMA.md) e a migration requests (GES-05).
 %% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
 classDiagram
@@ -31,8 +31,12 @@ namespace requests.service {
   class RequestReportService {
     <<service>>
     +myRequests() List~MyRequestResponse~
-    +collaboratorReport(LocalDate from, LocalDate to) CollaboratorReport
-    +userReport(LocalDate from, LocalDate to) UserReport
+    +collaboratorReport(LocalDate from, LocalDate to) RequestReportResponse
+    +userReport(LocalDate from, LocalDate to) RequestReportResponse
+  }
+  class RequestReportPdf {
+    <<component>>
+    +render(RequestReportResponse report) byte[]
   }
   class SpaceReservationsQueryImpl {
     <<service>>
@@ -113,6 +117,8 @@ namespace spaces.api {
     <<interface>>
     +findSpace(UUID spaceId) Optional~SpaceSummary~
     +findSpaceIdsOfCenter(UUID centerId) List~UUID~
+    +reportSpacesOfCenter(UUID centerId) List~SpaceReportData~
+    +reportSpaces(Collection~UUID~ spaceIds) List~SpaceReportData~
     +registerInstalledSoftware(UUID accountId, UUID computerLabId, NewInstalledSoftware software) void
   }
   class SpaceReservationsQuery {
@@ -147,6 +153,8 @@ ReservationService ..> Reservation : mantém
 SoftwareRequestService ..> SoftwareRequest : mantém
 RequestReportService ..> Request : lê
 RequestReportService ..> AcademicApi : docente da conta (RF042)
+RequestReportService ..> SpacesApi : dados dos espaços (RF037, RF047)
+RequestReportPdf ..> RequestReportService : exporta o mesmo relatório em PDF (RNF006)
 ReservationService ..> SpacesApi : espaço existe e está ativo (RN018), espaços do CA (RF030)
 SoftwareRequestService ..> SpacesApi : laboratório ativo (RN025) e instalação (RF036)
 ReservationService ..> AcademicApi : solicitante e CA (RF039), mesma IES (RN030)
@@ -157,5 +165,5 @@ note for Reservation "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROV
 note for SoftwareRequest "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>APPROVED → INSTALLED. Independe de reserva (D03)"
 note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015). availability (RF038): livre se nenhuma<br>reserva aprovada se sobrepõe (D01, D02)"
 note for SoftwareRequestService "install (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
-note for RequestReportService "RF037 (colaborador) e RF047 (usuário),<br>filtrados por período; RF042 (minhas solicitações)"
+note for RequestReportService "RF037 (colaborador) e RF047 (usuário), filtrados<br>pela data da solicitação (D40); RF042 (minhas solicitações)"
 note for Request "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"

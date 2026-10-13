@@ -12,6 +12,7 @@ import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import br.edu.ucsal.as.scea.spaces.api.NewInstalledSoftware;
+import br.edu.ucsal.as.scea.spaces.api.SpaceReportData;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
 import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
@@ -161,5 +162,26 @@ class SpacesApiImplTest {
         when(spaces.findIdsByAcademicCenterId(CENTER)).thenReturn(List.of(room, lab));
 
         assertThat(api.findSpaceIdsOfCenter(CENTER)).containsExactly(room, lab);
+    }
+
+    @Test
+    void reportSpacesExposeAllRegistrationDataAndTheInactivationReason() {
+        Space inactive = existingSpace(SpaceType.AUDITORIUM);
+        inactive.deactivate("Reforma elétrica");
+        when(spaces.findByAcademicCenterIdOrderByAcronymAsc(CENTER)).thenReturn(List.of(inactive));
+
+        SpaceReportData report = api.reportSpacesOfCenter(CENTER).getFirst();
+
+        assertThat(report.id()).isEqualTo(inactive.getId());
+        assertThat(report.academicCenterId()).isEqualTo(CENTER);
+        assertThat(report.acronym()).isEqualTo("ESP-01");
+        assertThat(report.name()).isEqualTo("Espaço 1");
+        assertThat(report.type()).isEqualTo(SpaceType.AUDITORIUM);
+        assertThat(report.capacity()).isEqualTo(30);
+        assertThat(report.location()).isEqualTo("Bloco A");
+        assertThat(report.registeredAt()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(report.status()).isEqualTo("INACTIVE");
+        assertThat(report.statusLabel()).isEqualTo("Inativo");
+        assertThat(report.inactivationReason()).isEqualTo("Reforma elétrica");
     }
 }

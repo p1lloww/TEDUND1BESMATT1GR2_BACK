@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.api;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +26,12 @@ public interface SpacesApi {
      * spaces are included, so a request left pending on a space deactivated later can still be reviewed.
      */
     List<UUID> findSpaceIdsOfCenter(UUID centerId);
+
+    /** All registered data of the spaces of a CA for the collaborator report (RF037, D16). */
+    List<SpaceReportData> reportSpacesOfCenter(UUID centerId);
+
+    /** Registered data of selected spaces, in one call, for user reports (RF047, D16). */
+    List<SpaceReportData> reportSpaces(Collection<UUID> spaceIds);
 
     /**
      * Adds a software to the inventory of a computer lab, when Requests installs a software request
