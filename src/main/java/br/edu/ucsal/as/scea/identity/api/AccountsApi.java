@@ -46,6 +46,14 @@ public interface AccountsApi {
     Optional<UUID> findProfessorId(UUID accountId);
 
     /**
+     * Login e-mail of an access account, in any status. It identifies who did something when the
+     * account has no professor, like the initial administrator (RN010, D41).
+     *
+     * @return empty when the account does not exist
+     */
+    Optional<String> findLoginEmail(UUID accountId);
+
+    /**
      * Access accounts of the professors, in one query (EST-11). Academic Structure shows the id in
      * the professor data, so the administrator screen can call the account routes (RF019, D25).
      *

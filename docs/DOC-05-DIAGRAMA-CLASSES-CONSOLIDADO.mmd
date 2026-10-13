@@ -26,6 +26,7 @@ namespace identity {
     +updateLogin(UUID professorId, String newEmail) void
     +deactivateAccount(UUID professorId) void
     +findProfessorId(UUID accountId) Optional~UUID~
+    +findLoginEmail(UUID accountId) Optional~String~
   }
 
   class AccountsApiImpl {

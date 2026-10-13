@@ -86,6 +86,12 @@ class AccountsApiImpl implements AccountsApi {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> findLoginEmail(UUID accountId) {
+        return accounts.findById(accountId).map(UserAccount::getLogin);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, UUID> findAccountIds(Collection<UUID> professorIds) {
         if (professorIds.isEmpty()) {
             return Map.of();
