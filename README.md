@@ -17,6 +17,7 @@ Leia antes de codar:
 - [Documento de Requisitos](docs/Documento_de_Requisitos_SCEA_v1_2.md): RF, RNF e RN. Os IDs são citados nas issues e no código. A versão para entrega é o [PDF](docs/Documento_de_Requisitos_SCEA_v1_2.pdf), gerado a partir do `.md`.
 - [Decisões](docs/DECISOES.md): decisões D01 em diante sobre ambiguidades do cenário, arquitetura e processo.
 - [Modelo C4](docs/c4/README.md): arquitetura nos níveis 1 a 3 (contexto, contêineres e componentes). A versão para entrega é o [PDF](docs/c4/C4_SCEA.pdf), gerado a partir dos diagramas.
+- [Distribuição de Tarefas](docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf): quem entregou cada card, a cronologia por dia e o resumo de cada integrante, gerado a partir do GitHub Project (D17, D32).
 - [Matriz de rastreabilidade](docs/DOC-09-MATRIZ-RASTREABILIDADE.md): cada RF, RNF e RN ligado às classes, ao componente do C4 e ao diagrama de classes.
 - [Guia do Sistema](docs/GUIA_DO_SISTEMA.md): o sistema explicado para quem vai programar nele (módulos, camadas, chamada × evento, glossário PT → EN).
 - [Dados de demonstração](docs/DADOS_DE_DEMONSTRACAO.md): seed do cenário (perfil `demo`) e o que fica para o cadastro ao vivo.
