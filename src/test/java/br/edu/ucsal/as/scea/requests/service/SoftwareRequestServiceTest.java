@@ -12,6 +12,7 @@ import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.spaces.api.LicenseType;
 import br.edu.ucsal.as.scea.spaces.api.NewInstalledSoftware;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
@@ -157,6 +158,49 @@ class SoftwareRequestServiceTest {
     }
 
     @Test
+    void authorReadsTheOwnRequestWithTheItemsInAnyStatus() {
+        // SOL-09: the edit screen loads the items from here; no lock, nothing changes.
+        SoftwareRequest request = readable(PROFESSOR);
+        request.approve(OTHER_PROFESSOR, NOW);
+
+        SoftwareRequestResponse response = service.get(ACCOUNT, REQUEST_ID);
+
+        assertThat(response.id()).isEqualTo(REQUEST_ID);
+        assertThat(response.computerLabId()).isEqualTo(LAB);
+        assertThat(response.status()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        assertThat(response.requesterName()).isEqualTo(AUTHOR.fullName());
+        assertThat(response.items()).singleElement().satisfies(item -> {
+            assertThat(item.softwareName()).isEqualTo("VS Code");
+            assertThat(item.downloadUrl()).isEqualTo("https://example.com/vscode");
+            assertThat(item.licenseType()).isEqualTo(LicenseType.FREE);
+            assertThat(item.purpose()).isEqualTo("Programação");
+        });
+        verify(requests, never()).findByIdForUpdate(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void requestOfAnotherProfessorOrUnknownIsNotFound() {
+        readable(OTHER_PROFESSOR);
+
+        assertThatThrownBy(() -> service.get(ACCOUNT, REQUEST_ID))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Solicitação de software não encontrada.");
+        assertThatThrownBy(() -> service.get(ACCOUNT, UUID.randomUUID()))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Solicitação de software não encontrada.");
+    }
+
+    @Test
+    void accountWithoutProfessorDoesNotReadRequests() {
+        readable(PROFESSOR);
+
+        assertThatThrownBy(() -> service.get(UUID.randomUUID(), REQUEST_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(SoftwareRequestService.NO_PROFESSOR);
+    }
+
+    @Test
     void anotherProfessorCannotEditOrCancel() {
         existing(OTHER_PROFESSOR);
 
@@ -289,12 +333,77 @@ class SoftwareRequestServiceTest {
         verify(spaces, never()).registerInstalledSoftware(any(), any(), any());
     }
 
+    // ---------------------------------------------------------------- reject (SOL-06, RF035, RN021)
+
+    @Test
+    void rejectWithJustificationRecordsTheReviewerAndTheAudit() {
+        SoftwareRequest request = existing(PROFESSOR);
+
+        SoftwareRequestResponse response = service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "  Licença não disponível.  ");
+
+        assertThat(response.status()).isEqualTo(SoftwareRequestStatus.REJECTED);
+        assertThat(response.statusLabel()).isEqualTo("Reprovada");
+        assertThat(request.getJustification()).isEqualTo("Licença não disponível.");
+        assertThat(request.getReviewedByProfessorId()).isEqualTo(REVIEWER.professorId());
+        assertThat(request.getReviewedAt()).isEqualTo(NOW);
+        AuditEvent event = capturedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.REJECT);
+        assertThat(event.userId()).isEqualTo(REVIEWER_ACCOUNT);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "REJECTED")
+                .containsEntry("justification", "Licença não disponível.")
+                .containsEntry("reviewedByProfessorId", REVIEWER.professorId().toString());
+    }
+
+    @Test
+    void rejectWithoutJustificationIsRefused() {
+        SoftwareRequest request = existing(PROFESSOR);
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "   "))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A justificativa é obrigatória para reprovar a solicitação.");
+        assertThat(request.getStatus()).isEqualTo(SoftwareRequestStatus.PENDING);
+        verify(requests, never()).saveAndFlush(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void onlyAPendingSoftwareRequestIsRejected() {
+        SoftwareRequest request = existing(PROFESSOR);
+        request.approve(REVIEWER.professorId(), NOW.minusSeconds(60));
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "Mudou de ideia."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Aprovada");
+        assertThat(request.getStatus()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void collaboratorCannotRejectRequestOfAnotherCenter() {
+        existing(PROFESSOR);
+        when(spaces.findSpace(LAB)).thenReturn(Optional.of(
+                new SpaceSummary(LAB, UUID.randomUUID(), SpaceType.LABORATORY, true, true)));
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, REQUEST_ID, "Fora do escopo."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(SoftwareRequestService.OTHER_CENTER);
+        verify(requests, never()).saveAndFlush(any());
+    }
+
     private SoftwareRequest existing(UUID professorId) {
         SoftwareRequest request = SoftwareRequest.create(LAB, professorId, CENTER, TODAY,
                 List.of(SoftwareRequestItem.create("VS Code", "https://example.com/vscode",
                         LicenseType.FREE, "Programação")));
         ReflectionTestUtils.setField(request, "id", REQUEST_ID);
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+        return request;
+    }
+
+    /** A request found by the plain read, without the lock. */
+    private SoftwareRequest readable(UUID professorId) {
+        SoftwareRequest request = existing(professorId);
+        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request));
         return request;
     }
 

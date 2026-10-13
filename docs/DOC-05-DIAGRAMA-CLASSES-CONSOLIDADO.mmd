@@ -146,7 +146,11 @@ namespace spaces {
     <<service>>
     +create(SpaceActor actor, CreateSpaceRequest request) SpaceResponse
     +update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) SpaceResponse
-    +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
+    +deactivate(SpaceActor actor, UUID spaceId, String reason, boolean confirmed) DeactivationResponse
+  }
+  class SpaceCatalogService {
+    <<service>>
+    +list(UUID accountId, LocalDate from, LocalDate to) List~SpaceCatalogResponse~
   }
 
   class SpaceActorResolver {
@@ -172,7 +176,7 @@ namespace spaces {
   class SpaceReservationsQuery {
     <<interface>>
     +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
-    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+    +reservedPeriods(Collection~UUID~ spaceIds, LocalDate from, LocalDate to) List~ReservedPeriod~
   }
 }
 
@@ -292,6 +296,8 @@ SoftwareRequestService ..> SpacesApi : valida computerLabId
 SoftwareRequestService ..> AcademicApi : valida professorId e centerId
 AcademicCenterService ..> CenterSpacesQuery : consulta espaços ativos
 SpaceService ..> SpaceReservationsQuery : consulta reservas futuras
+SpaceCatalogService ..> SpaceReservationsQuery : períodos reservados (RF038)
+SpaceCatalogService ..> AcademicApi : IES do usuário e do CA (RN030)
 
 %% Referências por UUID entre entidades de módulos diferentes
 UserAccount ..> Professor : professorId UUID, sem FK

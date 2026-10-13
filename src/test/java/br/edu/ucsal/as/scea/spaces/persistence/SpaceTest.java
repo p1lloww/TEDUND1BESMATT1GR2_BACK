@@ -115,6 +115,25 @@ class SpaceTest {
     }
 
     @Test
+    void checkCanDeactivateRefusesLikeDeactivateAndChangesNothing() {
+        // ESP-05, D10: the request without confirmation is checked the same way.
+        assertThat(lab.checkCanDeactivate(" Manutenção ")).isEqualTo("Manutenção");
+        assertThatThrownBy(() -> lab.checkCanDeactivate(" "))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Informe o motivo da inativação.");
+        assertThatThrownBy(() -> lab.checkCanDeactivate("x".repeat(301)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Use no máximo 300 caracteres.");
+        assertThat(lab.isActive()).isTrue();
+        assertThat(lab.getInactivationReason()).isNull();
+
+        lab.deactivate("Manutenção");
+        assertThatThrownBy(() -> lab.checkCanDeactivate("Outro motivo"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O espaço já está inativo.");
+    }
+
+    @Test
     void deactivateTwiceIsRefused() {
         lab.deactivate("Manutenção");
 

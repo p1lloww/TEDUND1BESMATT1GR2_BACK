@@ -316,6 +316,90 @@ class ReservationControllerTest {
         verifyNoInteractions(service);
     }
 
+    // ---------------------------------------------------------------- reject (SOL-06, RF032, RN021)
+
+    @Test
+    void collaboratorRejectsWithJustification() throws Exception {
+        ReservationResponse pending = response();
+        when(service.reject(ACCOUNT_ID, RESERVATION_ID, "Espaço em manutenção.")).thenReturn(new ReservationResponse(
+                pending.id(), pending.spaceId(), pending.requesterProfessorId(), pending.requesterName(),
+                pending.requesterCenterId(), pending.requesterCenterName(), pending.requestDate(), pending.usageDate(),
+                pending.startTime(), pending.endTime(), ReservationStatus.REJECTED, "Reprovada"));
+
+        mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID).with(account("USER", "COLLABORATOR"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"justification\": \"Espaço em manutenção.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.statusLabel").value("Reprovada"));
+    }
+
+    @Test
+    void rejectWithoutJustificationReturns400() throws Exception {
+        for (String body : new String[] {"{}", "{\"justification\": \"\"}", "{\"justification\": \"   \"}"}) {
+            mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID).with(account("COLLABORATOR"))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields[0].field").value("justification"));
+        }
+        mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID).with(account("COLLABORATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"justification\": \"" + "x".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void onlyTheCollaboratorRejectsAReservation() throws Exception {
+        String body = "{\"justification\": \"Fora do escopo.\"}";
+        mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID).with(account("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/reject", RESERVATION_ID)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- release (SOL-07, RF043)
+
+    @Test
+    void authorConfirmsTheReleaseAndGetsTheFinishedReservation() throws Exception {
+        ReservationResponse approved = response();
+        when(service.confirmRelease(ACCOUNT_ID, RESERVATION_ID)).thenReturn(new ReservationResponse(approved.id(),
+                approved.spaceId(), approved.requesterProfessorId(), approved.requesterName(),
+                approved.requesterCenterId(), approved.requesterCenterName(), approved.requestDate(),
+                approved.usageDate(), approved.startTime(), approved.endTime(), ReservationStatus.FINISHED,
+                "Finalizada"));
+
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FINISHED"))
+                .andExpect(jsonPath("$.statusLabel").value("Finalizada"));
+    }
+
+    @Test
+    void someoneElseConfirmingTheReleaseGets422() throws Exception {
+        when(service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .thenThrow(new BusinessRuleException("Só o autor da reserva pode confirmar a liberação do espaço."));
+
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("USER")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.message").value("Só o autor da reserva pode confirmar a liberação do espaço."));
+    }
+
+    @Test
+    void theReleaseIsOfTheUserProfile() throws Exception {
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID).with(account("COLLABORATOR")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/reservations/{id}/release", RESERVATION_ID)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A valid token of the account, with the given profiles, as the JWT converter of IDA-02 builds it. */

@@ -59,6 +59,8 @@ class AccountsApiImplTest {
     @Test
     void createForProfessorCreatesTheAccountWithoutPasswordAndSendsTheInvitation() {
         when(accounts.saveAndFlush(any(UserAccount.class))).thenAnswer(call -> withId(call.getArgument(0)));
+        PasswordLinkDelivery delivery = new PasswordLinkDelivery();
+        when(passwordTokens.issue(any(UserAccount.class), any(PasswordTokenPurpose.class))).thenReturn(delivery);
 
         CreatedAccount created = api.createForProfessor(new CreateAccountCommand(PROFESSOR_ID, "Ana@UCSal.br"));
 
@@ -72,6 +74,8 @@ class AccountsApiImplTest {
         assertThat(account.getRoles()).containsExactly(Role.USER);
         assertThat(account.getCreatedAt()).isEqualTo(NOW);
         verify(passwordTokens).issue(account, PasswordTokenPurpose.INVITE);
+        // IDA-11: the caller reads the outcome of the invitation after its commit.
+        assertThat(created.invitation()).isSameAs(delivery);
     }
 
     @Test

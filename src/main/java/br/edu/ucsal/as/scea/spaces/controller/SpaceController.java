@@ -7,6 +7,7 @@ import br.edu.ucsal.as.scea.spaces.service.SpaceService;
 import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.DeactivateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.DeactivationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.SetComputerTypeRequest;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
@@ -56,9 +57,12 @@ public class SpaceController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista os espaços de um CA, ordenados pela sigla")
-    public List<SpaceResponse> listByCenter(@Parameter(description = "CA dos espaços") @RequestParam UUID centerId) {
-        return service.listByCenter(centerId);
+    @Operation(summary = "Lista os espaços de um CA, ordenados pela sigla (sem o CA, os do CA do colaborador)")
+    public List<SpaceResponse> listByCenter(
+            @AuthenticationPrincipal Jwt token,
+            @Parameter(description = "CA dos espaços; se ausente, o CA do colaborador")
+            @RequestParam(required = false) UUID centerId) {
+        return service.listByCenter(actor(token), centerId);
     }
 
     @GetMapping("/{id}")
@@ -82,10 +86,13 @@ public class SpaceController {
     }
 
     @PatchMapping("/{id}/deactivate")
-    @Operation(summary = "Inativa o espaço informando o motivo (não há exclusão)")
-    public SpaceResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+    @Operation(summary = "Inativa o espaço informando o motivo (não há exclusão)", description = """
+            Sem `confirmed: true` nada é alterado: a resposta traz `deactivated: false` e as reservas \
+            aprovadas de hoje em diante que serão afetadas. Com `confirmed: true` o espaço é inativado; \
+            as reservas continuam aprovadas (D10, D38).""")
+    public DeactivationResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
                                     @Valid @RequestBody DeactivateSpaceRequest request) {
-        return service.deactivate(actor(token), id, request.reason());
+        return service.deactivate(actor(token), id, request.reason(), Boolean.TRUE.equals(request.confirmed()));
     }
 
     @PutMapping("/{id}/computer-lab")

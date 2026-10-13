@@ -8,8 +8,10 @@ import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActor;
 import br.edu.ucsal.as.scea.spaces.service.SpaceActorResolver;
 import br.edu.ucsal.as.scea.spaces.service.SpaceService;
+import br.edu.ucsal.as.scea.spaces.service.dto.AffectedReservationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.DeactivationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +33,8 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -104,7 +109,6 @@ class SpaceControllerTest {
         mvc.perform(post("/spaces").with(collaborator()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"acronym": " ", "name": "Laboratório 1", "capacity": 0, "location": "Bloco A"}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[*].field").value(hasItem("academicCenterId")))
                 .andExpect(jsonPath("$.fields[*].field").value(hasItem("acronym")))
                 .andExpect(jsonPath("$.fields[*].field").value(hasItem("type")))
                 .andExpect(jsonPath("$.fields[*].field").value(hasItem("capacity")));
@@ -158,31 +162,94 @@ class SpaceControllerTest {
     }
 
     @Test
-    void deactivateReturnsTheInactiveSpace() throws Exception {
+    void deactivateWithoutConfirmationReturnsTheAffectedReservations() throws Exception {
+        // D10, RNF004: a body without "confirmed" is not a confirmation.
         when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
-        when(service.deactivate(COLLABORATOR, ID, "Manutenção")).thenReturn(new SpaceResponse(ID, CENTER_ID,
-                "LAB-01", "Laboratório 1", SpaceType.LABORATORY, null, 30, "Bloco A", LocalDate.of(2026, 10, 9),
-                SpaceStatus.INACTIVE, "Manutenção"));
+        when(service.deactivate(COLLABORATOR, ID, "Manutenção", false)).thenReturn(new DeactivationResponse(false,
+                response(), List.of(new AffectedReservationResponse(UUID.randomUUID(), LocalDate.of(2026, 10, 14),
+                        LocalTime.of(7, 0), LocalTime.of(9, 30), "Ana Souza"))));
 
         mvc.perform(patch("/spaces/{id}/deactivate", ID).with(collaborator())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"Manutenção\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("INACTIVE"))
-                .andExpect(jsonPath("$.inactivationReason").value("Manutenção"));
+                .andExpect(jsonPath("$.deactivated").value(false))
+                .andExpect(jsonPath("$.space.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.affectedReservations[0].usageDate").value("2026-10-14"))
+                .andExpect(jsonPath("$.affectedReservations[0].startTime").value("07:00"))
+                .andExpect(jsonPath("$.affectedReservations[0].requesterName").value("Ana Souza"));
+        mvc.perform(patch("/spaces/{id}/deactivate", ID).with(collaborator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Manutenção\", \"confirmed\": false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deactivated").value(false));
+        verify(service, never()).deactivate(any(), any(), any(), eq(true));
+    }
+
+    @Test
+    void confirmedDeactivateReturnsTheInactiveSpace() throws Exception {
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.deactivate(COLLABORATOR, ID, "Manutenção", true)).thenReturn(new DeactivationResponse(true,
+                new SpaceResponse(ID, CENTER_ID, "LAB-01", "Laboratório 1", SpaceType.LABORATORY, null, 30,
+                        "Bloco A", LocalDate.of(2026, 10, 9), SpaceStatus.INACTIVE, "Manutenção"), List.of()));
+
+        mvc.perform(patch("/spaces/{id}/deactivate", ID).with(collaborator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Manutenção\", \"confirmed\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deactivated").value(true))
+                .andExpect(jsonPath("$.space.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.space.inactivationReason").value("Manutenção"))
+                .andExpect(jsonPath("$.affectedReservations").isEmpty());
+    }
+
+    @Test
+    void deactivateOfAnotherCenterReturns422() throws Exception {
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.deactivate(COLLABORATOR, ID, "Manutenção", true)).thenThrow(new BusinessRuleException(
+                "academicCenterId", "O colaborador só mantém espaços do centro acadêmico ao qual está vinculado."));
+
+        mvc.perform(patch("/spaces/{id}/deactivate", ID).with(collaborator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Manutenção\", \"confirmed\": true}"))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void deactivateWithoutTokenOrWithoutTheProfileIsRefused() throws Exception {
+        String body = "{\"reason\": \"Manutenção\", \"confirmed\": true}";
+        mvc.perform(patch("/spaces/{id}/deactivate", ID).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(patch("/spaces/{id}/deactivate", ID).with(account("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service, actors);
+    }
+
+    @Test
+    void createAcceptsTheBodyWithoutTheCenter() throws Exception {
+        // ESP-05: the front of the collaborator does not know the CA; the service uses the one of the token.
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.create(eq(COLLABORATOR), any(CreateSpaceRequest.class))).thenReturn(response());
+
+        mvc.perform(post("/spaces").with(collaborator()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "LAB-01", "name": "Laboratório 1", "type": "LABORATORY", "capacity": 30,
+                         "location": "Bloco A"}"""))
+                .andExpect(status().isCreated());
     }
 
     // ---------------------------------------------------------------- queries
 
     @Test
-    void listRequiresTheCenter() throws Exception {
+    void listWithoutTheCenterAsksForTheSpacesOfTheCollaborator() throws Exception {
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.listByCenter(COLLABORATOR, null)).thenReturn(List.of(response()));
+
         mvc.perform(get("/spaces").with(collaborator()))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].acronym").value("LAB-01"));
     }
 
     @Test
     void listReturnsTheSpacesOfTheCenter() throws Exception {
-        when(service.listByCenter(CENTER_ID)).thenReturn(List.of(response()));
+        when(actors.resolve(ACCOUNT_ID)).thenReturn(COLLABORATOR);
+        when(service.listByCenter(COLLABORATOR, CENTER_ID)).thenReturn(List.of(response()));
 
         mvc.perform(get("/spaces").with(collaborator()).param("centerId", CENTER_ID.toString()))
                 .andExpect(status().isOk())

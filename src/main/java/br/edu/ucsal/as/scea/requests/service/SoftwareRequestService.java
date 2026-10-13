@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 
 /**
  * Registration, edition, cancellation and collaborator workflow of software installation requests
- * (SOL-09, SOL-10).
+ * (SOL-09, SOL-10, SOL-06 for the rejection).
  *
  * <p>Requirements: RF033, RF034, RF036, RF044 to RF046, RN014, RN015, RN022, RN024, RN025 and
  * RN030. The requester comes from
@@ -56,6 +56,8 @@ public class SoftwareRequestService {
             "Sua conta não tem docente ativo vinculado a um centro acadêmico.";
     static final String OTHER_CENTER =
             "O colaborador só pode analisar solicitações dos laboratórios do seu centro acadêmico.";
+
+    static final String NOT_FOUND = "Solicitação de software não encontrada.";
 
     private static final String SOFTWARE_REQUEST = "SoftwareRequest";
 
@@ -118,6 +120,20 @@ public class SoftwareRequestService {
         return response(request, requester);
     }
 
+    /**
+     * The author reads their own request with its items, in any status, e.g. to fill the edit screen
+     * (SOL-09, RF045). A request of someone else is answered as not found, so nobody learns from the id
+     * that it exists. Nothing changes here, so the row is not locked (D36).
+     */
+    @Transactional(readOnly = true)
+    public SoftwareRequestResponse get(UUID accountId, UUID requestId) {
+        ProfessorSummary requester = requester(accountId);
+        SoftwareRequest request = requests.findById(requestId)
+                .filter(found -> found.isAuthor(requester.professorId()))
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        return response(request, requester);
+    }
+
     /** Pending software requests of the computer labs of the collaborator's CA (RF033, RN015). */
     @Transactional(readOnly = true)
     public PageResponse<SoftwareRequestResponse> listPending(UUID accountId, int page, int size) {
@@ -149,6 +165,26 @@ public class SoftwareRequestService {
         Map<String, String> after = new LinkedHashMap<>(values(request));
         after.put("reviewedByProfessorId", reviewer.professorId().toString());
         publish(accountId, OperationType.APPROVE, requestId, before, after);
+        return response(request, requesterSummary(request));
+    }
+
+    /**
+     * PENDING -> REJECTED for a laboratory of the collaborator's CA, with the justification (RF035,
+     * RN015, RN021, SOL-06). The justification goes to the requester in "Minhas solicitações" (RF042).
+     */
+    @Transactional
+    public SoftwareRequestResponse reject(UUID accountId, UUID requestId, String justification) {
+        ProfessorSummary reviewer = reviewer(accountId);
+        SoftwareRequest request = find(requestId);
+        requireOwnCenter(request, reviewer);
+
+        Map<String, String> before = values(request);
+        request.reject(reviewer.professorId(), justification, clock.instant());
+        requests.saveAndFlush(request);
+        Map<String, String> after = new LinkedHashMap<>(values(request));
+        after.put("reviewedByProfessorId", reviewer.professorId().toString());
+        after.put("justification", request.getJustification());
+        publish(accountId, OperationType.REJECT, requestId, before, after);
         return response(request, requesterSummary(request));
     }
 
@@ -200,7 +236,7 @@ public class SoftwareRequestService {
     /** The request, with its row locked until the end of the transaction (D36). */
     private SoftwareRequest find(UUID requestId) {
         return requests.findByIdForUpdate(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("Solicitação de software não encontrada."));
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
     }
 
     /** RN025 and RN030/D26: active computer lab, in the requester's institution. */

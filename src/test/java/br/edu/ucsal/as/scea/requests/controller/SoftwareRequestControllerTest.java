@@ -5,6 +5,7 @@ import br.edu.ucsal.as.scea.requests.service.SoftwareRequestService;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareItemResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
+import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.shared.security.WebSecurityTestConfig;
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import br.edu.ucsal.as.scea.spaces.api.LicenseType;
@@ -75,6 +76,36 @@ class SoftwareRequestControllerTest {
         verify(service).create(eq(ACCOUNT), input.capture());
         assertThat(input.getValue().items()).singleElement()
                 .extracting(item -> item.softwareName()).isEqualTo("VS Code");
+    }
+
+    @Test
+    void getReturnsTheRequestOfTheAuthenticatedAccountWithTheItems() throws Exception {
+        when(service.get(ACCOUNT, REQUEST_ID)).thenReturn(response(SoftwareRequestStatus.PENDING));
+
+        mvc.perform(get("/software-requests/{id}", REQUEST_ID).with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(REQUEST_ID.toString()))
+                .andExpect(jsonPath("$.computerLabId").value(LAB.toString()))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].softwareName").value("VS Code"))
+                .andExpect(jsonPath("$.items[0].licenseType").value("FREE"))
+                .andExpect(jsonPath("$.items[0].purpose").value("Aulas de programação"));
+    }
+
+    @Test
+    void getOfAnotherAuthorReturns404AndWithoutTheUserProfileIsRefused() throws Exception {
+        when(service.get(ACCOUNT, REQUEST_ID))
+                .thenThrow(new ResourceNotFoundException("Solicitação de software não encontrada."));
+
+        mvc.perform(get("/software-requests/{id}", REQUEST_ID).with(user()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Solicitação de software não encontrada."));
+        mvc.perform(get("/software-requests/{id}", REQUEST_ID))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/software-requests/{id}", REQUEST_ID).with(admin()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/software-requests/{id}", REQUEST_ID).with(collaborator()))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -154,6 +185,43 @@ class SoftwareRequestControllerTest {
         mvc.perform(patch("/software-requests/{id}/approve", REQUEST_ID).with(user()))
                 .andExpect(status().isForbidden());
         mvc.perform(patch("/software-requests/{id}/install", REQUEST_ID).with(user()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    // ---------------------------------------------------------------- reject (SOL-06, RF035, RN021)
+
+    @Test
+    void collaboratorRejectsWithJustification() throws Exception {
+        when(service.reject(ACCOUNT, REQUEST_ID, "Licença não disponível."))
+                .thenReturn(response(SoftwareRequestStatus.REJECTED));
+
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(collaborator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"justification\": \"Licença não disponível.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.statusLabel").value("Reprovada"));
+    }
+
+    @Test
+    void rejectWithoutJustificationReturns400() throws Exception {
+        for (String body : new String[] {"{}", "{\"justification\": \"   \"}"}) {
+            mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(collaborator())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields[0].field").value("justification"));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void onlyTheCollaboratorRejectsASoftwareRequest() throws Exception {
+        String body = "{\"justification\": \"Fora do escopo.\"}";
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(user())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/software-requests/{id}/reject", REQUEST_ID).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }

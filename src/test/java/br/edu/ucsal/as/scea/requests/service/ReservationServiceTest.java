@@ -601,6 +601,141 @@ class ReservationServiceTest {
                 .isNotEqualTo(ReservationService.lockKey(UUID.randomUUID(), day));
     }
 
+    // ---------------------------------------------------------------- reject (SOL-06, RF032, RN021)
+
+    @Test
+    void rejectWithJustificationRecordsTheReviewerAndTheAudit() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        when(academic.findProfessors(Set.of(PROFESSOR_ID))).thenReturn(Map.of(PROFESSOR_ID, ANA));
+
+        ReservationResponse response = service.reject(REVIEWER_ACCOUNT, RESERVATION_ID, " Espaço em manutenção. ");
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.REJECTED);
+        assertThat(response.statusLabel()).isEqualTo("Reprovada");
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(reservation.getJustification()).isEqualTo("Espaço em manutenção.");
+        assertThat(reservation.getReviewedByProfessorId()).isEqualTo(CARLA);
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.REJECT);
+        assertThat(event.userId()).isEqualTo(REVIEWER_ACCOUNT);
+        assertThat(event.oldValues()).containsEntry("status", "PENDING");
+        assertThat(event.newValues()).containsEntry("status", "REJECTED")
+                .containsEntry("justification", "Espaço em manutenção.")
+                .containsEntry("reviewedByProfessorId", CARLA.toString());
+    }
+
+    @Test
+    void rejectWithoutJustificationIsRefused() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, RESERVATION_ID, " "))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A justificativa é obrigatória para reprovar a solicitação.");
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PENDING);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void onlyAPendingReservationIsRejected() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        reservation.approve(CARLA, NOW);
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, RESERVATION_ID, "Mudou de ideia."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Aprovada");
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.APPROVED);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void collaboratorOfAnotherCenterDoesNotReject() {
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(ANA));
+        pendingForApproval();
+
+        assertThatThrownBy(() -> service.reject(REVIEWER_ACCOUNT, RESERVATION_ID, "Fora do escopo."))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.OTHER_CENTER);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void aPendingRequestOfAnInactiveSpaceCanStillBeRejected() {
+        collaboratorOfTheSpaceCenter();
+        Reservation reservation = pendingForApproval();
+        when(spaces.findSpace(SPACE_ID)).thenReturn(Optional.of(space(OTHER_CENTER_ID, false)));
+
+        service.reject(REVIEWER_ACCOUNT, RESERVATION_ID, "Espaço inativado para reforma.");
+
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.REJECTED);
+    }
+
+    // ---------------------------------------------------------------- release (SOL-07, RF043, RN023)
+
+    private Reservation approvedOfAna() {
+        Reservation reservation = pendingForApproval();
+        reservation.approve(CARLA, NOW.minusSeconds(3600));
+        return reservation;
+    }
+
+    @Test
+    void authorConfirmsTheReleaseAndItIsAudited() {
+        Reservation reservation = approvedOfAna();
+
+        ReservationResponse response = service.confirmRelease(ACCOUNT_ID, RESERVATION_ID);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.FINISHED);
+        assertThat(response.statusLabel()).isEqualTo("Finalizada");
+        assertThat(response.requesterName()).isEqualTo("Ana Souza");
+        assertThat(reservation.getReleasedAt()).isEqualTo(NOW);
+        verify(reservations).saveAndFlush(reservation);
+        AuditEvent event = publishedEvent();
+        assertThat(event.operationType()).isEqualTo(OperationType.UPDATE);
+        assertThat(event.userId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.oldValues()).containsEntry("status", "APPROVED");
+        assertThat(event.newValues()).containsEntry("status", "FINISHED")
+                .containsEntry("releasedAt", NOW.toString());
+    }
+
+    @Test
+    void someoneElseCannotConfirmTheRelease() {
+        // The collaborator who approved is not the author either (RN023).
+        Reservation reservation = approvedOfAna();
+        when(academic.findActiveAccountProfessor(REVIEWER_ACCOUNT)).thenReturn(Optional.of(
+                new ProfessorSummary(CARLA, "Carla Dias", OTHER_CENTER_ID, "CCET", UCSAL)));
+
+        assertThatThrownBy(() -> service.confirmRelease(REVIEWER_ACCOUNT, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Reservation.NOT_AUTHOR_RELEASE);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.APPROVED);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void aPendingReservationIsNotReleased() {
+        pendingForApproval();
+
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Pendente");
+        verifyNothingSaved();
+    }
+
+    @Test
+    void releaseOfAnUnknownReservationOrWithoutProfessor() {
+        when(reservations.findByIdForUpdate(RESERVATION_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        when(academic.findActiveAccountProfessor(ACCOUNT_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.confirmRelease(ACCOUNT_ID, RESERVATION_ID))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ReservationService.NO_PROFESSOR);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A PENDING request of the given professor, for the space SPACE_ID, made yesterday. */

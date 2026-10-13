@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.requests.controller;
 
 import br.edu.ucsal.as.scea.requests.service.SoftwareRequestService;
+import br.edu.ucsal.as.scea.requests.service.dto.RejectRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestInput;
 import br.edu.ucsal.as.scea.requests.service.dto.SoftwareRequestResponse;
 import br.edu.ucsal.as.scea.shared.security.AccessProfiles;
@@ -66,11 +67,26 @@ public class SoftwareRequestController {
         return service.approve(UUID.fromString(token.getSubject()), id);
     }
 
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Reprova uma solicitação Pendente de um laboratório do CA do colaborador; a "
+            + "justificativa é obrigatória e aparece para o solicitante")
+    public SoftwareRequestResponse reject(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                          @Valid @RequestBody RejectRequest request) {
+        return service.reject(UUID.fromString(token.getSubject()), id, request.justification());
+    }
+
     @PatchMapping("/{id}/install")
     @PreAuthorize(AccessProfiles.COLLABORATOR)
     @Operation(summary = "Registra a conclusão de uma solicitação Aprovada e inclui os itens no inventário")
     public SoftwareRequestResponse install(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return service.install(UUID.fromString(token.getSubject()), id);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Mostra uma solicitação de autoria do usuário, com os itens (404 se for de outro autor)")
+    public SoftwareRequestResponse get(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.get(UUID.fromString(token.getSubject()), id);
     }
 
     @PutMapping("/{id}")

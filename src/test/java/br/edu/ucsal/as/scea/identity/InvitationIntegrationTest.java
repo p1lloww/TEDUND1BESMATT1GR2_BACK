@@ -2,6 +2,7 @@ package br.edu.ucsal.as.scea.identity;
 
 import br.edu.ucsal.as.scea.identity.api.AccountsApi;
 import br.edu.ucsal.as.scea.identity.api.CreateAccountCommand;
+import br.edu.ucsal.as.scea.identity.api.CreatedAccount;
 import br.edu.ucsal.as.scea.shared.mail.EmailMessage;
 import br.edu.ucsal.as.scea.shared.mail.EmailSender;
 import org.junit.jupiter.api.AfterEach;
@@ -121,11 +122,21 @@ class InvitationIntegrationTest {
         // RN029: the registration is not undone; the administrator resends the invitation (IDA-09).
         when(emailSender.send(any())).thenReturn(false);
 
-        create(UUID.randomUUID(), email);
+        CreatedAccount created = create(UUID.randomUUID(), email);
 
         verify(emailSender).send(any());
         assertThat(jdbc.queryForObject("select count(*) from scea.identity_password_token where account_id = ? "
                 + "and used_at is null and revoked_at is null", Integer.class, createdAccounts.getFirst())).isOne();
+        // IDA-11: the caller, once its transaction has ended, learns that the e-mail did not leave.
+        assertThat(created.invitation().wasSent()).isFalse();
+    }
+
+    @Test
+    void createdAccountTellsThatTheInvitationLeft() {
+        // IDA-11: the outcome is read after the commit, when the mailer has already run.
+        CreatedAccount created = create(UUID.randomUUID(), email);
+
+        assertThat(created.invitation().wasSent()).isTrue();
     }
 
     @Test
@@ -157,10 +168,11 @@ class InvitationIntegrationTest {
         login(email, PASSWORD).andExpect(status().isUnauthorized());
     }
 
-    private void create(UUID professorId, String address) {
-        UUID accountId = transaction.execute(status ->
-                accountsApi.createForProfessor(new CreateAccountCommand(professorId, address)).accountId());
-        createdAccounts.add(accountId);
+    private CreatedAccount create(UUID professorId, String address) {
+        CreatedAccount created = transaction.execute(status ->
+                accountsApi.createForProfessor(new CreateAccountCommand(professorId, address)));
+        createdAccounts.add(created.accountId());
+        return created;
     }
 
     /** Token of the last link e-mailed to the address. */
