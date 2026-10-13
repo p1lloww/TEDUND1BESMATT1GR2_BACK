@@ -1,4 +1,4 @@
-Documento de Requisitos — SCEA v1.2
+# Documento de Requisitos — SCEA v1.2
 
 **Documento Acadêmico de Requisitos do Sistema**
 
@@ -640,5 +640,3 @@ Conforme orientação do cenário, a equipe identificou os pontos abaixo como am
 | **12** | O cenário exige autenticação por login e senha, mas não define como o docente recebe suas credenciais de acesso. | Ao cadastrar o docente, o sistema cria a conta de acesso com o e-mail de contato como login, sem senha, e envia ao docente um convite por e-mail com link para que ele mesmo defina a senha. O administrador pode reenviar o convite ou enviar um link de redefinição, e o próprio usuário pode pedir a redefinição ("esqueci minha senha"). Ninguém além do usuário conhece a senha. Docente inativo não acessa o sistema. O administrador inicial é criado na instalação do sistema, sem vínculo com docente (RF015, RF016, RF017, RF048, RF049, RF050, RN026 a RN029, RNF029). |
 | **13** | O CA exige a identificação do coordenador, o coordenador é um docente e todo docente deve estar vinculado a um CA. Assim, o primeiro CA não poderia ser cadastrado com coordenador. O mesmo ocorre com o coordenador do curso. | O coordenador do CA e o do curso podem ser definidos após o cadastro, quando o docente coordenador já estiver cadastrado, mantendo no máximo um coordenador vigente (RF009, RF012, RN004). |
 | **14** | O cenário cadastra várias IES no mesmo sistema, mas não define se o docente de uma IES pode consultar e solicitar espaços de outra. | O usuário consulta e solicita apenas espaços da IES do seu CA. O administrador continua gerenciando todas as IES, e o colaborador, apenas o seu CA (RF038, RN015, RN030). |
-
-Página  de
