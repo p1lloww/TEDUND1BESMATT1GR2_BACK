@@ -6,11 +6,19 @@ Diagramas de arquitetura do SCEA no modelo C4, escritos em PlantUML com a biblio
 |---|---|---|
 | `c4-nivel1-contexto.puml` | 1 — Contexto | DOC-07 |
 | `c4-nivel2-containers.puml` | 2 — Contêineres | DOC-07 |
-| `c4-nivel3-frontend.puml` | 3 — Componentes do Front-End (arquitetura-alvo) | DOC-06 |
-| `c4-nivel3-backend.puml` | 3 — Componentes do Back-End (arquitetura-alvo) | DOC-08 |
+| `c4-nivel3-frontend.puml` | 3 — Componentes do Front-End | DOC-06 |
+| `c4-nivel3-backend.puml` | 3 — Componentes do Back-End | DOC-08 |
 | `c4-comum.puml` | Configuração comum (legenda em português, tags, notas), incluída por todos os níveis | — |
 
 Cada `.puml` tem ao lado o `.png` e o `.svg` gerados. Ao alterar a fonte, gere as imagens de novo e versione as três juntas.
+
+O nível 3 mostra os componentes como estão no código; a [matriz de rastreabilidade](../DOC-09-MATRIZ-RASTREABILIDADE.md) confere cada componente contra o pacote ou a pasta dele.
+
+## PDF para entrega (artefato 3)
+
+[`C4_SCEA.pdf`](C4_SCEA.pdf) reúne os níveis 1 a 3: capa e uma página por diagrama, com os diagramas em vetor (dá para ampliar sem perder nitidez). O nível 1 sai em A4 paisagem, o nível 2 em A4 retrato e os dois do nível 3 em A3 paisagem. O formulário aceita até 10 MB; o arquivo tem cerca de 1 MB.
+
+O PDF sai dos `.svg` desta pasta pelo script `scripts/c4_pdf.py`, que fica fora dos repositórios (com o Scrum Master) e usa o Chrome headless, as fontes de `docs/identidade-visual/fonts` e a DejaVu Sans dos diagramas. Ao alterar um diagrama, gere o `.svg` e depois o PDF de novo.
 
 ## Como gerar as imagens
 

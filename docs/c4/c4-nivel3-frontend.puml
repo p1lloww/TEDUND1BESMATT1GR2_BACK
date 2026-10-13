@@ -1,7 +1,7 @@
 @startuml c4-nivel3-frontend
 ' C4 nível 3 (Componentes) do Front-End Application do SCEA. Card DOC-06.
-' Mostra a arquitetura-alvo da SPA: o desenho completo dos componentes, e não o andamento da
-' implementação (o andamento fica no GitHub Project). Atualizar só quando o desenho mudar.
+' Mostra os componentes da SPA como estão no código (conferidos no DOC-09). Atualizar quando o
+' desenho mudar.
 ' Fontes: código do repositório TEDUND1BESMATT1GR2_FRONT (src/app), issues do FRONT (IDA-06, IDA-08,
 ' EST-07, EST-08, EST-10, ESP-07, ESP-08, SOL-13 a SOL-16, AUD-04), docs/DECISOES.md (D07, D23, D25, D37)
 ' e Documento de Requisitos v1.2 (RNF002, RNF018, RNF021, RNF022).
