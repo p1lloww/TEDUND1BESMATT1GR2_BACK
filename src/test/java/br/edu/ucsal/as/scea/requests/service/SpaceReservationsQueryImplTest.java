@@ -57,8 +57,8 @@ class SpaceReservationsQueryImplTest {
 
         assertThat(periods).extracting(ReservedPeriod::reservationId)
                 .containsExactly(todayMorning.getId(), todayAfternoon.getId(), later.getId());
-        assertThat(periods.get(2)).isEqualTo(new ReservedPeriod(later.getId(), TODAY.plusDays(3), LocalTime.of(7, 0),
-                LocalTime.of(9, 0), professor));
+        assertThat(periods.get(2)).isEqualTo(new ReservedPeriod(later.getId(), space, TODAY.plusDays(3),
+                LocalTime.of(7, 0), LocalTime.of(9, 0), professor));
     }
 
     @Test
@@ -79,6 +79,36 @@ class SpaceReservationsQueryImplTest {
         save(finished);
 
         assertThat(query.futureApprovedReservations(space)).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- reserved periods (ESP-06, RF038)
+
+    @Test
+    void reservedPeriodsReturnsTheApprovedOnesOfTheSpacesInTheRange() {
+        UUID room = UUID.randomUUID();
+        approved(space, TODAY.minusDays(1), LocalTime.of(7, 0));
+        Reservation first = approved(room, TODAY, LocalTime.of(7, 0));
+        Reservation second = approved(space, TODAY, LocalTime.of(9, 0));
+        Reservation lastDay = approved(space, TODAY.plusDays(2), LocalTime.of(7, 0));
+        approved(space, TODAY.plusDays(3), LocalTime.of(7, 0));
+        approved(UUID.randomUUID(), TODAY, LocalTime.of(7, 0));
+        save(pending(space, TODAY, LocalTime.of(13, 0)));
+
+        List<ReservedPeriod> periods = query.reservedPeriods(List.of(space, room), TODAY, TODAY.plusDays(2));
+
+        assertThat(periods).extracting(ReservedPeriod::reservationId)
+                .containsExactly(first.getId(), second.getId(), lastDay.getId());
+        assertThat(periods).extracting(ReservedPeriod::spaceId).containsExactly(room, space, space);
+    }
+
+    @Test
+    void reservedPeriodsWithoutTheLastDateHasNoLimit() {
+        Reservation far = approved(space, TODAY.plusDays(200), LocalTime.of(7, 0));
+        approved(space, TODAY.minusDays(1), LocalTime.of(7, 0));
+
+        assertThat(query.reservedPeriods(List.of(space), TODAY, null)).extracting(ReservedPeriod::reservationId)
+                .containsExactly(far.getId());
+        assertThat(query.reservedPeriods(List.of(), TODAY, null)).isEmpty();
     }
 
     private Reservation approved(UUID spaceId, LocalDate date, LocalTime start) {

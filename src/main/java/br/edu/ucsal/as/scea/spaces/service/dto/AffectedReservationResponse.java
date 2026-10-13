@@ -1,5 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.service.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
@@ -9,6 +11,10 @@ import java.util.UUID;
  *
  * @param requesterName name of the professor who asked for the reservation; null when not found
  */
-public record AffectedReservationResponse(UUID reservationId, LocalDate usageDate, LocalTime startTime,
-                                          LocalTime endTime, String requesterName) {
+public record AffectedReservationResponse(
+        UUID reservationId,
+        LocalDate usageDate,
+        @JsonFormat(pattern = "HH:mm") LocalTime startTime,
+        @JsonFormat(pattern = "HH:mm") LocalTime endTime,
+        String requesterName) {
 }

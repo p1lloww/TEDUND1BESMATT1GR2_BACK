@@ -1,5 +1,5 @@
 %% DOC-03 · Diagrama de Classes: Espaços e Auditoria (módulos spaces e audit, contrato em shared)
-%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D04, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29, D38
+%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D04, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29, D38, D39
 %% Nomes conforme o glossário (GUIA_DO_SISTEMA.md), as migrations spaces e audit (GES-05) e o código de shared.audit.
 %% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
 classDiagram
@@ -22,6 +22,10 @@ namespace spaces.controller {
     +create(Jwt token, CreateComputerTypeRequest request) ComputerTypeResponse
     +deactivate(Jwt token, UUID id) ComputerTypeResponse
   }
+  class SpaceCatalogController {
+    <<controller>>
+    +list(Jwt token, LocalDate from, LocalDate to) List~SpaceCatalogResponse~
+  }
   class InstalledSoftwareController {
     <<controller>>
     +list(UUID labId) List~InstalledSoftwareResponse~
@@ -39,7 +43,10 @@ namespace spaces.service {
     +deactivate(SpaceActor actor, UUID spaceId, String reason, boolean confirmed) DeactivationResponse
     +setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) ComputerLabResponse
     +computerLab(UUID spaceId) ComputerLabResponse
-    +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
+  }
+  class SpaceCatalogService {
+    <<service>>
+    +list(UUID accountId, LocalDate from, LocalDate to) List~SpaceCatalogResponse~
   }
   class InstalledSoftwareService {
     <<service>>
@@ -96,7 +103,7 @@ namespace spaces.api {
   class SpaceReservationsQuery {
     <<interface>>
     +futureApprovedReservations(UUID spaceId) List~ReservedPeriod~
-    +reservedPeriods(UUID spaceId, LocalDate date) List~ReservedPeriod~
+    +reservedPeriods(Collection~UUID~ spaceIds, LocalDate from, LocalDate to) List~ReservedPeriod~
   }
   class SpaceSummary {
     <<record>>
@@ -117,6 +124,7 @@ namespace spaces.api {
   class ReservedPeriod {
     <<record>>
     +UUID reservationId
+    +UUID spaceId
     +LocalDate usageDate
     +LocalTime startTime
     +LocalTime endTime
@@ -247,6 +255,12 @@ InstalledSoftwareService ..> InstalledSoftware : mantém o inventário (ESP-03)
 InstalledSoftwareService ..> SpaceActor : escopo do colaborador (RN015)
 InstalledSoftwareService ..> AuditEvent : publica
 SpaceService ..> SpaceReservationsQuery : reservas afetadas pela inativação (D10, D18, D38)
+SpaceCatalogController ..> SpaceCatalogService : chama
+SpaceCatalogService ..> Space : consulta os ativos (RF038)
+SpaceCatalogService ..> ComputerLab : recursos do laboratório
+SpaceCatalogService ..> InstalledSoftware : recursos do laboratório
+SpaceCatalogService ..> SpaceReservationsQuery : períodos reservados (D18, D39)
+SpaceCatalogService ..> AcademicApi : IES do usuário e do CA (RN030, D26)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama

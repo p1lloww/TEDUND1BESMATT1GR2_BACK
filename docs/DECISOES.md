@@ -376,10 +376,23 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF029, RNF004; D10, D18. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D39 — Consulta de espaços do usuário: intervalo dos períodos, solicitante oculto e conta sem docente
+- **Origem:** ESP-06, em 12/10/2026. O RF038 pede a consulta dos espaços ativos com recursos e "períodos já reservados", sem dizer de qual intervalo, se o usuário vê quem reservou nem o que responder à conta sem docente (RN030).
+- **Decisão (12/10/2026, Robson):**
+  - **Rota própria do perfil Usuário:** `GET /spaces/catalog`. `GET /spaces` continua do Colaborador, com outro formato.
+  - **Intervalo dos períodos reservados:** `from` e `to` opcionais. Sem `from`, vale hoje; sem `to`, não há limite. Para um dia só, `from = to`. Entram só as reservas **Aprovadas** (as Finalizadas já liberaram o período, D01).
+  - **Quem reservou não aparece:** cada período traz só data, hora inicial e hora final. O usuário precisa saber quando o espaço está ocupado, não por quem.
+  - **Conta sem docente ativo:** 422 com a mesma mensagem da consulta de disponibilidade (SOL-08), em vez de lista vazia, para o usuário saber o motivo.
+  - **Laboratório de informática:** `computerLab: true` quando o laboratório tem tipo de computador registrado; o `id` do espaço é o `computerLabId` da solicitação de software.
+- **O que não muda:** disponível ou indisponível para uma faixa de horário continua em `GET /reservations/availability` (SOL-08).
+- **Documento:** RF038, RN020, RN030; D01, D18, D26. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
 - **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
 - **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).
 - **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).
+- **12/10/2026 — D39 nova:** consulta de espaços do usuário em `GET /spaces/catalog`, com `from` e `to` opcionais para os períodos reservados, sem mostrar quem reservou e com 422 para conta sem docente (ESP-06).
 - **12/10/2026 — D38 nova:** inativação de espaço com `confirmed` no mesmo endpoint, confirmação sempre exigida, reserva futura = aprovada de hoje em diante, e reservas afetadas mantidas como aprovadas (ESP-05). Complementa a D10.
 - **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
 - **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.

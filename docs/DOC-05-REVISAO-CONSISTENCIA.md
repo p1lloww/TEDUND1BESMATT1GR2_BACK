@@ -137,7 +137,7 @@ O módulo de Auditoria consome esses eventos e mantém o registro das operaçõe
 | `ProfessorService.create` devolvendo `ProfessorResponse` em vez de `CreatedProfessorResponse` | DOC-05 × DOC-01 | Corrigido no DOC-05 |
 | A seta `ProfessorService → AccountsApi` não mencionava a inativação da conta (`deactivateAccount`, D15) | DOC-05 × DOC-02 | Corrigido no DOC-05 |
 | O DOC-02 chama o serviço de login de `AuthenticationService`; no código a classe é `AuthService` | DOC-02 × código | Registrado; o nome deve ser alinhado no DOC-02 ou no código |
-| `SpacesApi` e `SpaceReservationsQuery` ainda não existem no código; `AccountsApi` no código tem só `createForProfessor` e `findProfessorId` | DOC-03, DOC-04 × código | Esperado: os contratos entram com os cards que os usam. `SpacesApi` entrou no ESP-04 e `SpaceReservationsQuery` (só `futureApprovedReservations`) no ESP-05; `reservedPeriods` entra com o ESP-06 |
+| `SpacesApi` e `SpaceReservationsQuery` ainda não existem no código; `AccountsApi` no código tem só `createForProfessor` e `findProfessorId` | DOC-03, DOC-04 × código | Esperado: os contratos entram com os cards que os usam. `SpacesApi` entrou no ESP-04 e `SpaceReservationsQuery` (só `futureApprovedReservations`) no ESP-05; `reservedPeriods` entrou no ESP-06, em lote e por intervalo de datas |
 
 ## Resultado da revisão
 
