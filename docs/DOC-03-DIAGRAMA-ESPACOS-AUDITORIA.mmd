@@ -1,5 +1,5 @@
 %% DOC-03 · Diagrama de Classes: Espaços e Auditoria (módulos spaces e audit, contrato em shared)
-%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D04, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29
+%% RF021, RF022, RF025–RF029, RF036, RF038, RN007, RN008, RN011–RN015 · RNF016 · D01, D04, D07, D08, D10, D16, D18, D20, D21, D24, D28, D29, D38
 %% Nomes conforme o glossário (GUIA_DO_SISTEMA.md), as migrations spaces e audit (GES-05) e o código de shared.audit.
 %% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
 classDiagram
@@ -8,11 +8,11 @@ direction TB
 namespace spaces.controller {
   class SpaceController {
     <<controller>>
-    +listByCenter(UUID centerId) List~SpaceResponse~
+    +listByCenter(Jwt token, UUID centerId) List~SpaceResponse~
     +get(UUID id) SpaceResponse
     +create(Jwt token, CreateSpaceRequest request) SpaceResponse
     +update(Jwt token, UUID id, UpdateSpaceRequest request) SpaceResponse
-    +deactivate(Jwt token, UUID id, DeactivateSpaceRequest request) SpaceResponse
+    +deactivate(Jwt token, UUID id, DeactivateSpaceRequest request) DeactivationResponse
     +setComputerType(Jwt token, UUID id, SetComputerTypeRequest request) ComputerLabResponse
     +computerLab(UUID id) ComputerLabResponse
   }
@@ -35,8 +35,8 @@ namespace spaces.service {
     <<service>>
     +create(SpaceActor actor, CreateSpaceRequest request) SpaceResponse
     +update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) SpaceResponse
-    +reservationsAffectedByDeactivation(UUID spaceId) List~ReservedPeriod~
-    +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
+    +listByCenter(SpaceActor actor, UUID centerId) List~SpaceResponse~
+    +deactivate(SpaceActor actor, UUID spaceId, String reason, boolean confirmed) DeactivationResponse
     +setComputerType(SpaceActor actor, UUID spaceId, UUID computerTypeId) ComputerLabResponse
     +computerLab(UUID spaceId) ComputerLabResponse
     +listActive(SpaceFilter filter) List~SpaceAvailabilityResponse~
@@ -120,6 +120,7 @@ namespace spaces.api {
     +LocalDate usageDate
     +LocalTime startTime
     +LocalTime endTime
+    +UUID requesterProfessorId
   }
   class SpaceType {
     <<enumeration>>
@@ -150,6 +151,7 @@ namespace spaces.persistence {
     -String inactivationReason
     +create(UUID academicCenterId, String acronym, String name, SpaceType type, String description, int capacity, String location, LocalDate registeredAt)$ Space
     +update(String acronym, String name, String description, int capacity, String location) void
+    +checkCanDeactivate(String reason) String
     +deactivate(String reason) void
     +isActive() boolean
   }
@@ -244,7 +246,7 @@ ComputerTypeService ..> AuditEvent : publica
 InstalledSoftwareService ..> InstalledSoftware : mantém o inventário (ESP-03)
 InstalledSoftwareService ..> SpaceActor : escopo do colaborador (RN015)
 InstalledSoftwareService ..> AuditEvent : publica
-SpaceService ..> SpaceReservationsQuery : consulta reservas (D18)
+SpaceService ..> SpaceReservationsQuery : reservas afetadas pela inativação (D10, D18, D38)
 SpaceService ..> AcademicApi : valida CA ativo (RN008, RN013)
 SpaceService ..> SpaceActor : escopo do colaborador (RN015)
 SpaceController ..> SpaceService : chama

@@ -146,7 +146,7 @@ namespace spaces {
     <<service>>
     +create(SpaceActor actor, CreateSpaceRequest request) SpaceResponse
     +update(SpaceActor actor, UUID spaceId, UpdateSpaceRequest request) SpaceResponse
-    +deactivate(SpaceActor actor, UUID spaceId, String reason) SpaceResponse
+    +deactivate(SpaceActor actor, UUID spaceId, String reason, boolean confirmed) DeactivationResponse
   }
 
   class SpaceActorResolver {

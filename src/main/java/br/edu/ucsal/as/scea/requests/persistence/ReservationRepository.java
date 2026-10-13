@@ -42,6 +42,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     @Query(value = "select count(*) from (select pg_advisory_xact_lock(:key)) as locked", nativeQuery = true)
     long lockSpaceAndDate(long key);
 
+    /** Requests of the space with the status from a date on, e.g. the approved future ones (ESP-05, D10). */
+    List<Reservation> findBySpaceIdAndStatusAndUsageDateGreaterThanEqualOrderByUsageDateAscStartTimeAsc(
+            UUID spaceId, ReservationStatus status, LocalDate usageDate);
+
     /** Every request of the professor, of any status (RF042, SOL-04). */
     List<Reservation> findByRequesterProfessorId(UUID requesterProfessorId);
 }

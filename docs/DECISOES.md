@@ -61,6 +61,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 ## D10 — Inativação de espaço com reservas futuras aprovadas
 - **Origem:** o cenário não define o que acontece com reservas futuras já aprovadas quando um espaço é inativado (ex.: manutenção).
 - **Decisão:** o sistema alerta o colaborador sobre as reservas afetadas e exige confirmação antes da inativação.
+- **Complementada pela D38** (12/10/2026): formato da confirmação na API, o que é reserva futura e o destino das reservas afetadas.
 - **Documento:** RF029, RNF004; Seção 6, item 7.
 
 ## D11 — Ciclos de status das solicitações
@@ -363,10 +364,23 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RNF018 (o Angular Material é uma biblioteca Angular) e RNF001, RNF003 a RNF005 (layout e padrões de interface). Documento de Requisitos sem mudança de texto. O livro da identidade fica em `docs/identidade-visual/` (PDF, com o HTML e o CSS de origem).
 - **Situação:** fechada.
 
+## D38 — Inativação de espaço: confirmação no mesmo endpoint e reservas mantidas (complementa a D10)
+- **Origem:** ESP-05, em 12/10/2026. A D10 manda alertar o colaborador sobre as reservas afetadas e exigir confirmação, mas não diz como a API recebe a confirmação, o que conta como reserva "futura" nem o que acontece com as reservas depois.
+- **Decisão (12/10/2026, Robson):**
+  - **Confirmação no mesmo endpoint.** `PATCH /spaces/{id}/deactivate` recebe `reason` e `confirmed`. Sem `confirmed: true`, nada é alterado e a resposta (200) traz `deactivated: false` e as reservas afetadas; com `confirmed: true`, o espaço é inativado e a resposta traz `deactivated: true` e a mesma lista. A prévia não é um erro: o motivo, o CA do colaborador (RN015) e o status do espaço são conferidos nos dois casos.
+  - **Confirmação sempre exigida**, mesmo sem reserva afetada (RNF004).
+  - **Reserva "futura"** é a reserva **Aprovada** com data de uso de hoje em diante, contando o dia de hoje inteiro. Finalizadas, pendentes, reprovadas e canceladas ficam de fora.
+  - **As reservas afetadas continuam Aprovadas.** A inativação não cancela nem altera solicitações (mesma linha da D28, sem cascata); o colaborador é quem avisa os solicitantes. Novas solicitações e aprovações no espaço inativo já são recusadas (RN018).
+- **Opção descartada:** responder 409 com a lista no corpo do erro. O corpo de erro do `PADRAO_API.md` não tem lugar para a lista, e pedir a prévia não é uma falha.
+- **Custo aceito:** uma reserva aprovada entre a prévia e a confirmação não aparece na prévia; aparece na lista da resposta confirmada. Não há trava entre a inativação e a aprovação.
+- **Documento:** RF029, RNF004; D10, D18. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
 - **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
 - **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).
 - **12/10/2026 — D36 nova:** concorrência na aprovação de reserva com trava da solicitação (também em editar e cancelar) e trava consultiva por espaço e data; constraint de exclusão descartada (SOL-05).
+- **12/10/2026 — D38 nova:** inativação de espaço com `confirmed` no mesmo endpoint, confirmação sempre exigida, reserva futura = aprovada de hoje em diante, e reservas afetadas mantidas como aprovadas (ESP-05). Complementa a D10.
 - **12/10/2026 — D35 nova:** na edição da reserva, a RN017 compara a data de uso com o dia da edição, não com a data da solicitação original (SOL-03).
 - **11/10/2026 — D32 ajustada:** sprints abolidas, inclusive como janelas de registro; o campo Sprint do Project deixa de ser atualizado. Segue o fluxo contínuo com meta de cerca de 9 cards por dia.
 - **11/10/2026 — D34 nova:** "esqueci minha senha" com um pedido por conta a cada minuto e envio do e-mail fora da requisição; convite e reenvio pelo administrador seguem síncronos (IDA-10).
