@@ -1,19 +1,24 @@
 package br.edu.ucsal.as.scea.spaces.service;
 
 import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ConflictException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
+import br.edu.ucsal.as.scea.spaces.api.ReservedPeriod;
+import br.edu.ucsal.as.scea.spaces.api.SpaceReservationsQuery;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerLab;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerType;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerTypeRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
+import br.edu.ucsal.as.scea.spaces.service.dto.AffectedReservationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.DeactivationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,10 +35,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Use cases of the academic space (ESP-01, DOC-03).
+ * Use cases of the academic space (ESP-01, ESP-05, DOC-03).
  *
  * <p>Requirements: RF025, RF026, RF028, RF029, RN007, RN008, RN011 to RN013, RN015. Decisions: D01, D04,
- * D07, D24, D28, D29. The rules that depend only on the space are in {@link Space} (D24); here stay the
+ * D07, D10, D18, D24, D28, D29, D38. The rules that depend only on the space are in {@link Space} (D24); here stay the
  * ones that need other records (active CA through the public API of Academic Structure, unique
  * acronym in the CA, scope of the collaborator), the transaction and the {@link AuditEvent} of
  * every change (RF021).
@@ -50,15 +55,18 @@ public class SpaceService {
     private final Clock clock;
     private final ComputerLabRepository computerLabs;
     private final ComputerTypeRepository computerTypes;
+    private final SpaceReservationsQuery reservations;
 
     public SpaceService(SpaceRepository spaces, AcademicApi academic, ApplicationEventPublisher events, Clock clock,
-                        ComputerLabRepository computerLabs, ComputerTypeRepository computerTypes) {
+                        ComputerLabRepository computerLabs, ComputerTypeRepository computerTypes,
+                        SpaceReservationsQuery reservations) {
         this.spaces = spaces;
         this.academic = academic;
         this.events = events;
         this.clock = clock;
         this.computerLabs = computerLabs;
         this.computerTypes = computerTypes;
+        this.reservations = reservations;
     }
 
     // ---------------------------------------------------------------- queries
@@ -68,9 +76,16 @@ public class SpaceService {
         return response(findSpace(spaceId));
     }
 
-    /** Spaces of a CA ordered by acronym. */
+    /**
+     * Spaces of a CA ordered by acronym. Without the CA, the ones of the CA of the collaborator, who
+     * has no other way to know it (ESP-05).
+     */
     @Transactional(readOnly = true)
-    public List<SpaceResponse> listByCenter(UUID centerId) {
+    public List<SpaceResponse> listByCenter(SpaceActor actor, UUID centerId) {
+        return listByCenter(centerId != null ? centerId : ownCenter(actor));
+    }
+
+    private List<SpaceResponse> listByCenter(UUID centerId) {
         return spaces.findByAcademicCenterIdOrderByAcronymAsc(centerId).stream()
                 .map(SpaceService::response)
                 .toList();
@@ -81,11 +96,13 @@ public class SpaceService {
     /** Registers an ACTIVE space in the collaborator's own CA, which must be active (RF025, RN008, RN012, RN015). */
     @Transactional
     public SpaceResponse create(SpaceActor actor, CreateSpaceRequest request) {
-        requireOwnCenter(actor, request.academicCenterId());
-        if (!academic.isCenterActive(request.academicCenterId())) {
+        // The CA is optional in the body: the front of the collaborator does not know it (ESP-05).
+        UUID centerId = request.academicCenterId() != null ? request.academicCenterId() : ownCenter(actor);
+        requireOwnCenter(actor, centerId);
+        if (!academic.isCenterActive(centerId)) {
             throw new BusinessRuleException("academicCenterId", "O centro acadêmico não existe ou está inativo.");
         }
-        Space space = Space.create(request.academicCenterId(), request.acronym(), request.name(), request.type(),
+        Space space = Space.create(centerId, request.acronym(), request.name(), request.type(),
                 request.description(), request.capacity(), request.location(), LocalDate.now(clock));
         checkAcronymIsFree(space.getAcademicCenterId(), space.getAcronym(), null);
 
@@ -110,19 +127,43 @@ public class SpaceService {
     }
 
     /**
-     * Deactivates a space of the collaborator's own CA, with the reason (RF029, RN007, RN015).
-     * The alert of approved future reservations (D10) comes with ESP-05.
+     * Deactivates a space of the collaborator's own CA, with the reason (RF029, RN007, RN015), only
+     * after the explicit confirmation (D10, RNF004).
+     *
+     * <p>Without the confirmation nothing changes: the answer lists the approved reservations from
+     * today on, read from Requests through the port of Spaces (D18), so the collaborator sees what is
+     * affected before confirming. With it the space is deactivated; the reservations stay approved
+     * (D38) and come in the answer again, read in the same transaction.
      */
     @Transactional
-    public SpaceResponse deactivate(SpaceActor actor, UUID spaceId, String reason) {
+    public DeactivationResponse deactivate(SpaceActor actor, UUID spaceId, String reason, boolean confirmed) {
         Space space = findSpace(spaceId);
         requireOwnCenter(actor, space.getAcademicCenterId());
+        space.checkCanDeactivate(reason);
 
+        List<AffectedReservationResponse> affected = affectedReservations(spaceId);
+        if (!confirmed) {
+            return new DeactivationResponse(false, response(space), affected);
+        }
         Map<String, String> before = values(space);
         space.deactivate(reason);
         spaces.saveAndFlush(space);
         publish(actor, OperationType.DEACTIVATE, spaceId, before, values(space));
-        return response(space);
+        return new DeactivationResponse(true, response(space), affected);
+    }
+
+    /** The affected reservations with the name of who asked for them, from Academic Structure. */
+    private List<AffectedReservationResponse> affectedReservations(UUID spaceId) {
+        List<ReservedPeriod> periods = reservations.futureApprovedReservations(spaceId);
+        Map<UUID, ProfessorSummary> requesters = academic.findProfessors(
+                periods.stream().map(ReservedPeriod::requesterProfessorId).distinct().toList());
+        return periods.stream()
+                .map(period -> {
+                    ProfessorSummary requester = requesters.get(period.requesterProfessorId());
+                    return new AffectedReservationResponse(period.reservationId(), period.usageDate(),
+                            period.startTime(), period.endTime(), requester == null ? null : requester.fullName());
+                })
+                .toList();
     }
 
     // ---------------------------------------------------------------- computer lab (RF026, D04)
@@ -172,6 +213,15 @@ public class SpaceService {
     private Space findSpace(UUID spaceId) {
         return spaces.findById(spaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Espaço não encontrado."));
+    }
+
+    /** The CA of the collaborator, refused when the account has none (RN015). */
+    private static UUID ownCenter(SpaceActor actor) {
+        if (actor == null || actor.centerId() == null) {
+            throw new BusinessRuleException("academicCenterId",
+                    "O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
+        }
+        return actor.centerId();
     }
 
     /** RN015: the collaborator keeps only the spaces of the CA they are linked to. */

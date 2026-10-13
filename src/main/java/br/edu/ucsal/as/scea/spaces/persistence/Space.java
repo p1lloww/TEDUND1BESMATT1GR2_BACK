@@ -107,11 +107,21 @@ public class Space {
 
     /** Logical deactivation with the reason that prevents its use (RF029, RN007, D07). */
     public void deactivate(String reason) {
+        this.inactivationReason = checkCanDeactivate(reason);
+        this.status = SpaceStatus.INACTIVE;
+    }
+
+    /**
+     * Checks, without changing anything, that the space can be deactivated with the reason: the
+     * request that still waits for the confirmation (ESP-05, D10) is refused for the same causes.
+     *
+     * @return the reason as it would be stored
+     */
+    public String checkCanDeactivate(String reason) {
         if (!isActive()) {
             throw new BusinessRuleException("O espaço já está inativo.");
         }
-        this.inactivationReason = required(reason, "reason", "Informe o motivo da inativação.", 300);
-        this.status = SpaceStatus.INACTIVE;
+        return required(reason, "reason", "Informe o motivo da inativação.", 300);
     }
 
     public boolean isActive() {

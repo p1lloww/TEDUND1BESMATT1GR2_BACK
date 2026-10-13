@@ -1,6 +1,7 @@
 package br.edu.ucsal.as.scea.spaces.service;
 
 import br.edu.ucsal.as.scea.academic.api.AcademicApi;
+import br.edu.ucsal.as.scea.academic.api.ProfessorSummary;
 import br.edu.ucsal.as.scea.shared.audit.AuditEvent;
 import br.edu.ucsal.as.scea.shared.audit.OperationType;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
@@ -13,9 +14,12 @@ import br.edu.ucsal.as.scea.spaces.persistence.ComputerTypeRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceStatus;
+import br.edu.ucsal.as.scea.spaces.api.ReservedPeriod;
+import br.edu.ucsal.as.scea.spaces.api.SpaceReservationsQuery;
 import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import br.edu.ucsal.as.scea.spaces.service.dto.ComputerLabResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.CreateSpaceRequest;
+import br.edu.ucsal.as.scea.spaces.service.dto.DeactivationResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.SpaceResponse;
 import br.edu.ucsal.as.scea.spaces.service.dto.UpdateSpaceRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +35,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,6 +71,8 @@ class SpaceServiceTest {
     private ComputerLabRepository computerLabs;
     @Mock
     private ComputerTypeRepository computerTypes;
+    @Mock
+    private SpaceReservationsQuery reservations;
 
     private SpaceService service;
 
@@ -74,7 +83,7 @@ class SpaceServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
-        service = new SpaceService(spaces, academic, events, clock, computerLabs, computerTypes);
+        service = new SpaceService(spaces, academic, events, clock, computerLabs, computerTypes, reservations);
         when(spaces.saveAndFlush(any())).thenAnswer(call -> withId(call.getArgument(0)));
         when(computerLabs.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(academic.isCenterActive(CENTER)).thenReturn(true);
@@ -178,13 +187,15 @@ class SpaceServiceTest {
     // ---------------------------------------------------------------- deactivate (RF029)
 
     @Test
-    void deactivateStoresTheReasonAndPublishesDeactivate() {
+    void confirmedDeactivationStoresTheReasonAndPublishesDeactivate() {
         Space lab = existingSpace("LAB-01");
 
-        SpaceResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção");
+        DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", true);
 
-        assertThat(response.status()).isEqualTo(SpaceStatus.INACTIVE);
-        assertThat(response.inactivationReason()).isEqualTo("Manutenção");
+        assertThat(response.deactivated()).isTrue();
+        assertThat(response.affectedReservations()).isEmpty();
+        assertThat(response.space().status()).isEqualTo(SpaceStatus.INACTIVE);
+        assertThat(response.space().inactivationReason()).isEqualTo("Manutenção");
         AuditEvent event = capturedEvent();
         assertThat(event.operationType()).isEqualTo(OperationType.DEACTIVATE);
         assertThat(event.oldValues()).containsEntry("status", "ACTIVE").doesNotContainKey("inactivationReason");
@@ -192,10 +203,75 @@ class SpaceServiceTest {
     }
 
     @Test
-    void deactivateWithoutReasonIsRefused() {
+    void withoutConfirmationReturnsTheAffectedReservationsAndChangesNothing() {
+        // D10, RNF004: the alert comes first; the port of Spaces is answered by Requests (D18).
+        Space lab = existingSpace("LAB-01");
+        UUID professor = UUID.randomUUID();
+        ReservedPeriod period = affectedReservation(lab, professor, "Ana Souza");
+
+        DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", false);
+
+        assertThat(response.deactivated()).isFalse();
+        assertThat(response.space().status()).isEqualTo(SpaceStatus.ACTIVE);
+        assertThat(response.affectedReservations()).singleElement().satisfies(affected -> {
+            assertThat(affected.reservationId()).isEqualTo(period.reservationId());
+            assertThat(affected.usageDate()).isEqualTo(TODAY.plusDays(2));
+            assertThat(affected.startTime()).isEqualTo(LocalTime.of(7, 0));
+            assertThat(affected.endTime()).isEqualTo(LocalTime.of(9, 30));
+            assertThat(affected.requesterName()).isEqualTo("Ana Souza");
+        });
+        assertThat(lab.isActive()).isTrue();
+        verify(spaces, never()).saveAndFlush(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void withoutConfirmationAndWithoutReservationsStillDoesNotDeactivate() {
+        // D38: the confirmation is always required, even with nothing affected.
         Space lab = existingSpace("LAB-01");
 
-        assertThatThrownBy(() -> service.deactivate(collaborator, lab.getId(), " "))
+        DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", false);
+
+        assertThat(response.deactivated()).isFalse();
+        assertThat(response.affectedReservations()).isEmpty();
+        assertThat(lab.isActive()).isTrue();
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void confirmedDeactivationWithAffectedReservationsDeactivatesAndListsThem() {
+        // D38: the reservations stay approved; Spaces only reads them.
+        Space lab = existingSpace("LAB-01");
+        ReservedPeriod period = affectedReservation(lab, UUID.randomUUID(), "Ana Souza");
+
+        DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", true);
+
+        assertThat(response.deactivated()).isTrue();
+        assertThat(lab.isActive()).isFalse();
+        assertThat(response.affectedReservations()).singleElement()
+                .satisfies(affected -> assertThat(affected.reservationId()).isEqualTo(period.reservationId()));
+    }
+
+    @Test
+    void affectedReservationOfUnknownRequesterComesWithoutTheName() {
+        Space lab = existingSpace("LAB-01");
+        when(reservations.futureApprovedReservations(lab.getId())).thenReturn(List.of(new ReservedPeriod(
+                UUID.randomUUID(), TODAY, LocalTime.of(7, 0), LocalTime.of(9, 30), UUID.randomUUID())));
+
+        DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", false);
+
+        assertThat(response.affectedReservations()).singleElement()
+                .satisfies(affected -> assertThat(affected.requesterName()).isNull());
+    }
+
+    @Test
+    void deactivateWithoutReasonIsRefusedWithOrWithoutConfirmation() {
+        Space lab = existingSpace("LAB-01");
+
+        assertThatThrownBy(() -> service.deactivate(collaborator, lab.getId(), " ", true))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Informe o motivo da inativação.");
+        assertThatThrownBy(() -> service.deactivate(collaborator, lab.getId(), " ", false))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Informe o motivo da inativação.");
         assertThat(lab.isActive()).isTrue();
@@ -203,13 +279,60 @@ class SpaceServiceTest {
     }
 
     @Test
+    void inactiveSpaceIsRefusedEvenWithoutConfirmation() {
+        Space lab = existingSpace("LAB-01");
+        lab.deactivate("Manutenção");
+
+        assertThatThrownBy(() -> service.deactivate(collaborator, lab.getId(), "Outro motivo", false))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O espaço já está inativo.");
+    }
+
+    @Test
     void collaboratorCannotDeactivateSpaceOfAnotherCenter() {
-        // RN015
+        // RN015: not even the list of affected reservations is shown.
         Space lab = existingSpace("LAB-01");
 
-        assertThatThrownBy(() -> service.deactivate(otherCenterCollaborator, lab.getId(), "Manutenção"))
+        assertThatThrownBy(() -> service.deactivate(otherCenterCollaborator, lab.getId(), "Manutenção", true))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.deactivate(otherCenterCollaborator, lab.getId(), "Manutenção", false))
                 .isInstanceOf(BusinessRuleException.class);
         assertThat(lab.isActive()).isTrue();
+        verify(reservations, never()).futureApprovedReservations(any());
+    }
+
+    // ---------------------------------------------------------------- without informing the CA (ESP-05)
+
+    @Test
+    void createWithoutTheCenterUsesTheCenterOfTheCollaborator() {
+        SpaceResponse response = service.create(collaborator, createRequest(null, "LAB-01"));
+
+        assertThat(response.academicCenterId()).isEqualTo(CENTER);
+    }
+
+    @Test
+    void accountWithoutCenterCannotCreateOrListWithoutTheCenter() {
+        // RN015: e.g. the initial administrator, who has no professor (D15).
+        SpaceActor noCenter = new SpaceActor(UUID.randomUUID(), null);
+
+        assertThatThrownBy(() -> service.create(noCenter, createRequest(null, "LAB-01")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("O colaborador só mantém espaços do centro acadêmico ao qual está vinculado.");
+        assertThatThrownBy(() -> service.listByCenter(noCenter, null))
+                .isInstanceOf(BusinessRuleException.class);
+        verify(spaces, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void listWithoutTheCenterReturnsTheSpacesOfTheCollaboratorCenter() {
+        Space lab = existingSpace("LAB-01");
+        UUID other = UUID.randomUUID();
+        when(spaces.findByAcademicCenterIdOrderByAcronymAsc(CENTER)).thenReturn(List.of(lab));
+
+        assertThat(service.listByCenter(collaborator, null)).extracting(SpaceResponse::acronym)
+                .containsExactly("LAB-01");
+        assertThat(service.listByCenter(collaborator, other)).isEmpty();
+        verify(spaces).findByAcademicCenterIdOrderByAcronymAsc(other);
     }
 
     // ---------------------------------------------------------------- computer lab (ESP-02, RF026, D04)
@@ -327,6 +450,16 @@ class SpaceServiceTest {
 
     private static CreateSpaceRequest createRequest(UUID centerId, String acronym) {
         return new CreateSpaceRequest(centerId, acronym, "Laboratório 1", SpaceType.LABORATORY, null, 30, "Bloco A");
+    }
+
+    /** An approved reservation two days from now, asked by the professor with the given name. */
+    private ReservedPeriod affectedReservation(Space space, UUID professor, String professorName) {
+        ReservedPeriod period = new ReservedPeriod(UUID.randomUUID(), TODAY.plusDays(2), LocalTime.of(7, 0),
+                LocalTime.of(9, 30), professor);
+        when(reservations.futureApprovedReservations(space.getId())).thenReturn(List.of(period));
+        when(academic.findProfessors(List.of(professor))).thenReturn(Map.of(professor,
+                new ProfessorSummary(professor, professorName, CENTER, "Centro de Exatas", UUID.randomUUID())));
+        return period;
     }
 
     private static UpdateSpaceRequest updateRequest(String acronym) {
