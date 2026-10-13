@@ -219,7 +219,10 @@ class ReservationOverlapIntegrationTest {
             for (UUID request : requests) {
                 Callable<Outcome> approval = () -> {
                     ready.countDown();
-                    go.await(10, TimeUnit.SECONDS);
+                    if (!go.await(10, TimeUnit.SECONDS)) {
+                        // Without the signal the thread would start alone and the test would not be simultaneous.
+                        throw new IllegalStateException("The approvals were not released together");
+                    }
                     try {
                         service.approve(REVIEWER_ACCOUNT, request);
                         return new Outcome(null);
