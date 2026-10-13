@@ -6,42 +6,55 @@ classDiagram
 direction TB
 
 namespace identity.service {
-  class AuthenticationService {
+  class AuthService {
     <<service>>
     +login(LoginRequest request) LoginResponse
-    +logout(String token) void
+    +logout(UUID accountId) void
   }
-  class JwtService {
+  class TokenService {
     <<service>>
-    +issue(UserAccount account) String
-    +validate(String token) Authentication
+    +issue(AccountPrincipal principal) IssuedToken
+  }
+  class TokenVersionValidator {
+    <<component>>
+    +validate(Jwt jwt) OAuth2TokenValidatorResult
   }
   class AccountUserDetailsService {
     <<service>>
     +loadUserByUsername(String login) UserDetails
   }
-  class RoleService {
+  class AccountRolesService {
     <<service>>
-    +grant(UUID accountId, Role role) void
-    +revoke(UUID accountId, Role role) void
+    +get(UUID accountId) AccountResponse
+    +grant(UUID administratorId, UUID accountId, Role role) AccountResponse
+    +revoke(UUID administratorId, UUID accountId, Role role) AccountResponse
   }
-  class PasswordSetupService {
+  class PasswordTokenService {
     <<service>>
+    +issue(UserAccount account, PasswordTokenPurpose purpose) PasswordLinkDelivery
     +definePassword(DefinePasswordRequest request) void
-    +requestReset(ForgotPasswordRequest request) void
-    +resendInvitation(UUID accountId) void
-    +sendResetLink(UUID accountId) void
+  }
+  class PasswordResetService {
+    <<service>>
+    +forgotPassword(ForgotPasswordRequest request) void
+    +sendLink(UUID accountId, UUID administratorId) PasswordLinkResponse
   }
   class PasswordLinkMailer {
-    <<service>>
-    +onLinkIssued(PasswordLinkIssued event) void
+    <<component>>
+    +on(PasswordLinkRequested request) void
+    +onOwnerRequest(PasswordLinkRequested request) void
   }
-  class PasswordLinkIssued {
+  class PasswordLinkRequested {
     <<record>>
     +UUID accountId
     +String email
-    +TokenPurpose purpose
+    +PasswordTokenPurpose purpose
     +String token
+    +boolean requestedByOwner
+    +PasswordLinkDelivery delivery
+  }
+  class PasswordLinkDelivery {
+    +wasSent() boolean
   }
   class AccountsApiImpl {
     <<service>>
@@ -107,15 +120,16 @@ namespace identity.persistence {
   class PasswordToken {
     <<entity>>
     -UUID id
-    -TokenPurpose purpose
+    -UUID accountId
+    -PasswordTokenPurpose purpose
     -String tokenHash
     -Instant expiresAt
     -Instant usedAt
     -Instant revokedAt
     -Instant createdAt
-    +issue(UserAccount account, TokenPurpose purpose, String tokenHash, Instant now)$ PasswordToken
-    +isUsable(Instant now) boolean
-    +markUsed(Instant now) void
+    +PasswordToken(UUID accountId, PasswordTokenPurpose purpose, String tokenHash, Instant now)
+    +isPending(Instant now) boolean
+    +use(Instant now) void
     +revoke(Instant now) void
   }
   class Role {
@@ -129,7 +143,7 @@ namespace identity.persistence {
     ACTIVE
     INACTIVE
   }
-  class TokenPurpose {
+  class PasswordTokenPurpose {
     <<enumeration>>
     INVITE
     RESET
@@ -154,41 +168,48 @@ namespace org.springframework.security {
 %% Role é enum (lista fixa), por isso não há tabela de perfil.
 UserAccount "0..*" --> "1..*" Role : roles
 
-%% Associação: o token aponta para a conta e é buscado pelo hash, com repositório próprio.
-PasswordToken "0..*" --> "1" UserAccount : account
+%% O token guarda o id da conta (accountId) e é buscado pelo hash, com repositório próprio.
+PasswordToken "0..*" ..> "1" UserAccount : accountId UUID
+PasswordToken --> PasswordTokenPurpose : purpose
 
 %% Realizações (implementam um contrato).
 AccountsApiImpl ..|> AccountsApi
 AccountUserDetailsService ..|> UserDetailsService
+PasswordLinkDelivery ..|> LinkDelivery
 
 %% Dependências dos services.
 AccountsApi ..> CreateAccountCommand : recebe
 AccountsApi ..> CreatedAccount : devolve
 CreatedAccount ..> LinkDelivery : resultado do e-mail do convite
 AccountsApiImpl ..> UserAccount : cria, atualiza o login e inativa
-AccountsApiImpl ..> PasswordToken : gera o convite
-AuthenticationService ..> AccountUserDetailsService : carrega a conta
-AuthenticationService ..> JwtService : emite o token
+AccountsApiImpl ..> PasswordTokenService : gera o convite
+AuthService ..> AccountUserDetailsService : carrega a conta (AuthenticationManager)
+AuthService ..> TokenService : emite o token
+TokenVersionValidator ..> UserAccount : confere a versão do token e a conta a cada requisição
 AccountUserDetailsService ..> UserAccount : lê pelo login
-RoleService ..> UserAccount : grant e revoke
-PasswordSetupService ..> PasswordToken : gera, confere e revoga
-PasswordSetupService ..> UserAccount : define a senha
-PasswordSetupService ..> PasswordLinkIssued : publica
-AccountsApiImpl ..> PasswordLinkIssued : publica
-PasswordLinkMailer ..> PasswordLinkIssued : escuta
+AccountRolesService ..> UserAccount : grant e revoke
+PasswordTokenService ..> PasswordToken : gera, confere e revoga
+PasswordTokenService ..> UserAccount : define a senha
+PasswordTokenService ..> PasswordLinkRequested : publica
+PasswordResetService ..> PasswordTokenService : pede o link
+PasswordLinkMailer ..> PasswordLinkRequested : escuta
+PasswordLinkRequested ..> PasswordLinkDelivery : resultado do envio
 InitialAdminSeeder ..> UserAccount : cria o admin inicial
 
 %% Auditoria (RF021, DOC-03): os services publicam, sem depender do módulo audit (D16).
-AuthenticationService ..> AuditEvent : publica
-RoleService ..> AuditEvent : publica
-PasswordSetupService ..> AuditEvent : publica
+AuthService ..> AuditEvent : publica
+AccountRolesService ..> AuditEvent : publica
+PasswordTokenService ..> AuditEvent : publica
+PasswordResetService ..> AuditEvent : publica
+PasswordLinkMailer ..> AuditEvent : publica
 
 note for UserAccount "Conta de acesso, não a pessoa: liga-se ao docente só pelo id,<br>sem FK (D16); professorId vazio no admin inicial (D15).<br>RN027: login = e-mail do docente, único sem diferenciar maiúsculas.<br>RF048 e D25: nasce sem senha; canAuthenticate = ativa e com senha (RN028).<br>grant e revoke: docente sempre mantém USER (D04); conta sem docente<br>só recebe ADMIN; a conta nunca fica sem perfil"
-note for PasswordToken "RN026: token aleatório de uso único; no banco só o hash SHA-256.<br>Validade: INVITE 48 h, RESET 1 h. isUsable = não expirado,<br>não usado e não revogado. Um token novo revoga os pendentes<br>da mesma conta (no service, pois envolve outros registros)"
-note for RoleService "RF019 e D15: Colaborador atribuído à mão pelo administrador.<br>Não deixa sem nenhum administrador ativo<br>(depende de outras contas, por isso fica no service)"
-note for PasswordSetupService "RF049: o administrador reenvia o convite ou manda<br>link de redefinição, sem ver a senha.<br>RF050: esqueci minha senha com resposta sempre igual.<br>RN029: docente inativo não recebe link"
+note for PasswordToken "RN026: token aleatório de uso único; no banco só o hash SHA-256.<br>Validade: INVITE 48 h, RESET 1 h. isPending = não expirado,<br>não usado e não revogado. Um token novo revoga os pendentes<br>da mesma conta (no service, pois envolve outros registros)"
+note for AccountRolesService "RF019 e D15: Colaborador atribuído à mão pelo administrador.<br>Não deixa sem nenhum administrador ativo<br>(depende de outras contas, por isso fica no service)"
+note for PasswordResetService "RF049 (sendLink): o administrador reenvia o convite ou manda<br>link de redefinição, sem ver a senha.<br>RF050 (forgotPassword): esqueci minha senha com resposta sempre igual.<br>RN029: docente inativo não recebe link"
+note for PasswordTokenService "RF048: define a senha pelo link (8 a 72 caracteres, D31).<br>issue revoga os links pendentes da conta (RN026)"
 note for PasswordLinkMailer "@TransactionalEventListener(AFTER_COMMIT): o e-mail só sai<br>depois do commit e a falha no envio não desfaz o cadastro (RN029).<br>O token em texto só existe na memória, até o e-mail"
-note for AuthenticationService "RF001 e RNF008: credenciais em banco, senha conferida com BCrypt<br>(RNF009). Conta sem senha, inativa ou inexistente recebe a mesma<br>mensagem genérica. RF003: logout e expiração do JWT (IDA-04)"
+note for AuthService "RF001 e RNF008: credenciais em banco, senha conferida com BCrypt<br>(RNF009). Conta sem senha, inativa ou inexistente recebe a mesma<br>mensagem genérica. RF003: logout e expiração do JWT (IDA-04)"
 note for AccountsApi "Chamada pelo ProfessorService (DOC-01) na mesma transação<br>do cadastro do docente (D15). Nenhuma senha cruza a API (D25)"
 note for InitialAdminSeeder "D15: cria o admin inicial na subida se não houver nenhum,<br>com e-mail e senha das variáveis de ambiente (IDA-01)"
 note for LinkDelivery "RN029, IDA-11: o e-mail sai depois do commit;<br>quem chamou lê wasSent() só com a transação encerrada"

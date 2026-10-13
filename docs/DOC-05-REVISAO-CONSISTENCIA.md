@@ -81,7 +81,7 @@ A revisão do módulo de Identidade e Acesso confirmou que:
 
 - contas, perfis (`Role`) e autenticação permanecem no módulo `identity`;
 - os demais módulos consultam identidades por meio de `AccountsApi`;
-- as operações de autenticação ficam em `AuthenticationService`;
+- as operações de autenticação ficam em `AuthService`;
 - eventos relevantes de autenticação podem ser publicados como `AuditEvent`;
 - nenhum módulo externo acessa diretamente as entidades internas de Identidade.
 
@@ -101,7 +101,7 @@ A revisão dos módulos de Espaços e Auditoria confirmou que:
 
 A revisão do módulo de Solicitações confirmou que:
 
-- `Request` é a base das solicitações;
+- não há classe-mãe das solicitações: `Reservation` e `SoftwareRequest` são entidades independentes (D03);
 - `Reservation` representa solicitações de reserva;
 - `SoftwareRequest` representa solicitações de instalação de software;
 - os ciclos de situação permanecem representados nos tipos correspondentes;
@@ -136,7 +136,8 @@ O módulo de Auditoria consome esses eventos e mantém o registro das operaçõe
 | `SpaceService.create`, `update` e `deactivate` sem o parâmetro `SpaceActor` | DOC-05 × DOC-03 e código | Corrigido no DOC-05 |
 | `ProfessorService.create` devolvendo `ProfessorResponse` em vez de `CreatedProfessorResponse` | DOC-05 × DOC-01 | Corrigido no DOC-05 |
 | A seta `ProfessorService → AccountsApi` não mencionava a inativação da conta (`deactivateAccount`, D15) | DOC-05 × DOC-02 | Corrigido no DOC-05 |
-| O DOC-02 chama o serviço de login de `AuthenticationService`; no código a classe é `AuthService` | DOC-02 × código | Registrado; o nome deve ser alinhado no DOC-02 ou no código |
+| O DOC-02 chama o serviço de login de `AuthenticationService`; no código a classe é `AuthService` | DOC-02 × código | Corrigido no DOC-02 e no DOC-05 em 13/10/2026 (DOC-09) |
+| Outras divergências de nome entre os diagramas e o código (`Request` abstrata, `AuditLogService`, `JwtService`, `RoleService`, `PasswordSetupService`) | DOC-02 a DOC-05 × código | Corrigidas em 13/10/2026; a lista completa está no [DOC-09](DOC-09-MATRIZ-RASTREABILIDADE.md) |
 | `SpacesApi` e `SpaceReservationsQuery` ainda não existem no código; `AccountsApi` no código tem só `createForProfessor` e `findProfessorId` | DOC-03, DOC-04 × código | Esperado: os contratos entram com os cards que os usam. `SpacesApi` entrou no ESP-04 e `SpaceReservationsQuery` (só `futureApprovedReservations`) no ESP-05; `reservedPeriods` entrou no ESP-06, em lote e por intervalo de datas |
 
 ## Resultado da revisão

@@ -46,45 +46,49 @@ namespace requests.service {
 }
 
 namespace requests.persistence {
-  class Request {
-    <<abstract>>
+  class Reservation {
+    <<entity>>
     -UUID id
+    -UUID spaceId
     -UUID requesterProfessorId
     -UUID requesterCenterId
     -LocalDate requestDate
-    -String justification
-    -UUID reviewedByProfessorId
-    -Instant reviewedAt
-    +isAuthor(UUID professorId) boolean
-    +isPending()* boolean
-  }
-  class Reservation {
-    <<entity>>
-    -UUID spaceId
     -LocalDate usageDate
     -LocalTime startTime
     -LocalTime endTime
     -ReservationStatus status
+    -String justification
+    -UUID reviewedByProfessorId
+    -Instant reviewedAt
     -Instant releasedAt
-    +reschedule(UUID spaceId, LocalDate usageDate, LocalTime startTime, LocalTime endTime) void
-    +approve(UUID reviewerId) void
-    +reject(UUID reviewerId, String justification) void
-    +cancel(UUID requesterId) void
-    +confirmRelease(UUID requesterId) void
+    +create(UUID spaceId, UUID requesterProfessorId, UUID requesterCenterId, LocalDate requestDate, LocalDate usageDate, LocalTime startTime, LocalTime endTime)$ Reservation
+    +reschedule(UUID authorProfessorId, UUID spaceId, LocalDate usageDate, LocalTime startTime, LocalTime endTime) void
+    +approve(UUID reviewerProfessorId, Instant now) void
+    +reject(UUID reviewerProfessorId, String justification, Instant now) void
+    +cancel(UUID authorProfessorId) void
+    +confirmRelease(UUID authorProfessorId, Instant now) void
     +overlaps(LocalDate date, LocalTime start, LocalTime end) boolean
-    +isPending() boolean
+    +isAuthor(UUID professorId) boolean
   }
   class SoftwareRequest {
     <<entity>>
+    -UUID id
     -UUID computerLabId
+    -UUID requesterProfessorId
+    -UUID requesterCenterId
+    -LocalDate requestDate
     -SoftwareRequestStatus status
+    -String justification
+    -UUID reviewedByProfessorId
+    -Instant reviewedAt
     -Instant installedAt
-    +update(UUID requesterId, UUID computerLabId, List~SoftwareRequestItem~ items) void
-    +approve(UUID reviewerId) void
-    +reject(UUID reviewerId, String justification) void
-    +cancel(UUID requesterId) void
-    +install() void
-    +isPending() boolean
+    +create(UUID computerLabId, UUID requesterProfessorId, UUID requesterCenterId, LocalDate requestDate, List~SoftwareRequestItem~ items)$ SoftwareRequest
+    +update(UUID authorProfessorId, UUID computerLabId, List~SoftwareRequestItem~ items) void
+    +approve(UUID reviewerProfessorId, Instant now) void
+    +reject(UUID reviewerProfessorId, String justification, Instant now) void
+    +cancel(UUID authorProfessorId) void
+    +install(Instant now) void
+    +isAuthor(UUID professorId) boolean
   }
   class SoftwareRequestItem {
     <<entity>>
@@ -143,15 +147,15 @@ namespace academic.api {
   }
 }
 
-%% Herança e composição
-Request <|-- Reservation
-Request <|-- SoftwareRequest
+%% Composição. Reserva e solicitação de software são entidades independentes (D03), sem classe-mãe:
+%% cada uma tem a sua tabela e repete os campos do solicitante e da análise.
 SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
 
 %% Dependências dos services
 ReservationService ..> Reservation : mantém
 SoftwareRequestService ..> SoftwareRequest : mantém
-RequestReportService ..> Request : lê
+RequestReportService ..> Reservation : lê
+RequestReportService ..> SoftwareRequest : lê
 RequestReportService ..> AcademicApi : docente da conta (RF042)
 RequestReportService ..> SpacesApi : dados dos espaços (RF037, RF047)
 RequestReportPdf ..> RequestReportService : exporta o mesmo relatório em PDF (RNF006)
@@ -166,4 +170,4 @@ note for SoftwareRequest "D11: PENDING → APPROVED, REJECTED ou CANCELED;<br>AP
 note for ReservationService "approve (RN019, RNF025): trava as reservas aprovadas<br>do espaço na data e só aprova sem sobreposição.<br>listPending e a análise ficam restritas ao CA<br>do colaborador (RN015). availability (RF038): livre se nenhuma<br>reserva aprovada se sobrepõe (D01, D02)"
 note for SoftwareRequestService "install (RF036): inclui os softwares<br>no laboratório pela SpacesApi"
 note for RequestReportService "RF037 (colaborador) e RF047 (usuário), filtrados<br>pela data da solicitação (D40); RF042 (minhas solicitações)"
-note for Request "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"
+note for ReservationService "requesterProfessorId e requesterCenterId são<br>preenchidos a partir do docente da conta<br>autenticada (RF039). reviewedBy é o colaborador"
