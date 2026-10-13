@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 13/10/2026 (Documento de Requisitos v1.2 conferido e exportado em PDF, DOC-11)
+Última atualização: 13/10/2026 (Modelo C4 exportado em PDF e formato dos artefatos 2 e 3 conferido, DOC-10)
 
 ---
 
@@ -410,6 +410,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada.
 
 ## Histórico de mudanças
+- **13/10/2026 — Modelo C4 exportado em PDF e formato dos artefatos 2 e 3 conferido (DOC-10):** `docs/c4/C4_SCEA.pdf` reúne os níveis 1 a 3 em 5 páginas (capa e uma página por diagrama, em vetor), com cerca de 1 MB (limite: 10 MB). O artefato 2 são os 5 PNG dos Diagramas de Classes (DOC-01 a DOC-05), dentro do limite de 10 arquivos. O nível 3 deixou de ser chamado de "arquitetura-alvo": depois do DOC-09 ele descreve o código. Nenhuma decisão nova.
 - **13/10/2026 — Documento de Requisitos v1.2 conferido e exportado em PDF (DOC-11):** relido contra as decisões D01 a D41, sem mudança no texto dos requisitos; os 109 IDs (50 RF, 29 RNF e 30 RN) existem no documento, e todo ID citado nos cards e neste arquivo existe nele. Ajustes só de forma no `.md` (título e um resto da extração do .docx). Itens 3.1, 10.1 e 12.1 do cenário conferidos.
 - **13/10/2026 — D41 nova:** relatórios do administrador identificam quem emitiu pelo e-mail de login (e pelo nome, se for docente), trazem ativos e inativos sem filtro e só os vínculos vigentes; emissão não entra na auditoria (EST-09).
 - **13/10/2026 — D40 nova:** nos relatórios do colaborador e do usuário, o período compara com a data da solicitação; o do colaborador inclui Aprovadas, Reprovadas, Finalizadas e Instaladas (SOL-12).
