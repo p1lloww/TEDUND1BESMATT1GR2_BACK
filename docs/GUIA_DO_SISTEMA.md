@@ -195,7 +195,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | regra de acesso por perfil (IDA-03) | `AccessProfiles` (`@PreAuthorize`) |
 | conta do docente vista pelo admin: login, ativa, perfis, senha já definida (EST-11) | `AccountResponse` (`passwordDefined`); id da conta no docente: `ProfessorResponse.accountId` |
 | ~~troca de senha obrigatória (`deveTrocarSenha`, D15)~~ (removida pela D25) | ~~`mustChangePassword`~~ |
-| token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `TokenPurpose`: `INVITE` / `RESET` |
+| token de definição/redefinição de senha, finalidade convite / redefinição (D25) | `PasswordToken`, `PasswordTokenPurpose`: `INVITE` / `RESET` |
 | Espaço acadêmico, laboratório de informática | `Space`, `ComputerLab` |
 | API pública de Espaços, resumo do espaço, período reservado | `SpacesApi`, `SpaceSummary`, `ReservedPeriod` |
 | novo software a instalar (enviado por Solicitações, RF036) | `NewInstalledSoftware` |
@@ -212,7 +212,7 @@ O código é escrito em inglês; os requisitos, a documentação e as mensagens 
 | data de uso, hora inicial, hora final, data da solicitação | `usageDate`, `startTime`, `endTime`, `requestDate` |
 | consulta de reservas do espaço (`ReservasDoEspacoConsulta`, D18) | `SpaceReservationsQuery` |
 | Pendente / Aprovada / Reprovada / Cancelada / Finalizada / Instalada (D11) | `PENDING` / `APPROVED` / `REJECTED` / `CANCELED` / `FINISHED` / `INSTALLED` |
-| solicitação (base comum), item da solicitação de software | `Request`, `SoftwareRequestItem` |
+| item da solicitação de software | `SoftwareRequestItem` |
 | ativo / inativo | `ACTIVE` / `INACTIVE` |
 | justificativa | `justification` |
 | log de auditoria, evento de auditoria, tipo de operação | `AuditLog`, `AuditEvent`, `OperationType` |

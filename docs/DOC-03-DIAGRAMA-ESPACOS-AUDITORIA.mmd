@@ -220,10 +220,14 @@ namespace shared.audit {
 }
 
 namespace audit.service {
-  class AuditLogService {
+  class AuditLogRecorder {
+    <<component>>
+    +on(AuditEvent event) void
+  }
+  class AuditLogQueryService {
     <<service>>
-    +record(AuditEvent event) void
-    +search(AuditLogFilter filter) List~AuditLogResponse~
+    +search(LocalDate from, LocalDate to, UUID accountId, OperationType operation, String entityType, int page, int size) PageResponse~AuditLogResponse~
+    +entityTypes() List~String~
   }
 }
 
@@ -280,8 +284,9 @@ SpaceReservationsQuery ..> ReservedPeriod : devolve
 
 %% Auditoria
 SpaceService ..> AuditEvent : publica
-AuditLogService ..> AuditEvent : escuta
-AuditLogService ..> AuditLog : grava e consulta
+AuditLogRecorder ..> AuditEvent : escuta
+AuditLogRecorder ..> AuditLog : grava
+AuditLogQueryService ..> AuditLog : consulta
 
 note for Space "RN012: nasce ACTIVE (disponível). A disponibilidade por<br>data e horário é calculada em Solicitações (D01).<br>RF029: inativar exige motivo; D10: o service alerta<br>sobre reservas futuras antes de inativar.<br>RN013 e D29: CA e tipo fixos após o cadastro"
 note for CenterSpacesQuery "D28: definida em Estrutura Acadêmica e implementada<br>em Espaços. Assim a dependência vai só de<br>spaces para academic (sem ciclo)"

@@ -3,7 +3,7 @@
 ' Mostra a arquitetura-alvo da SPA: o desenho completo dos componentes, e não o andamento da
 ' implementação (o andamento fica no GitHub Project). Atualizar só quando o desenho mudar.
 ' Fontes: código do repositório TEDUND1BESMATT1GR2_FRONT (src/app), issues do FRONT (IDA-06, IDA-08,
-' EST-07, EST-08, EST-10, ESP-07, ESP-08, SOL-13 a SOL-16, AUD-04), docs/DECISOES.md (D07, D23, D25)
+' EST-07, EST-08, EST-10, ESP-07, ESP-08, SOL-13 a SOL-16, AUD-04), docs/DECISOES.md (D07, D23, D25, D37)
 ' e Documento de Requisitos v1.2 (RNF002, RNF018, RNF021, RNF022).
 ' Em PlantUML, ** marca negrito: em /api/** o asterisco é escapado com ~.
 !include <C4/C4_Component>
@@ -34,9 +34,10 @@ Container_Boundary(spa, "Front-End Application (Angular, SPA)") {
     Component(interceptor, "Interceptor do token", "Angular HttpInterceptor", "Anexa o JWT a cada chamada; 401 leva ao login com aviso de sessão expirada.")
     Component(api, "Api", "Angular, core/services/api.service.ts", "Serviço HTTP-base: get, post, put e patch sobre a URL /api (environment.apiUrl). Não há delete: inativar é PATCH (D07).")
     Component(apiError, "Modelo e leitura de erros da API", "shared/models/api-error.ts", "Formato ApiError e as funções getFieldErrors e getGeneralErrors, para mostrar cada mensagem junto ao campo.")
-    Component(formField, "FormField", "Angular, shared/components/form-field", "Campo de formulário com rótulo, obrigatoriedade, orientação e erros em português (aria-describedby, aria-invalid).")
+    Component(formField, "Campos de formulário", "Angular Material, shared/directives/field-errors.directive.ts e shared/forms/field-messages.ts", "Campo do Angular Material (D37) com rótulo, obrigatoriedade e orientação; a diretiva FieldErrors mostra junto ao campo os erros da tela e os que vêm do Back-End, em português.")
     Component(confirm, "ConfirmationDialog", "Angular, shared/components/confirmation-dialog", "Caixa de confirmação para ações de impacto: inativar, cancelar, alterar.")
-    Component(formatadores, "Formatação pt-BR", "shared/pipes e shared/directives", "DatePtBrPipe (dd/MM/yyyy), TimePtBrPipe (HH:mm) e diretiva PhoneMask (envia só 10 ou 11 dígitos).")
+    Component(formatadores, "Formatação pt-BR", "shared/pipes e shared/directives", "DatePtBrPipe (dd/MM/yyyy), TimePtBrPipe (HH:mm), PhonePtBrPipe e diretiva PhoneMask (envia só 10 ou 11 dígitos).")
+    Component(tema, "Tema e identidade visual", "Angular Material, core/theme e core/material", "Tema claro e escuro da identidade visual do SCEA (D37), calendário e paginação do Material em português.")
   }
 }
 
@@ -46,6 +47,7 @@ Container_Ext(back, "Back-End Application", "Java 21, Spring Boot", "API REST co
 Rel(usuario, shell, "Usa", "navegador, HTTPS")
 Rel(shell, rotas, "Navega por")
 Rel(shell, sessao, "Lê os perfis para montar o menu")
+Rel(shell, tema, "Aplica o tema claro ou escuro")
 Rel(rotas, guards, "Protege as rotas com")
 Rel(guards, sessao, "Consulta os perfis")
 Rel(rotas, fIdentity, "Carrega sob demanda")
@@ -76,9 +78,9 @@ end note
 
 note bottom of fAudit
   <b>Recursos compartilhados</b>
-  As telas das features usam FormField,
-  ConfirmationDialog, ApiError e os
-  formatadores pt-BR, para manter o
+  As telas das features usam os campos de
+  formulário, o ConfirmationDialog, o ApiError
+  e os formatadores pt-BR, para manter o
   mesmo padrão em todo o sistema.
 end note
 

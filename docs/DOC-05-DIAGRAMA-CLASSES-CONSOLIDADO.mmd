@@ -33,7 +33,7 @@ namespace identity {
     <<service>>
   }
 
-  class AuthenticationService {
+  class AuthService {
     <<service>>
   }
 
@@ -182,36 +182,36 @@ namespace spaces {
 }
 
 namespace requests {
-  class Request {
-    <<abstract>>
+  class Reservation {
+    <<entity>>
     -UUID id
+    -UUID spaceId
     -UUID requesterProfessorId
     -UUID requesterCenterId
     -UUID reviewedByProfessorId
-  }
-
-  class Reservation {
-    <<entity>>
-    -UUID spaceId
     -LocalDate usageDate
     -LocalTime startTime
     -LocalTime endTime
     -ReservationStatus status
-    +approve(UUID reviewerId) void
-    +reject(UUID reviewerId, String justification) void
-    +cancel(UUID requesterId) void
-    +confirmRelease(UUID requesterId) void
+    +approve(UUID reviewerProfessorId, Instant now) void
+    +reject(UUID reviewerProfessorId, String justification, Instant now) void
+    +cancel(UUID authorProfessorId) void
+    +confirmRelease(UUID authorProfessorId, Instant now) void
     +overlaps(LocalDate date, LocalTime start, LocalTime end) boolean
   }
 
   class SoftwareRequest {
     <<entity>>
+    -UUID id
     -UUID computerLabId
+    -UUID requesterProfessorId
+    -UUID requesterCenterId
+    -UUID reviewedByProfessorId
     -SoftwareRequestStatus status
-    +approve(UUID reviewerId) void
-    +reject(UUID reviewerId, String justification) void
-    +cancel(UUID requesterId) void
-    +install() void
+    +approve(UUID reviewerProfessorId, Instant now) void
+    +reject(UUID reviewerProfessorId, String justification, Instant now) void
+    +cancel(UUID authorProfessorId) void
+    +install(Instant now) void
   }
 
   class SoftwareRequestItem {
@@ -262,9 +262,9 @@ namespace audit {
     -UUID entityId
   }
 
-  class AuditLogService {
-    <<service>>
-    +record(AuditEvent event) void
+  class AuditLogRecorder {
+    <<component>>
+    +on(AuditEvent event) void
   }
 }
 
@@ -272,9 +272,7 @@ namespace audit {
 AcademicCenter "0..*" --> "1" Institution : institution
 Professor "0..*" --> "1" AcademicCenter : center
 ComputerLab "0..1" --> "1" Space : space (mesmo id, ESP-02)
-Request <|-- Reservation
-Request <|-- SoftwareRequest
-AuditLogService ..> AuditLog : grava
+AuditLogRecorder ..> AuditLog : grava
 Professor "1" *-- "0..*" ProfessorStatusHistory : statusHistory
 SoftwareRequest "1" *-- "1..*" SoftwareRequestItem : items
 SoftwareRequestItem ..> LicenseType : usa tipo público de spaces
@@ -303,26 +301,27 @@ SpaceCatalogService ..> AcademicApi : IES do usuário e do CA (RN030)
 %% Referências por UUID entre entidades de módulos diferentes
 UserAccount ..> Professor : professorId UUID, sem FK
 Space ..> AcademicCenter : academicCenterId UUID, sem FK
-Request ..> Professor : requesterProfessorId UUID
-Request ..> AcademicCenter : requesterCenterId UUID
-Request ..> Professor : reviewedByProfessorId UUID
+Reservation ..> Professor : requesterProfessorId e reviewedByProfessorId UUID
+Reservation ..> AcademicCenter : requesterCenterId UUID
+SoftwareRequest ..> Professor : requesterProfessorId e reviewedByProfessorId UUID
+SoftwareRequest ..> AcademicCenter : requesterCenterId UUID
 Reservation ..> Space : spaceId UUID, sem FK
 SoftwareRequest ..> ComputerLab : computerLabId UUID, sem FK
 AuditLog ..> UserAccount : actorAccountId UUID, sem FK
 
 %% Auditoria desacoplada por evento compartilhado
-AuthenticationService ..> AuditEvent : publica
+AuthService ..> AuditEvent : publica
 ProfessorService ..> AuditEvent : publica
 SpaceService ..> AuditEvent : publica
 ReservationService ..> AuditEvent : publica
 SoftwareRequestService ..> AuditEvent : publica
-AuditLogService ..> AuditEvent : escuta
+AuditLogRecorder ..> AuditEvent : escuta
 
 note for AccountsApi "Contrato público do módulo identity.<br>Os demais módulos conhecem apenas UUIDs e DTOs."
 note for AcademicApi "Contrato público do módulo academic.<br>Expõe consultas sem compartilhar entidades."
 note for CenterSpacesQuery "Definida por academic e implementada por spaces (D28).<br>Evita dependência cíclica entre os módulos."
 note for SpaceReservationsQuery "Definida por spaces e implementada por requests (D18).<br>Evita dependência cíclica entre os módulos."
 note for AuditEvent "Contrato em shared.audit.<br>Os módulos publicam eventos sem depender de audit."
-note for Request "Os vínculos externos são armazenados por UUID.<br>Não existem associações JPA entre módulos (D16)."
+note for SoftwareRequest "Reserva e solicitação de software são entidades<br>independentes (D03). Os vínculos externos são armazenados<br>por UUID: não há associações JPA entre módulos (D16)."
 note for Professor "Associações JPA só dentro do módulo academic<br>(Professor→AcademicCenter→Institution), como no DOC-01."
 note for Reservation "Transições de status na entidade (D24).<br>Conflito de horário (RN019) fica no ReservationService."
