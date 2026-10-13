@@ -8,6 +8,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,4 +32,13 @@ public interface SoftwareRequestRepository extends JpaRepository<SoftwareRequest
     Page<SoftwareRequest> findByStatusAndComputerLabIdIn(SoftwareRequestStatus status,
                                                          List<UUID> computerLabIds,
                                                          Pageable pageable);
+
+    /** Requests of one user in the report period (RF047). */
+    List<SoftwareRequest> findByRequesterProfessorIdAndRequestDateBetweenOrderByRequestDateAscIdAsc(
+            UUID requesterProfessorId, LocalDate from, LocalDate to);
+
+    /** Reviewed requests for laboratories managed by the collaborator (RF037, RN015). */
+    List<SoftwareRequest> findByComputerLabIdInAndStatusInAndRequestDateBetweenOrderByRequestDateAscIdAsc(
+            Collection<UUID> computerLabIds, Collection<SoftwareRequestStatus> statuses,
+            LocalDate from, LocalDate to);
 }

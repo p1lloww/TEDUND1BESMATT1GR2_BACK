@@ -3,6 +3,7 @@ package br.edu.ucsal.as.scea.spaces.service;
 import br.edu.ucsal.as.scea.shared.exception.BusinessRuleException;
 import br.edu.ucsal.as.scea.shared.exception.ResourceNotFoundException;
 import br.edu.ucsal.as.scea.spaces.api.NewInstalledSoftware;
+import br.edu.ucsal.as.scea.spaces.api.SpaceReportData;
 import br.edu.ucsal.as.scea.spaces.api.SpaceSummary;
 import br.edu.ucsal.as.scea.spaces.api.SpacesApi;
 import br.edu.ucsal.as.scea.spaces.persistence.ComputerLabRepository;
@@ -10,6 +11,8 @@ import br.edu.ucsal.as.scea.spaces.persistence.Space;
 import br.edu.ucsal.as.scea.spaces.persistence.SpaceRepository;
 import br.edu.ucsal.as.scea.spaces.service.dto.InstalledSoftwareRequest;
 import java.util.List;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,33 @@ class SpacesApiImpl implements SpacesApi {
     @Transactional(readOnly = true)
     public List<UUID> findSpaceIdsOfCenter(UUID centerId) {
         return spaces.findIdsByAcademicCenterId(centerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SpaceReportData> reportSpacesOfCenter(UUID centerId) {
+        return spaces.findByAcademicCenterIdOrderByAcronymAsc(centerId).stream()
+                .map(SpacesApiImpl::reportData)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SpaceReportData> reportSpaces(Collection<UUID> spaceIds) {
+        if (spaceIds == null || spaceIds.isEmpty()) {
+            return List.of();
+        }
+        return spaces.findAllById(spaceIds).stream()
+                .sorted(Comparator.comparing(Space::getAcronym))
+                .map(SpacesApiImpl::reportData)
+                .toList();
+    }
+
+    private static SpaceReportData reportData(Space space) {
+        return new SpaceReportData(space.getId(), space.getAcademicCenterId(), space.getAcronym(),
+                space.getName(), space.getType(), space.getDescription(), space.getCapacity(),
+                space.getLocation(), space.getRegisteredAt(), space.getStatus().name(),
+                space.isActive() ? "Ativo" : "Inativo", space.getInactivationReason());
     }
 
     /**
