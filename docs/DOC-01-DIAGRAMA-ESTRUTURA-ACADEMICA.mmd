@@ -1,5 +1,5 @@
 %% DOC-01 · Diagrama de Classes: Estrutura Acadêmica e Docente (módulo academic)
-%% RF004–RF020, RF023, RF024, RN001–RN010, RN030 · D04, D15, D16, D19, D20, D21, D24, D26, D27, D28, D30
+%% RF004–RF020, RF023, RF024, RN001–RN010, RN030 · D04, D15, D16, D19, D20, D21, D24, D26, D27, D28, D30, D41
 %% Nomes conforme o glossário (GUIA_DO_SISTEMA.md) e as tabelas da migration academic (GES-05).
 %% D24: a entidade tem métodos que usam só os próprios dados; o que depende de outros registros ou módulos fica no service.
 classDiagram
@@ -42,8 +42,13 @@ namespace academic.service {
   }
   class AcademicReportService {
     <<service>>
-    +academicStructureReport() AcademicStructureReport
-    +professorsReport() ProfessorsReport
+    +academicStructureReport(UUID adminAccountId) AcademicStructureReport
+    +professorsReport(UUID adminAccountId) ProfessorsReport
+  }
+  class AcademicReportPdf {
+    <<component>>
+    +render(AcademicStructureReport report) byte[]
+    +render(ProfessorsReport report) byte[]
   }
   class AcademicApiImpl {
     <<service>>
@@ -225,6 +230,8 @@ ProfessorService ..> Professor : mantém
 ProfessorService ..> AccountsApi : cria a conta, atualiza o login e bloqueia a conta (D15)
 AcademicCenterService ..> CenterSpacesQuery : recusa inativar CA com espaço ativo (D28)
 AcademicReportService ..> Institution : lê
+AcademicReportService ..> AccountsApi : e-mail e docente da conta que emite (RN010, D41)
+AcademicReportPdf ..> AcademicReportService : exporta o mesmo relatório em PDF (RNF006)
 AcademicApiImpl ..|> AcademicApi
 AcademicApiImpl ..> AccountsApi : docente da conta, para achar o CA (RN015) e o solicitante (RF039)
 AcademicApiImpl ..> ProfessorSummary : devolve
@@ -232,7 +239,7 @@ AcademicApiImpl ..> ProfessorSummary : devolve
 note for Rector "RN001 e RN002: no máximo um vigente<br>(endedAt vazio); os anteriores ficam no histórico"
 note for CenterCoordinator "RN004 e D19: opcional no cadastro, definido<br>depois que o docente existe; no máximo um vigente"
 note for Professor "RN027: e-mail único (sem diferenciar maiúsculas),<br>que é o login da conta (D15).<br>RN009: inativar exige motivo e grava o histórico"
-note for AcademicReportService "RF023 e RF024: o relatório traz o administrador<br>e a data e hora de emissão (RN010)"
+note for AcademicReportService "RF023 e RF024: o relatório traz o administrador<br>e a data e hora de emissão (RN010).<br>D41: ativos e inativos, só os vínculos vigentes"
 note for CenterSpacesQuery "D28: definida em Estrutura e implementada<br>em Espaços (ver DOC-03), como a D18.<br>Assim academic não depende de spaces"
 note for AcademicCenterService "D28: inativar o CA é recusado (422) enquanto<br>houver docente, curso ou espaço ativo"
 note for InstitutionService "Todos os services publicam AuditEvent (shared)<br>nas inclusões, alterações e inativações (RF021, DOC-03)"

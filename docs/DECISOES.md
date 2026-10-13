@@ -397,7 +397,20 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF037, RF047, RNF006; D06, D08, D11, D16. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D41 — Relatórios do administrador: identificação de quem emite e conteúdo
+- **Origem:** EST-09, em 13/10/2026. A RN010 pede "a identificação do administrador responsável", mas o administrador inicial não é docente e não tem nome cadastrado (D15); o token traz só o id da conta. O RF023 e o RF024 pedem relatórios "completos", sem dizer se os registros inativos e o histórico de cargos entram.
+- **Decisão (13/10/2026, Robson):**
+  - **Quem emitiu:** o **e-mail de login** da conta, que toda conta tem, e o **nome do docente** quando o administrador também é docente. A data e hora de emissão vêm do relógio da aplicação; no PDF aparecem no fuso da instituição.
+  - **Sem filtro, com inativos:** os dois relatórios trazem todos os registros, ativos e inativos, com o status de cada um. Não há filtro por período, IES ou status.
+  - **Só os vínculos vigentes:** reitor, pró-reitores e coordenadores atuais. O histórico de quem já ocupou cada cargo, o motivo da inativação do docente e os perfis de acesso ficam de fora; o RF024 pede só o vínculo do docente com o CA.
+  - **Emitir relatório não entra na auditoria:** a D08 lista autenticação, inclusão, alteração, inativação, aprovação e reprovação.
+  - **Rotas:** `GET /academic-reports/structure` e `/professors`, com os equivalentes `.pdf`, no módulo Estrutura Acadêmica (D16), só para o Administrador.
+- **Consequência no código:** `AccountsApi.findLoginEmail`, para Estrutura Acadêmica saber o e-mail da conta sem acessar os internos de Identidade; o desenho do PDF, antes dentro de Solicitações (SOL-12), passou para `shared.pdf.PdfTextWriter`.
+- **Documento:** RF023, RF024, RN010, RNF006; D08, D15, D16. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **13/10/2026 — D41 nova:** relatórios do administrador identificam quem emitiu pelo e-mail de login (e pelo nome, se for docente), trazem ativos e inativos sem filtro e só os vínculos vigentes; emissão não entra na auditoria (EST-09).
 - **13/10/2026 — D40 nova:** nos relatórios do colaborador e do usuário, o período compara com a data da solicitação; o do colaborador inclui Aprovadas, Reprovadas, Finalizadas e Instaladas (SOL-12).
 - **12/10/2026 — D37 nova:** identidade visual do SCEA e Angular Material 22 no front, com tema claro e escuro; PrimeNG 22 descartado pela exigência de chave de licença.
 - **12/10/2026 — D36 detalhada:** a leitura com trava vale também para a solicitação de software, a partir do SOL-09 (PR #124).

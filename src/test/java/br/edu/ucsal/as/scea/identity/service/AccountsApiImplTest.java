@@ -188,6 +188,25 @@ class AccountsApiImplTest {
         assertThat(api.findProfessorId(unknown)).isEmpty();
     }
 
+    // ---------------------------------------------------------------- findLoginEmail (EST-09, RN010)
+
+    @Test
+    void findLoginEmailReturnsTheLoginOfTheAccountEvenWithoutProfessor() {
+        UUID accountId = UUID.randomUUID();
+        when(accounts.findById(accountId)).thenReturn(Optional.of(
+                UserAccount.initialAdmin("admin@ucsal.br", "hash", NOW)));
+
+        assertThat(api.findLoginEmail(accountId)).contains("admin@ucsal.br");
+    }
+
+    @Test
+    void unknownAccountHasNoLoginEmail() {
+        UUID unknown = UUID.randomUUID();
+        when(accounts.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThat(api.findLoginEmail(unknown)).isEmpty();
+    }
+
     // ---------------------------------------------------------------- findAccountIds (EST-11)
 
     @Test
