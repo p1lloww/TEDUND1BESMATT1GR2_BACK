@@ -1,9 +1,12 @@
 package br.edu.ucsal.as.scea.requests.service;
 
+import br.edu.ucsal.as.scea.requests.service.dto.MyRequestResponse.RequestType;
 import br.edu.ucsal.as.scea.requests.service.dto.RequestReportResponse;
 import br.edu.ucsal.as.scea.requests.service.dto.RequestReportResponse.ReportRequest;
 import br.edu.ucsal.as.scea.requests.service.dto.RequestReportResponse.ReportSoftwareItem;
 import br.edu.ucsal.as.scea.requests.service.dto.RequestReportResponse.ReportSpace;
+import br.edu.ucsal.as.scea.spaces.api.LicenseType;
+import br.edu.ucsal.as.scea.spaces.api.SpaceType;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -24,6 +27,8 @@ import java.util.List;
 public class RequestReportPdf {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** Shown in place of a name that could not be found, instead of the text "null". */
+    private static final String MISSING = "-";
 
     public byte[] render(RequestReportResponse report) {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -38,7 +43,7 @@ public class RequestReportPdf {
                 writer.gap();
                 writer.line("Espaços acadêmicos", 12, true);
                 for (ReportSpace space : report.spaces()) {
-                    writer.line(space.acronym() + " - " + space.name() + " | " + space.type()
+                    writer.line(space.acronym() + " - " + space.name() + " | " + label(space.type())
                             + " | capacidade " + space.capacity() + " | " + space.statusLabel(), 9, true);
                     writer.line("Localização: " + space.location() + optional(" | Descrição: ", space.description()),
                             9, false);
@@ -53,10 +58,10 @@ public class RequestReportPdf {
                 writer.line("Nenhuma solicitação no período.", 9, false);
             }
             for (ReportRequest request : report.requests()) {
-                writer.line(request.type() + " | " + DATE.format(request.requestDate()) + " | "
-                        + request.spaceAcronym() + " - " + request.spaceName() + " | "
+                writer.line(label(request.type()) + " | " + DATE.format(request.requestDate()) + " | "
+                        + present(request.spaceAcronym()) + " - " + present(request.spaceName()) + " | "
                         + request.statusLabel(), 9, true);
-                writer.line("Solicitante: " + request.requesterName()
+                writer.line("Solicitante: " + present(request.requesterName())
                         + optional(" | Revisor: ", request.reviewerName()), 9, false);
                 if (request.usageDate() != null) {
                     writer.line("Uso: " + DATE.format(request.usageDate()) + " " + request.startTime()
@@ -66,7 +71,7 @@ public class RequestReportPdf {
                     writer.line("Justificativa: " + request.justification(), 9, false);
                 }
                 for (ReportSoftwareItem item : request.softwareItems()) {
-                    writer.line("Software: " + item.softwareName() + " | " + item.licenseType()
+                    writer.line("Software: " + item.softwareName() + " | " + label(item.licenseType())
                             + " | " + item.downloadUrl(), 9, false);
                     writer.line("Objetivo: " + item.purpose(), 9, false);
                 }
@@ -81,6 +86,33 @@ public class RequestReportPdf {
 
     private static String optional(String prefix, String value) {
         return value == null || value.isBlank() ? "" : prefix + value;
+    }
+
+    private static String present(String value) {
+        return value == null || value.isBlank() ? MISSING : value;
+    }
+
+    /** Names shown to the user are in Portuguese (RNF003); the enum constants are English (D20). */
+    private static String label(RequestType type) {
+        return switch (type) {
+            case RESERVATION -> "Reserva de espaço";
+            case SOFTWARE -> "Instalação de software";
+        };
+    }
+
+    private static String label(SpaceType type) {
+        return switch (type) {
+            case LABORATORY -> "Laboratório";
+            case ROOM -> "Sala";
+            case AUDITORIUM -> "Auditório";
+        };
+    }
+
+    private static String label(LicenseType type) {
+        return switch (type) {
+            case PROPRIETARY -> "Proprietário";
+            case FREE -> "Software Livre";
+        };
     }
 
     private static final class Writer implements AutoCloseable {
@@ -137,12 +169,21 @@ public class RequestReportPdf {
             content.close();
         }
 
+        /**
+         * Text the font can draw. Control characters become a space: the API keeps tabs and line
+         * breaks in free text (TextSanitizer), and Helvetica has no glyph for them, so one tab in a
+         * justification would fail the whole report. Other characters outside the encoding become "?".
+         */
         private static String safe(String text) {
             if (text == null) {
                 return "";
             }
             StringBuilder result = new StringBuilder();
-            text.replace('\n', ' ').replace('\r', ' ').codePoints().forEach(codePoint -> {
+            text.codePoints().forEach(codePoint -> {
+                if (Character.isISOControl(codePoint)) {
+                    result.append(' ');
+                    return;
+                }
                 String character = new String(Character.toChars(codePoint));
                 result.append(WIN_1252.newEncoder().canEncode(character) ? character : "?");
             });
