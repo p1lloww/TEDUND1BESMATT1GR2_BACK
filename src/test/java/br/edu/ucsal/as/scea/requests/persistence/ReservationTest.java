@@ -160,6 +160,45 @@ class ReservationTest {
         assertThrows(BusinessRuleException.class, () -> reservation.cancel(AUTHOR));
     }
 
+    // ---------------------------------------------------------------- release (SOL-07, RF043, RN023)
+
+    @Test
+    void authorConfirmsTheReleaseOfAnApprovedReservation() {
+        Reservation reservation = ofAuthor();
+        reservation.approve(REVIEWER, NOW);
+
+        reservation.confirmRelease(AUTHOR, NOW.plusSeconds(3600));
+
+        assertEquals(ReservationStatus.FINISHED, reservation.getStatus());
+        assertEquals(NOW.plusSeconds(3600), reservation.getReleasedAt());
+    }
+
+    @Test
+    void onlyTheAuthorConfirmsTheRelease() {
+        Reservation reservation = ofAuthor();
+        reservation.approve(REVIEWER, NOW);
+
+        BusinessRuleException error = assertThrows(BusinessRuleException.class,
+                () -> reservation.confirmRelease(REVIEWER, NOW));
+        assertEquals(Reservation.NOT_AUTHOR_RELEASE, error.getMessage());
+        assertEquals(ReservationStatus.APPROVED, reservation.getStatus());
+        assertNull(reservation.getReleasedAt());
+    }
+
+    @Test
+    void onlyAnApprovedReservationIsReleased() {
+        Reservation pending = ofAuthor();
+        BusinessRuleException error = assertThrows(BusinessRuleException.class,
+                () -> pending.confirmRelease(AUTHOR, NOW));
+        assertEquals("Só é possível confirmar a liberação de uma reserva Aprovada. Esta está \"Pendente\".",
+                error.getMessage());
+
+        Reservation finished = ofAuthor();
+        finished.approve(REVIEWER, NOW);
+        finished.confirmRelease(AUTHOR, NOW);
+        assertThrows(BusinessRuleException.class, () -> finished.confirmRelease(AUTHOR, NOW));
+    }
+
     // ---------------------------------------------------------------- overlap (RN019, D02, SOL-05)
 
     @Test
