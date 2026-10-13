@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,9 @@ class SpaceDeactivationIntegrationTest {
     private SpaceService service;
     @Autowired
     private JdbcTemplate jdbc;
+    /** The clock of the application: "today" is its date, not the one of the database or of the JVM. */
+    @Autowired
+    private Clock clock;
 
     @MockitoBean
     private AcademicApi academic;
@@ -79,7 +83,7 @@ class SpaceDeactivationIntegrationTest {
         assertThat(alert.deactivated()).isFalse();
         assertThat(alert.affectedReservations()).extracting("reservationId").containsExactly(today, tomorrow);
         assertThat(alert.affectedReservations()).extracting("requesterName").containsOnly("Ana Souza");
-        assertThat(alert.affectedReservations().get(1).usageDate()).isEqualTo(LocalDate.now().plusDays(1));
+        assertThat(alert.affectedReservations().get(1).usageDate()).isEqualTo(LocalDate.now(clock).plusDays(1));
         assertThat(service.get(space).status()).isEqualTo(SpaceStatus.ACTIVE);
 
         DeactivationResponse confirmed = service.deactivate(collaborator, space, "Manutenção", true);
@@ -96,11 +100,12 @@ class SpaceDeactivationIntegrationTest {
     /** A reservation of the space with the status, with the date of use the given days from today. */
     private UUID reservation(String status, int daysFromToday) {
         UUID id = UUID.randomUUID();
+        LocalDate today = LocalDate.now(clock);
         jdbc.update("""
                 INSERT INTO requests_reservation (id, space_id, requester_professor_id, requester_center_id,
                        request_date, usage_date, start_time, end_time, status)
-                VALUES (?, ?, ?, ?, current_date - 10, current_date + ?, TIME '07:00', TIME '09:30', ?)""",
-                id, space, PROFESSOR, CENTER, daysFromToday, status);
+                VALUES (?, ?, ?, ?, ?, ?, TIME '07:00', TIME '09:30', ?)""",
+                id, space, PROFESSOR, CENTER, today.minusDays(10), today.plusDays(daysFromToday), status);
         return id;
     }
 }
