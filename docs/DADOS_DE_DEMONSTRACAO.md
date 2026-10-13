@@ -12,7 +12,7 @@ SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 
 No Windows (PowerShell): `$env:SPRING_PROFILES_ACTIVE='demo'; ./mvnw spring-boot:run`.
 
-- O seed passa pelos mesmos services da API: regras (RN001 a RN008, nomes únicos) e auditoria valem como num cadastro feito pela tela (os eventos saem sem usuário e chegam ao log quando a AUD-01 estiver na `main`).
+- O seed passa pelos mesmos services da API: regras (RN001 a RN008, nomes únicos) e auditoria valem como num cadastro feito pela tela (os eventos vão para o log de auditoria **sem usuário responsável**, porque a carga roda na subida da aplicação, sem ninguém logado; tudo o que é cadastrado pela API sai com a conta do administrador, EST-12).
 - Pode rodar a cada subida: o que já existe é pulado.
 - Para recomeçar a demonstração do zero, recrie o banco (o sistema não tem exclusão, D07).
 - E-mails e telefones são **fictícios** (`@demo.scea.local`): o enunciado traz só os nomes.

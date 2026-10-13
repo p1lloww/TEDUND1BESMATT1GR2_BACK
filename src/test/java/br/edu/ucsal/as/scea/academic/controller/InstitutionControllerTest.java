@@ -205,6 +205,34 @@ class InstitutionControllerTest {
         verify(service).deactivate(ADMIN_ID, ID);
     }
 
+    @Test
+    void everyOtherChangeIsMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // The account id and the path ids are all UUIDs: a swapped argument would compile, so each route is checked.
+        UUID proRectorateId = UUID.fromString("00000000-0000-0000-0000-000000000005");
+
+        mvc.perform(put("/institutions/{id}", ID).with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "UCSal", "name": "Universidade Católica do Salvador",
+                         "centralEmail": "contato@ucsal.br", "centralPhone": "7132038000"}"""))
+                .andExpect(status().isOk());
+        mvc.perform(post("/institutions/{id}/pro-rectorates", ID).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Graduação\", \"proRectorName\": \"João\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(put("/institutions/{id}/pro-rectorates/{proRectorateId}", ID, proRectorateId).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Ensino de Graduação\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/institutions/{id}/pro-rectorates/{proRectorateId}/pro-rector", ID, proRectorateId).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Ana\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(patch("/institutions/{id}/pro-rectorates/{proRectorateId}/deactivate", ID, proRectorateId).with(admin()))
+                .andExpect(status().isOk());
+
+        verify(service).update(eq(ADMIN_ID), eq(ID), any());
+        verify(service).addProRectorate(eq(ADMIN_ID), eq(ID), any());
+        verify(service).renameProRectorate(eq(ADMIN_ID), eq(ID), eq(proRectorateId), any());
+        verify(service).appointProRector(eq(ADMIN_ID), eq(ID), eq(proRectorateId), any());
+        verify(service).deactivateProRectorate(ADMIN_ID, ID, proRectorateId);
+    }
+
     /** A valid token of an administrator, as the JWT converter of IDA-02 builds it. */
     private static RequestPostProcessor admin() {
         return jwt().jwt(token -> token.subject(ADMIN_ID.toString()))

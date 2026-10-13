@@ -71,13 +71,15 @@ public class AcademicCenterController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra um CA (ativo, com a data de hoje) numa IES ativa")
-    public AcademicCenterResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateAcademicCenterRequest request) {
+    public AcademicCenterResponse create(@AuthenticationPrincipal Jwt token,
+                                         @Valid @RequestBody CreateAcademicCenterRequest request) {
         return service.create(administrator(token), request);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Edita os dados cadastrais do CA (a IES não muda, D27)")
-    public AcademicCenterResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody UpdateAcademicCenterRequest request) {
+    public AcademicCenterResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                         @Valid @RequestBody UpdateAcademicCenterRequest request) {
         return service.update(administrator(token), id, request);
     }
 

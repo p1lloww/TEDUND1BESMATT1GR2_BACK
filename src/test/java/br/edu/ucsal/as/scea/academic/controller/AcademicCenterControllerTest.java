@@ -188,6 +188,16 @@ class AcademicCenterControllerTest {
         verify(service).deactivate(ADMIN_ID, ID);
     }
 
+    @Test
+    void updateIsMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // The account id and the CA id are both UUIDs: a swapped argument would compile.
+        mvc.perform(put("/academic-centers/{id}", ID).with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "CCET", "centralEmail": "ccet@ucsal.br", "centralPhone": "7132038100"}"""))
+                .andExpect(status().isOk());
+
+        verify(service).update(eq(ADMIN_ID), eq(ID), any());
+    }
+
     /** A valid token of an administrator, as the JWT converter of IDA-02 builds it. */
     private static RequestPostProcessor admin() {
         return jwt().jwt(token -> token.subject(ADMIN_ID.toString()))

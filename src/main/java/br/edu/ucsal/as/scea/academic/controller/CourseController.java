@@ -78,7 +78,8 @@ public class CourseController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Edita sigla, descrição e turnos do curso (o CA não muda)")
-    public CourseResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody UpdateCourseRequest request) {
+    public CourseResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                 @Valid @RequestBody UpdateCourseRequest request) {
         return service.update(administrator(token), id, request);
     }
 
@@ -90,7 +91,8 @@ public class CourseController {
 
     @PutMapping("/{id}/coordinator")
     @Operation(summary = "Define o coordenador (docente ativo do CA do curso); o anterior vai para o histórico")
-    public CourseResponse assignCoordinator(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody AssignCoordinatorRequest request) {
+    public CourseResponse assignCoordinator(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                            @Valid @RequestBody AssignCoordinatorRequest request) {
         return service.assignCoordinator(administrator(token), id, request);
     }
 

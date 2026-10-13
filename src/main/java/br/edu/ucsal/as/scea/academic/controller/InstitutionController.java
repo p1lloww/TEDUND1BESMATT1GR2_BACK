@@ -75,13 +75,15 @@ public class InstitutionController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra uma IES (ativa, com a data de hoje) e, opcionalmente, o reitor")
-    public InstitutionDetailsResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateInstitutionRequest request) {
+    public InstitutionDetailsResponse create(@AuthenticationPrincipal Jwt token,
+                                             @Valid @RequestBody CreateInstitutionRequest request) {
         return service.create(administrator(token), request);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Edita os dados cadastrais da IES")
-    public InstitutionDetailsResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody UpdateInstitutionRequest request) {
+    public InstitutionDetailsResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                             @Valid @RequestBody UpdateInstitutionRequest request) {
         return service.update(administrator(token), id, request);
     }
 
@@ -93,7 +95,8 @@ public class InstitutionController {
 
     @PutMapping("/{id}/rector")
     @Operation(summary = "Nomeia um novo reitor; o anterior vai para o histórico")
-    public InstitutionDetailsResponse appointRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody AppointRectorRequest request) {
+    public InstitutionDetailsResponse appointRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                                    @Valid @RequestBody AppointRectorRequest request) {
         return service.appointRector(administrator(token), id, request);
     }
 
@@ -107,21 +110,24 @@ public class InstitutionController {
 
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}")
     @Operation(summary = "Renomeia uma pró-reitoria")
-    public InstitutionDetailsResponse renameProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId,
+    public InstitutionDetailsResponse renameProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                                         @PathVariable UUID proRectorateId,
                                                          @Valid @RequestBody RenameProRectorateRequest request) {
         return service.renameProRectorate(administrator(token), id, proRectorateId, request);
     }
 
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}/pro-rector")
     @Operation(summary = "Nomeia um novo pró-reitor; o anterior vai para o histórico")
-    public InstitutionDetailsResponse appointProRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId,
+    public InstitutionDetailsResponse appointProRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                                       @PathVariable UUID proRectorateId,
                                                        @Valid @RequestBody AppointProRectorRequest request) {
         return service.appointProRector(administrator(token), id, proRectorateId, request);
     }
 
     @PatchMapping("/{id}/pro-rectorates/{proRectorateId}/deactivate")
     @Operation(summary = "Inativa uma pró-reitoria")
-    public InstitutionDetailsResponse deactivateProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId) {
+    public InstitutionDetailsResponse deactivateProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                                                             @PathVariable UUID proRectorateId) {
         return service.deactivateProRectorate(administrator(token), id, proRectorateId);
     }
 

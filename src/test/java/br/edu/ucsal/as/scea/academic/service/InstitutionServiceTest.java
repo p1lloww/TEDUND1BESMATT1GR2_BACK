@@ -226,7 +226,7 @@ class InstitutionServiceTest {
         service.deactivateProRectorate(ADMIN, institution.getId(), proRectorate.getId());
         service.deactivate(ADMIN, institution.getId());
 
-        assertThat(capturedEvents()).hasSizeGreaterThanOrEqualTo(8)
+        assertThat(capturedEvents()).hasSize(11)
                 .allSatisfy(event -> assertThat(event.userId()).isEqualTo(ADMIN));
     }
 

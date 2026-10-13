@@ -166,6 +166,20 @@ class CourseControllerTest {
         verify(service).deactivate(ADMIN_ID, ID);
     }
 
+    @Test
+    void updateAndCoordinatorAreMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // The account id and the course id are both UUIDs: a swapped argument would compile.
+        mvc.perform(put("/courses/{id}", ID).with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"acronym": "ESW", "description": "Engenharia de Software", "shiftIds": ["%s"]}""".formatted(SHIFT_ID)))
+                .andExpect(status().isOk());
+        mvc.perform(put("/courses/{id}/coordinator", ID).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"professorId\": \"%s\"}".formatted(UUID.randomUUID())))
+                .andExpect(status().isOk());
+
+        verify(service).update(eq(ADMIN_ID), eq(ID), any());
+        verify(service).assignCoordinator(eq(ADMIN_ID), eq(ID), any());
+    }
+
     /** A valid token of an administrator, as the JWT converter of IDA-02 builds it. */
     private static RequestPostProcessor admin() {
         return jwt().jwt(token -> token.subject(ADMIN_ID.toString()))

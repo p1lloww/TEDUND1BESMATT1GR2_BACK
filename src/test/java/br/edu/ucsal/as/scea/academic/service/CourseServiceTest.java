@@ -254,7 +254,7 @@ class CourseServiceTest {
         service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(bruno.getId()));
         service.deactivate(ADMIN, course.getId());
 
-        assertThat(capturedEvents()).hasSizeGreaterThanOrEqualTo(5)
+        assertThat(capturedEvents()).hasSize(6)
                 .allSatisfy(event -> assertThat(event.userId()).isEqualTo(ADMIN));
     }
 
