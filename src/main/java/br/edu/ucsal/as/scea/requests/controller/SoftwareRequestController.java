@@ -83,6 +83,12 @@ public class SoftwareRequestController {
         return service.install(UUID.fromString(token.getSubject()), id);
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "Mostra uma solicitação de autoria do usuário, com os itens (404 se for de outro autor)")
+    public SoftwareRequestResponse get(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.get(UUID.fromString(token.getSubject()), id);
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Edita uma solicitação pendente de autoria do usuário")
     public SoftwareRequestResponse update(@AuthenticationPrincipal Jwt token,
