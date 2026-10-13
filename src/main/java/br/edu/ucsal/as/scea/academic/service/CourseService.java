@@ -91,7 +91,7 @@ public class CourseService {
 
     /** Registers an active course with today's date in an active CA (RF012, RN005, RN008). */
     @Transactional
-    public CourseResponse create(CreateCourseRequest request) {
+    public CourseResponse create(UUID administratorId, CreateCourseRequest request) {
         AcademicCenter center = centers.findById(request.centerId())
                 .orElseThrow(() -> new ResourceNotFoundException("CA não encontrado."));
         center.requireActiveForNewLinks();
@@ -99,7 +99,7 @@ public class CourseService {
 
         Course course = courses.saveAndFlush(new Course(
                 center, request.acronym(), request.description(), findShifts(request.shiftIds()), today()));
-        publish(OperationType.CREATE, COURSE, course.getId(), Map.of(), values(course));
+        publish(administratorId, OperationType.CREATE, COURSE, course.getId(), Map.of(), values(course));
         return response(course);
     }
 
@@ -108,23 +108,23 @@ public class CourseService {
      * would move the coordinator to another CA (same reasoning as D27).
      */
     @Transactional
-    public CourseResponse update(UUID courseId, UpdateCourseRequest request) {
+    public CourseResponse update(UUID administratorId, UUID courseId, UpdateCourseRequest request) {
         Course course = findCourse(courseId);
         checkAcronymIsFree(course.getCenter().getId(), request.acronym(), courseId);
 
         Map<String, String> before = values(course);
         course.update(request.acronym(), request.description(), findShifts(request.shiftIds()));
-        publish(OperationType.UPDATE, COURSE, courseId, before, values(course));
+        publish(administratorId, OperationType.UPDATE, COURSE, courseId, before, values(course));
         return response(course);
     }
 
     /** Deactivates the course when it is no longer offered (RF014). Nothing is deleted (D07, RN007). */
     @Transactional
-    public CourseResponse deactivate(UUID courseId) {
+    public CourseResponse deactivate(UUID administratorId, UUID courseId) {
         Course course = findCourse(courseId);
         Map<String, String> before = values(course);
         course.deactivate();
-        publish(OperationType.DEACTIVATE, COURSE, courseId, before, values(course));
+        publish(administratorId, OperationType.DEACTIVATE, COURSE, courseId, before, values(course));
         return response(course);
     }
 
@@ -135,7 +135,7 @@ public class CourseService {
      * The current one, if any, is ended today and stays in the history.
      */
     @Transactional
-    public CourseResponse assignCoordinator(UUID courseId, AssignCoordinatorRequest request) {
+    public CourseResponse assignCoordinator(UUID administratorId, UUID courseId, AssignCoordinatorRequest request) {
         Course course = findCourse(courseId);
         Professor professor = professors.findById(request.professorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Docente não encontrado."));
@@ -151,9 +151,9 @@ public class CourseService {
         CourseCoordinator coordinator = course.assignCoordinator(professor, today());
         courses.flush();
 
-        previous.ifPresent(ended -> publish(OperationType.UPDATE, COURSE_COORDINATOR, ended.getId(),
+        previous.ifPresent(ended -> publish(administratorId, OperationType.UPDATE, COURSE_COORDINATOR, ended.getId(),
                 previousBefore, values(course, ended)));
-        publish(OperationType.CREATE, COURSE_COORDINATOR, coordinator.getId(), Map.of(), values(course, coordinator));
+        publish(administratorId, OperationType.CREATE, COURSE_COORDINATOR, coordinator.getId(), Map.of(), values(course, coordinator));
         return response(course);
     }
 
@@ -211,12 +211,12 @@ public class CourseService {
     /**
      * Publishes the audit event; the Audit module listens to it (AUD-01).
      *
-     * <p>The account responsible is still {@code null}: it will come from the logged-in user when
-     * the routes require authentication (IDA cards).
+     * <p>{@code administratorId} is the account of the logged-in administrator, read from the token by the
+     * controller (RF021, EST-12).
      */
-    private void publish(OperationType type, String entityType, UUID entityId,
+    private void publish(UUID administratorId, OperationType type, String entityType, UUID entityId,
                          Map<String, String> oldValues, Map<String, String> newValues) {
-        events.publishEvent(new AuditEvent(null, clock.instant(), type, entityType, entityId, oldValues, newValues));
+        events.publishEvent(new AuditEvent(administratorId, clock.instant(), type, entityType, entityId, oldValues, newValues));
     }
 
     private static Map<String, String> values(Course course) {

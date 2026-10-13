@@ -63,6 +63,7 @@ class CourseServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("America/Bahia");
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 9);
+    private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000009");
 
     @Mock
     private CourseRepository courses;
@@ -103,7 +104,7 @@ class CourseServiceTest {
 
     @Test
     void createRegistersActiveCourseInTheCenterWithItsShifts() {
-        CourseResponse response = service.create(createRequest(ccet.getId(), "ESW", morning, evening));
+        CourseResponse response = service.create(ADMIN, createRequest(ccet.getId(), "ESW", morning, evening));
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.ACTIVE);
         assertThat(response.registeredAt()).isEqualTo(TODAY);
@@ -112,6 +113,7 @@ class CourseServiceTest {
         assertThat(response.shifts()).extracting(ShiftResponse::name).containsExactly("Matutino", "Noturno");
 
         AuditEvent event = capturedEvents().getFirst();
+        assertThat(event.userId()).isEqualTo(ADMIN);
         assertThat(event.operationType()).isEqualTo(OperationType.CREATE);
         assertThat(event.entityType()).isEqualTo("Course");
         assertThat(event.newValues()).containsEntry("acronym", "ESW").containsEntry("shifts", "Matutino, Noturno");
@@ -121,7 +123,7 @@ class CourseServiceTest {
     void inactiveCenterDoesNotReceiveNewCourse() {
         ccet.deactivate();
 
-        assertThatThrownBy(() -> service.create(createRequest(ccet.getId(), "ESW", morning)))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(ccet.getId(), "ESW", morning)))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA está inativo e não pode receber novos vínculos.");
         verify(courses, never()).saveAndFlush(any());
@@ -132,7 +134,7 @@ class CourseServiceTest {
         UUID unknown = UUID.randomUUID();
         when(centers.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(createRequest(unknown, "ESW", morning)))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(unknown, "ESW", morning)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("CA não encontrado.");
     }
@@ -142,7 +144,7 @@ class CourseServiceTest {
         CreateCourseRequest request = new CreateCourseRequest(ccet.getId(), "ESW", "Engenharia de Software",
                 Set.of(morning.getId(), UUID.randomUUID()));
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.create(ADMIN, request))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Turno não encontrado.");
     }
@@ -151,7 +153,7 @@ class CourseServiceTest {
     void acronymIsUniqueInTheCenter() {
         when(courses.existsByCenterIdAndAcronymIgnoreCase(ccet.getId(), "esw")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(createRequest(ccet.getId(), "esw", morning)))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(ccet.getId(), "esw", morning)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Já existe um curso com esta sigla neste CA.");
     }
@@ -162,7 +164,7 @@ class CourseServiceTest {
     void updateChangesShiftsAndPublishesOldAndNewValues() {
         Course course = existingCourse("ESW", morning);
 
-        CourseResponse response = service.update(course.getId(), new UpdateCourseRequest("ESW",
+        CourseResponse response = service.update(ADMIN, course.getId(), new UpdateCourseRequest("ESW",
                 "Engenharia de Software", Set.of(evening.getId())));
 
         assertThat(response.shifts()).extracting(ShiftResponse::name).containsExactly("Noturno");
@@ -176,7 +178,7 @@ class CourseServiceTest {
     void deactivatePublishesDeactivate() {
         Course course = existingCourse("ESW", morning);
 
-        CourseResponse response = service.deactivate(course.getId());
+        CourseResponse response = service.deactivate(ADMIN, course.getId());
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.INACTIVE);
         assertThat(capturedEvents().getFirst().operationType()).isEqualTo(OperationType.DEACTIVATE);
@@ -205,7 +207,7 @@ class CourseServiceTest {
                 course.getCoordinators().stream().filter(CourseCoordinator::isCurrent).count()))
                 .when(courses).flush();
 
-        CourseResponse response = service.assignCoordinator(course.getId(), new AssignCoordinatorRequest(bruno.getId()));
+        CourseResponse response = service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(bruno.getId()));
 
         assertThat(currentOnFlush).isNotEmpty().allMatch(count -> count <= 1);
         assertThat(currentOnFlush.getFirst()).isZero();
@@ -222,7 +224,7 @@ class CourseServiceTest {
         AcademicCenter cedu = existingCenter(ccet.getInstitution(), "CEDU");
         Professor carla = existingProfessor(cedu, "Carla");
 
-        assertThatThrownBy(() -> service.assignCoordinator(course.getId(), new AssignCoordinatorRequest(carla.getId())))
+        assertThatThrownBy(() -> service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(carla.getId())))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O coordenador deve ser um docente do CA do curso.");
         verify(courses, never()).flush();
@@ -234,9 +236,26 @@ class CourseServiceTest {
         UUID unknown = UUID.randomUUID();
         when(professors.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.assignCoordinator(course.getId(), new AssignCoordinatorRequest(unknown)))
+        assertThatThrownBy(() -> service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(unknown)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Docente não encontrado.");
+    }
+
+    @Test
+    void everyAuditEventCarriesTheAdministratorOfTheRequest() {
+        // RF021, EST-12: no change of the course or of its coordinator is logged without its author.
+        service.create(ADMIN, createRequest(ccet.getId(), "ESW", morning, evening));
+        Course course = existingCourse("DIR", morning);
+        Professor ana = existingProfessor(ccet, "Ana");
+        Professor bruno = existingProfessor(ccet, "Bruno");
+
+        service.update(ADMIN, course.getId(), new UpdateCourseRequest("DIR", "Direito", Set.of(evening.getId())));
+        service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(ana.getId()));
+        service.assignCoordinator(ADMIN, course.getId(), new AssignCoordinatorRequest(bruno.getId()));
+        service.deactivate(ADMIN, course.getId());
+
+        assertThat(capturedEvents()).hasSizeGreaterThanOrEqualTo(5)
+                .allSatisfy(event -> assertThat(event.userId()).isEqualTo(ADMIN));
     }
 
     // ---------------------------------------------------------------- helpers

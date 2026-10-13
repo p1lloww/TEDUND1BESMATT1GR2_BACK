@@ -91,14 +91,14 @@ public class AcademicCenterService {
 
     /** Registers an active CA with today's date in an active IES (RF009, RN003, RN008). */
     @Transactional
-    public AcademicCenterResponse create(CreateAcademicCenterRequest request) {
+    public AcademicCenterResponse create(UUID administratorId, CreateAcademicCenterRequest request) {
         Institution institution = findInstitution(request.institutionId());
         institution.requireActiveForNewLinks();
         checkNameIsFree(request.institutionId(), request.name(), null);
 
         AcademicCenter center = centers.saveAndFlush(new AcademicCenter(
                 institution, request.name(), request.centralEmail(), request.centralPhone(), today()));
-        publish(OperationType.CREATE, ACADEMIC_CENTER, center.getId(), Map.of(), values(center));
+        publish(administratorId, OperationType.CREATE, ACADEMIC_CENTER, center.getId(), Map.of(), values(center));
         return response(center);
     }
 
@@ -107,13 +107,13 @@ public class AcademicCenterService {
      * IES does not block the edit: no new link is created.
      */
     @Transactional
-    public AcademicCenterResponse update(UUID centerId, UpdateAcademicCenterRequest request) {
+    public AcademicCenterResponse update(UUID administratorId, UUID centerId, UpdateAcademicCenterRequest request) {
         AcademicCenter center = findCenter(centerId);
         checkNameIsFree(center.getInstitution().getId(), request.name(), centerId);
 
         Map<String, String> before = values(center);
         center.update(request.name(), request.centralEmail(), request.centralPhone());
-        publish(OperationType.UPDATE, ACADEMIC_CENTER, centerId, before, values(center));
+        publish(administratorId, OperationType.UPDATE, ACADEMIC_CENTER, centerId, before, values(center));
         return response(center);
     }
 
@@ -123,7 +123,7 @@ public class AcademicCenterService {
      * spaces (ESP-01, deactivated by the collaborator with the reason, RF029): no cascade (D28).
      */
     @Transactional
-    public AcademicCenterResponse deactivate(UUID centerId) {
+    public AcademicCenterResponse deactivate(UUID administratorId, UUID centerId) {
         AcademicCenter center = findCenter(centerId);
         long activeProfessors = professors.countByCenterIdAndStatus(centerId, RegistrationStatus.ACTIVE);
         if (activeProfessors > 0) {
@@ -140,7 +140,7 @@ public class AcademicCenterService {
         }
         Map<String, String> before = values(center);
         center.deactivate();
-        publish(OperationType.DEACTIVATE, ACADEMIC_CENTER, centerId, before, values(center));
+        publish(administratorId, OperationType.DEACTIVATE, ACADEMIC_CENTER, centerId, before, values(center));
         return response(center);
     }
 
@@ -151,7 +151,7 @@ public class AcademicCenterService {
      * The current one, if any, is ended today and stays in the history.
      */
     @Transactional
-    public AcademicCenterResponse assignCoordinator(UUID centerId, AssignCoordinatorRequest request) {
+    public AcademicCenterResponse assignCoordinator(UUID administratorId, UUID centerId, AssignCoordinatorRequest request) {
         AcademicCenter center = findCenter(centerId);
         Professor professor = professors.findById(request.professorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Docente não encontrado."));
@@ -167,9 +167,9 @@ public class AcademicCenterService {
         CenterCoordinator coordinator = center.assignCoordinator(professor, today());
         centers.flush();
 
-        previous.ifPresent(ended -> publish(OperationType.UPDATE, CENTER_COORDINATOR, ended.getId(),
+        previous.ifPresent(ended -> publish(administratorId, OperationType.UPDATE, CENTER_COORDINATOR, ended.getId(),
                 previousBefore, values(center, ended)));
-        publish(OperationType.CREATE, CENTER_COORDINATOR, coordinator.getId(), Map.of(), values(center, coordinator));
+        publish(administratorId, OperationType.CREATE, CENTER_COORDINATOR, coordinator.getId(), Map.of(), values(center, coordinator));
         return response(center);
     }
 
@@ -220,12 +220,12 @@ public class AcademicCenterService {
     /**
      * Publishes the audit event; the Audit module listens to it (AUD-01).
      *
-     * <p>The account responsible is still {@code null}: it will come from the logged-in user when
-     * authentication exists (IDA cards).
+     * <p>{@code administratorId} is the account of the logged-in administrator, read from the token by the
+     * controller (RF021, EST-12).
      */
-    private void publish(OperationType type, String entityType, UUID entityId,
+    private void publish(UUID administratorId, OperationType type, String entityType, UUID entityId,
                          Map<String, String> oldValues, Map<String, String> newValues) {
-        events.publishEvent(new AuditEvent(null, clock.instant(), type, entityType, entityId, oldValues, newValues));
+        events.publishEvent(new AuditEvent(administratorId, clock.instant(), type, entityType, entityId, oldValues, newValues));
     }
 
     private static Map<String, String> values(AcademicCenter center) {

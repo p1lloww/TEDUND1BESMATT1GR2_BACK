@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,8 +35,8 @@ import java.util.UUID;
  * REST endpoints of the course and its coordinator (EST-03, RF012 to RF014).
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link CourseService} and
- * in the entity (RNF022, D24). There is no DELETE (D07). Access restricted to the administrator
- * when the routes require authentication (IDA-03, RNF010).
+ * in the entity (RNF022, D24). There is no DELETE (D07). Administrator only (IDA-03, RNF010);
+ * the account in the token is the author of the audit log (RF021, EST-12).
  */
 @RestController
 @PreAuthorize(AccessProfiles.ADMIN)
@@ -70,25 +72,30 @@ public class CourseController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra um curso (ativo, com a data de hoje) num CA ativo, com ao menos um turno ativo")
-    public CourseResponse create(@Valid @RequestBody CreateCourseRequest request) {
-        return service.create(request);
+    public CourseResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateCourseRequest request) {
+        return service.create(administrator(token), request);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Edita sigla, descrição e turnos do curso (o CA não muda)")
-    public CourseResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateCourseRequest request) {
-        return service.update(id, request);
+    public CourseResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody UpdateCourseRequest request) {
+        return service.update(administrator(token), id, request);
     }
 
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Inativa o curso quando deixa de ser ofertado (não há exclusão)")
-    public CourseResponse deactivate(@PathVariable UUID id) {
-        return service.deactivate(id);
+    public CourseResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.deactivate(administrator(token), id);
     }
 
     @PutMapping("/{id}/coordinator")
     @Operation(summary = "Define o coordenador (docente ativo do CA do curso); o anterior vai para o histórico")
-    public CourseResponse assignCoordinator(@PathVariable UUID id, @Valid @RequestBody AssignCoordinatorRequest request) {
-        return service.assignCoordinator(id, request);
+    public CourseResponse assignCoordinator(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody AssignCoordinatorRequest request) {
+        return service.assignCoordinator(administrator(token), id, request);
+    }
+
+    /** The token subject is the account id (IDA-02); the filter already refused requests without token. */
+    private static UUID administrator(Jwt token) {
+        return UUID.fromString(token.getSubject());
     }
 }

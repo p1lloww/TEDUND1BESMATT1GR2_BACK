@@ -50,6 +50,12 @@ class DemoDataSeeder implements ApplicationRunner {
     static final String CCET = "Escola de Engenharias e Ciências Tecnológicas (CCET)";
     static final String CCNS = "Escola de Ciências Naturais e da Saúde (CCNS)";
 
+    /**
+     * The demonstration load runs at startup, with no logged-in user, so its audit records have no
+     * author (RF021). Everything registered through the API carries the administrator (EST-12).
+     */
+    private static final UUID NO_USER = null;
+
     private static final String MORNING = "Matutino";
     private static final String NIGHT = "Noturno";
 
@@ -107,7 +113,7 @@ class DemoDataSeeder implements ApplicationRunner {
                 .collect(Collectors.toMap(Institution::getAcronym, Institution::getId, (first, second) -> first, HashMap::new));
         for (InstitutionSeed seed : INSTITUTIONS) {
             if (!institutionIds.containsKey(seed.acronym())) {
-                institutionIds.put(seed.acronym(), institutionService.create(new CreateInstitutionRequest(
+                institutionIds.put(seed.acronym(), institutionService.create(NO_USER, new CreateInstitutionRequest(
                         seed.acronym(), seed.name(), seed.email(), seed.phone(), null)).id());
                 created++;
             }
@@ -120,7 +126,7 @@ class DemoDataSeeder implements ApplicationRunner {
                     .filter(center -> center.getName().equalsIgnoreCase(seed.name()))
                     .map(AcademicCenter::getId).findFirst().orElse(null);
             if (centerId == null) {
-                centerId = centerService.create(new CreateAcademicCenterRequest(
+                centerId = centerService.create(NO_USER, new CreateAcademicCenterRequest(
                         institutionId, seed.name(), seed.email(), seed.phone())).id();
                 created++;
             }
@@ -134,7 +140,7 @@ class DemoDataSeeder implements ApplicationRunner {
             boolean exists = courses.existsByCenterIdAndAcronymIgnoreCase(centerId, seed.acronym());
             if (!exists) {
                 Set<UUID> ids = seed.shifts().stream().map(shiftIds::get).collect(Collectors.toCollection(LinkedHashSet::new));
-                courseService.create(new CreateCourseRequest(centerId, seed.acronym(), seed.description(), ids));
+                courseService.create(NO_USER, new CreateCourseRequest(centerId, seed.acronym(), seed.description(), ids));
                 created++;
             }
         }

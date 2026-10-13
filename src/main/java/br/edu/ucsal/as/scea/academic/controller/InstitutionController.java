@@ -20,6 +20,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,8 +39,8 @@ import java.util.UUID;
  * REST endpoints of the IES, its rector and its pro-rectorates (EST-01, RF004 to RF008).
  *
  * <p>Only translates HTTP to service calls: rules and validations are in {@link InstitutionService}
- * (RNF022). There is no DELETE (D07). Access restricted to the administrator when authentication
- * exists (IDA cards, RNF010).
+ * (RNF022). There is no DELETE (D07). Administrator only (IDA-03, RNF010);
+ * the account in the token is the author of the audit log (RF021, EST-12).
  */
 @RestController
 @PreAuthorize(AccessProfiles.ADMIN)
@@ -73,53 +75,58 @@ public class InstitutionController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra uma IES (ativa, com a data de hoje) e, opcionalmente, o reitor")
-    public InstitutionDetailsResponse create(@Valid @RequestBody CreateInstitutionRequest request) {
-        return service.create(request);
+    public InstitutionDetailsResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateInstitutionRequest request) {
+        return service.create(administrator(token), request);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Edita os dados cadastrais da IES")
-    public InstitutionDetailsResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateInstitutionRequest request) {
-        return service.update(id, request);
+    public InstitutionDetailsResponse update(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody UpdateInstitutionRequest request) {
+        return service.update(administrator(token), id, request);
     }
 
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Inativa a IES (não há exclusão)")
-    public InstitutionDetailsResponse deactivate(@PathVariable UUID id) {
-        return service.deactivate(id);
+    public InstitutionDetailsResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.deactivate(administrator(token), id);
     }
 
     @PutMapping("/{id}/rector")
     @Operation(summary = "Nomeia um novo reitor; o anterior vai para o histórico")
-    public InstitutionDetailsResponse appointRector(@PathVariable UUID id, @Valid @RequestBody AppointRectorRequest request) {
-        return service.appointRector(id, request);
+    public InstitutionDetailsResponse appointRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @Valid @RequestBody AppointRectorRequest request) {
+        return service.appointRector(administrator(token), id, request);
     }
 
     @PostMapping("/{id}/pro-rectorates")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra uma pró-reitoria com o pró-reitor")
-    public InstitutionDetailsResponse addProRectorate(@PathVariable UUID id,
+    public InstitutionDetailsResponse addProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
                                                          @Valid @RequestBody CreateProRectorateRequest request) {
-        return service.addProRectorate(id, request);
+        return service.addProRectorate(administrator(token), id, request);
     }
 
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}")
     @Operation(summary = "Renomeia uma pró-reitoria")
-    public InstitutionDetailsResponse renameProRectorate(@PathVariable UUID id, @PathVariable UUID proRectorateId,
+    public InstitutionDetailsResponse renameProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId,
                                                          @Valid @RequestBody RenameProRectorateRequest request) {
-        return service.renameProRectorate(id, proRectorateId, request);
+        return service.renameProRectorate(administrator(token), id, proRectorateId, request);
     }
 
     @PutMapping("/{id}/pro-rectorates/{proRectorateId}/pro-rector")
     @Operation(summary = "Nomeia um novo pró-reitor; o anterior vai para o histórico")
-    public InstitutionDetailsResponse appointProRector(@PathVariable UUID id, @PathVariable UUID proRectorateId,
+    public InstitutionDetailsResponse appointProRector(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId,
                                                        @Valid @RequestBody AppointProRectorRequest request) {
-        return service.appointProRector(id, proRectorateId, request);
+        return service.appointProRector(administrator(token), id, proRectorateId, request);
     }
 
     @PatchMapping("/{id}/pro-rectorates/{proRectorateId}/deactivate")
     @Operation(summary = "Inativa uma pró-reitoria")
-    public InstitutionDetailsResponse deactivateProRectorate(@PathVariable UUID id, @PathVariable UUID proRectorateId) {
-        return service.deactivateProRectorate(id, proRectorateId);
+    public InstitutionDetailsResponse deactivateProRectorate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id, @PathVariable UUID proRectorateId) {
+        return service.deactivateProRectorate(administrator(token), id, proRectorateId);
+    }
+
+    /** The token subject is the account id (IDA-02); the filter already refused requests without token. */
+    private static UUID administrator(Jwt token) {
+        return UUID.fromString(token.getSubject());
     }
 }

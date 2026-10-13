@@ -62,6 +62,7 @@ class AcademicCenterServiceTest {
 
     private static final ZoneId ZONE = ZoneId.of("America/Bahia");
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 9);
+    private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000009");
 
     @Mock
     private AcademicCenterRepository centers;
@@ -92,7 +93,7 @@ class AcademicCenterServiceTest {
 
     @Test
     void createRegistersActiveCenterInTheInstitution() {
-        AcademicCenterResponse response = service.create(createRequest(ucsal.getId(), "CCET"));
+        AcademicCenterResponse response = service.create(ADMIN, createRequest(ucsal.getId(), "CCET"));
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.ACTIVE);
         assertThat(response.registeredAt()).isEqualTo(TODAY);
@@ -101,6 +102,7 @@ class AcademicCenterServiceTest {
         assertThat(response.currentCoordinator()).isNull();
 
         AuditEvent event = capturedEvents().getFirst();
+        assertThat(event.userId()).isEqualTo(ADMIN);
         assertThat(event.operationType()).isEqualTo(OperationType.CREATE);
         assertThat(event.entityType()).isEqualTo("AcademicCenter");
         assertThat(event.newValues()).containsEntry("name", "CCET").containsEntry("status", "ACTIVE");
@@ -110,7 +112,7 @@ class AcademicCenterServiceTest {
     void inactiveInstitutionDoesNotReceiveNewCenter() {
         ucsal.deactivate();
 
-        assertThatThrownBy(() -> service.create(createRequest(ucsal.getId(), "CCET")))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(ucsal.getId(), "CCET")))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("A IES está inativa e não pode receber novos vínculos.");
         verify(centers, never()).saveAndFlush(any());
@@ -121,7 +123,7 @@ class AcademicCenterServiceTest {
         UUID unknown = UUID.randomUUID();
         when(institutions.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(createRequest(unknown, "CCET")))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(unknown, "CCET")))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("IES não encontrada.");
     }
@@ -130,7 +132,7 @@ class AcademicCenterServiceTest {
     void nameIsUniqueInTheInstitution() {
         when(centers.existsByInstitutionIdAndNameIgnoreCase(ucsal.getId(), "ccet")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(createRequest(ucsal.getId(), "ccet")))
+        assertThatThrownBy(() -> service.create(ADMIN, createRequest(ucsal.getId(), "ccet")))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Já existe um CA com este nome nesta IES.");
     }
@@ -142,7 +144,7 @@ class AcademicCenterServiceTest {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         ucsal.deactivate();
 
-        AcademicCenterResponse response = service.update(ccet.getId(), updateRequest("CCET Novo"));
+        AcademicCenterResponse response = service.update(ADMIN, ccet.getId(), updateRequest("CCET Novo"));
 
         assertThat(response.name()).isEqualTo("CCET Novo");
         assertThat(response.institutionId()).isEqualTo(ucsal.getId());
@@ -157,7 +159,7 @@ class AcademicCenterServiceTest {
         when(centers.existsByInstitutionIdAndNameIgnoreCaseAndIdNot(ucsal.getId(), "CEDU", ccet.getId()))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> service.update(ccet.getId(), updateRequest("CEDU")))
+        assertThatThrownBy(() -> service.update(ADMIN, ccet.getId(), updateRequest("CEDU")))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Já existe um CA com este nome nesta IES.");
         assertThat(ccet.getName()).isEqualTo("CCET");
@@ -167,7 +169,7 @@ class AcademicCenterServiceTest {
     void deactivatePublishesDeactivate() {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
 
-        AcademicCenterResponse response = service.deactivate(ccet.getId());
+        AcademicCenterResponse response = service.deactivate(ADMIN, ccet.getId());
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.INACTIVE);
         assertThat(capturedEvents().getFirst().operationType()).isEqualTo(OperationType.DEACTIVATE);
@@ -179,7 +181,7 @@ class AcademicCenterServiceTest {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         when(professors.countByCenterIdAndStatus(ccet.getId(), RegistrationStatus.ACTIVE)).thenReturn(3L);
 
-        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+        assertThatThrownBy(() -> service.deactivate(ADMIN, ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA tem docentes ativos (3). Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
@@ -192,7 +194,7 @@ class AcademicCenterServiceTest {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         when(courses.countByCenterIdAndStatus(ccet.getId(), RegistrationStatus.ACTIVE)).thenReturn(2L);
 
-        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+        assertThatThrownBy(() -> service.deactivate(ADMIN, ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA tem cursos ativos (2). Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
@@ -205,7 +207,7 @@ class AcademicCenterServiceTest {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         when(centerSpacesQuery.hasActiveSpaces(ccet.getId())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.deactivate(ccet.getId()))
+        assertThatThrownBy(() -> service.deactivate(ADMIN, ccet.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("O CA tem espaços acadêmicos ativos. Inative-os antes de inativar o CA.");
         assertThat(ccet.isActive()).isTrue();
@@ -256,7 +258,7 @@ class AcademicCenterServiceTest {
                 ccet.getCoordinators().stream().filter(CenterCoordinator::isCurrent).count()))
                 .when(centers).flush();
 
-        AcademicCenterResponse response = service.assignCoordinator(ccet.getId(),
+        AcademicCenterResponse response = service.assignCoordinator(ADMIN, ccet.getId(),
                 new AssignCoordinatorRequest(bruno.getId()));
 
         assertThat(currentOnFlush).isNotEmpty().allMatch(count -> count <= 1);
@@ -273,7 +275,7 @@ class AcademicCenterServiceTest {
         AcademicCenter ccet = existingCenter(ucsal, "CCET");
         Professor ana = existingProfessor(ccet, "Ana");
 
-        AcademicCenterResponse response = service.assignCoordinator(ccet.getId(), new AssignCoordinatorRequest(ana.getId()));
+        AcademicCenterResponse response = service.assignCoordinator(ADMIN, ccet.getId(), new AssignCoordinatorRequest(ana.getId()));
 
         assertThat(response.currentCoordinator().professorId()).isEqualTo(ana.getId());
         assertThat(capturedEvents()).extracting(AuditEvent::operationType).containsExactly(OperationType.CREATE);
@@ -285,7 +287,7 @@ class AcademicCenterServiceTest {
         UUID unknown = UUID.randomUUID();
         when(professors.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.assignCoordinator(ccet.getId(), new AssignCoordinatorRequest(unknown)))
+        assertThatThrownBy(() -> service.assignCoordinator(ADMIN, ccet.getId(), new AssignCoordinatorRequest(unknown)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Docente não encontrado.");
     }
@@ -296,9 +298,26 @@ class AcademicCenterServiceTest {
         AcademicCenter cedu = existingCenter(ucsal, "CEDU");
         Professor carla = existingProfessor(cedu, "Carla");
 
-        assertThatThrownBy(() -> service.assignCoordinator(ccet.getId(), new AssignCoordinatorRequest(carla.getId())))
+        assertThatThrownBy(() -> service.assignCoordinator(ADMIN, ccet.getId(), new AssignCoordinatorRequest(carla.getId())))
                 .isInstanceOf(BusinessRuleException.class);
         verify(centers, never()).flush();
+    }
+
+    @Test
+    void everyAuditEventCarriesTheAdministratorOfTheRequest() {
+        // RF021, EST-12: no change of the CA or of its coordinator is logged without its author.
+        service.create(ADMIN, createRequest(ucsal.getId(), "CEDU"));
+        AcademicCenter ccet = existingCenter(ucsal, "CCET");
+        Professor ana = existingProfessor(ccet, "Ana");
+        Professor bruno = existingProfessor(ccet, "Bruno");
+
+        service.update(ADMIN, ccet.getId(), updateRequest("CCET Novo"));
+        service.assignCoordinator(ADMIN, ccet.getId(), new AssignCoordinatorRequest(ana.getId()));
+        service.assignCoordinator(ADMIN, ccet.getId(), new AssignCoordinatorRequest(bruno.getId()));
+        service.deactivate(ADMIN, ccet.getId());
+
+        assertThat(capturedEvents()).hasSizeGreaterThanOrEqualTo(5)
+                .allSatisfy(event -> assertThat(event.userId()).isEqualTo(ADMIN));
     }
 
     // ---------------------------------------------------------------- helpers

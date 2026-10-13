@@ -47,24 +47,24 @@ public class ShiftService {
 
     /** Adds a shift to the list. The name is unique, ignoring case and surrounding spaces. */
     @Transactional
-    public ShiftResponse create(CreateShiftRequest request) {
+    public ShiftResponse create(UUID administratorId, CreateShiftRequest request) {
         String name = request.name().strip();
         if (shifts.existsByNameIgnoreCase(name)) {
             throw new ConflictException("name", "Já existe um turno com este nome.");
         }
         Shift shift = shifts.saveAndFlush(new Shift(name));
-        publish(OperationType.CREATE, shift.getId(), Map.of(), values(shift));
+        publish(administratorId, OperationType.CREATE, shift.getId(), Map.of(), values(shift));
         return response(shift);
     }
 
     /** Deactivates a shift: new courses cannot offer it, the current ones keep it (RN008, D07). */
     @Transactional
-    public ShiftResponse deactivate(UUID shiftId) {
+    public ShiftResponse deactivate(UUID administratorId, UUID shiftId) {
         Shift shift = shifts.findById(shiftId)
                 .orElseThrow(() -> new ResourceNotFoundException("Turno não encontrado."));
         Map<String, String> before = values(shift);
         shift.deactivate();
-        publish(OperationType.DEACTIVATE, shiftId, before, values(shift));
+        publish(administratorId, OperationType.DEACTIVATE, shiftId, before, values(shift));
         return response(shift);
     }
 
@@ -72,8 +72,8 @@ public class ShiftService {
         return new ShiftResponse(shift.getId(), shift.getName(), shift.getStatus());
     }
 
-    private void publish(OperationType type, UUID shiftId, Map<String, String> oldValues, Map<String, String> newValues) {
-        events.publishEvent(new AuditEvent(null, clock.instant(), type, SHIFT, shiftId, oldValues, newValues));
+    private void publish(UUID administratorId, OperationType type, UUID shiftId, Map<String, String> oldValues, Map<String, String> newValues) {
+        events.publishEvent(new AuditEvent(administratorId, clock.instant(), type, SHIFT, shiftId, oldValues, newValues));
     }
 
     private static Map<String, String> values(Shift shift) {

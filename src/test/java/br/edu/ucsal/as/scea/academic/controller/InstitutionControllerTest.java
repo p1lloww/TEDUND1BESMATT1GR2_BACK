@@ -13,10 +13,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import br.edu.ucsal.as.scea.shared.web.PageResponse;
 import java.time.LocalDate;
@@ -27,7 +29,9 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -45,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InstitutionControllerTest {
 
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID ADMIN_ID = UUID.fromString("00000000-0000-0000-0000-000000000009");
 
     @Autowired
     private MockMvc mvc;
@@ -54,9 +59,9 @@ class InstitutionControllerTest {
 
     @Test
     void createReturns201WithTheInstitution() throws Exception {
-        when(service.create(any(CreateInstitutionRequest.class))).thenReturn(details(RegistrationStatus.ACTIVE));
+        when(service.create(eq(ADMIN_ID), any(CreateInstitutionRequest.class))).thenReturn(details(RegistrationStatus.ACTIVE));
 
-        mvc.perform(post("/institutions").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/institutions").with(admin()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"acronym": "UCSal", "name": "Universidade Católica do Salvador",
                          "centralEmail": "contato@ucsal.br", "centralPhone": "7132038000",
                          "rectorName": "Maria"}"""))
@@ -139,9 +144,9 @@ class InstitutionControllerTest {
 
     @Test
     void deactivateAlreadyInactiveReturns422() throws Exception {
-        when(service.deactivate(ID)).thenThrow(new BusinessRuleException("A IES já está inativa."));
+        when(service.deactivate(ADMIN_ID, ID)).thenThrow(new BusinessRuleException("A IES já está inativa."));
 
-        mvc.perform(patch("/institutions/{id}/deactivate", ID))
+        mvc.perform(patch("/institutions/{id}/deactivate", ID).with(admin()))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.message").value("A IES já está inativa."));
     }
@@ -157,9 +162,9 @@ class InstitutionControllerTest {
 
     @Test
     void appointRectorReturnsTheInstitution() throws Exception {
-        when(service.appointRector(eq(ID), any())).thenReturn(details(RegistrationStatus.ACTIVE));
+        when(service.appointRector(eq(ADMIN_ID), eq(ID), any())).thenReturn(details(RegistrationStatus.ACTIVE));
 
-        mvc.perform(put("/institutions/{id}/rector", ID).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/institutions/{id}/rector", ID).with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"Maria\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.acronym").value("UCSal"));
@@ -190,5 +195,19 @@ class InstitutionControllerTest {
     private static InstitutionDetailsResponse details(RegistrationStatus status) {
         return new InstitutionDetailsResponse(ID, "UCSal", "Universidade Católica do Salvador", "contato@ucsal.br",
                 "7132038000", LocalDate.of(2026, 10, 6), status, null, List.of(), List.of());
+    }
+
+    @Test
+    void deactivateIsMadeInTheNameOfTheAccountInTheToken() throws Exception {
+        // RF021, EST-12: the author of the audit log comes from the token, never from the request.
+        mvc.perform(patch("/institutions/{id}/deactivate", ID).with(admin())).andExpect(status().isOk());
+
+        verify(service).deactivate(ADMIN_ID, ID);
+    }
+
+    /** A valid token of an administrator, as the JWT converter of IDA-02 builds it. */
+    private static RequestPostProcessor admin() {
+        return jwt().jwt(token -> token.subject(ADMIN_ID.toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
     }
 }

@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,13 +49,18 @@ public class ShiftController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Acrescenta um turno à lista")
-    public ShiftResponse create(@Valid @RequestBody CreateShiftRequest request) {
-        return service.create(request);
+    public ShiftResponse create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateShiftRequest request) {
+        return service.create(administrator(token), request);
     }
 
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Inativa um turno: novos cursos não podem ofertá-lo, os atuais continuam com ele")
-    public ShiftResponse deactivate(@PathVariable UUID id) {
-        return service.deactivate(id);
+    public ShiftResponse deactivate(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.deactivate(administrator(token), id);
+    }
+
+    /** The token subject is the account id (IDA-02); the filter already refused requests without token. */
+    private static UUID administrator(Jwt token) {
+        return UUID.fromString(token.getSubject());
     }
 }

@@ -96,29 +96,29 @@ public class InstitutionService {
 
     /** Registers an active IES with today's date (RF004) and, if informed, its rector (RF005). */
     @Transactional
-    public InstitutionDetailsResponse create(CreateInstitutionRequest request) {
+    public InstitutionDetailsResponse create(UUID administratorId, CreateInstitutionRequest request) {
         checkAcronymIsFree(request.acronym(), null);
         Institution institution = new Institution(
                 request.acronym(), request.name(), request.centralEmail(), request.centralPhone(), today());
         Rector rector = request.rectorName() == null ? null : institution.appointRector(request.rectorName(), today());
         institutions.saveAndFlush(institution);
 
-        publish(OperationType.CREATE, INSTITUTION, institution.getId(), Map.of(), values(institution));
+        publish(administratorId, OperationType.CREATE, INSTITUTION, institution.getId(), Map.of(), values(institution));
         if (rector != null) {
-            publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
+            publish(administratorId, OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
         }
         return details(institution);
     }
 
     /** Changes the registration data of the IES (RF007). */
     @Transactional
-    public InstitutionDetailsResponse update(UUID institutionId, UpdateInstitutionRequest request) {
+    public InstitutionDetailsResponse update(UUID administratorId, UUID institutionId, UpdateInstitutionRequest request) {
         Institution institution = findInstitution(institutionId);
         checkAcronymIsFree(request.acronym(), institutionId);
 
         Map<String, String> before = values(institution);
         institution.update(request.acronym(), request.name(), request.centralEmail(), request.centralPhone());
-        publish(OperationType.UPDATE, INSTITUTION, institutionId, before, values(institution));
+        publish(administratorId, OperationType.UPDATE, INSTITUTION, institutionId, before, values(institution));
         return details(institution);
     }
 
@@ -127,12 +127,12 @@ public class InstitutionService {
      * CAs: they are deactivated first, bottom up (D28).
      */
     @Transactional
-    public InstitutionDetailsResponse deactivate(UUID institutionId) {
+    public InstitutionDetailsResponse deactivate(UUID administratorId, UUID institutionId) {
         Institution institution = findInstitution(institutionId);
         checkNoActiveCenters(institutionId);
         Map<String, String> before = values(institution);
         institution.deactivate();
-        publish(OperationType.DEACTIVATE, INSTITUTION, institutionId, before, values(institution));
+        publish(administratorId, OperationType.DEACTIVATE, INSTITUTION, institutionId, before, values(institution));
         return details(institution);
     }
 
@@ -143,7 +143,7 @@ public class InstitutionService {
      * An inactive IES does not receive new appointments (RN008).
      */
     @Transactional
-    public InstitutionDetailsResponse appointRector(UUID institutionId, AppointRectorRequest request) {
+    public InstitutionDetailsResponse appointRector(UUID administratorId, UUID institutionId, AppointRectorRequest request) {
         Institution institution = findInstitution(institutionId);
         institution.checkCanAppointRector(request.name());
 
@@ -158,8 +158,8 @@ public class InstitutionService {
         institutions.flush();
 
         previous.ifPresent(ended ->
-                publish(OperationType.UPDATE, RECTOR, ended.getId(), previousBefore, values(institution, ended)));
-        publish(OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
+                publish(administratorId, OperationType.UPDATE, RECTOR, ended.getId(), previousBefore, values(institution, ended)));
+        publish(administratorId, OperationType.CREATE, RECTOR, rector.getId(), Map.of(), values(institution, rector));
         return details(institution);
     }
 
@@ -167,26 +167,26 @@ public class InstitutionService {
 
     /** Creates a pro-rectorate with its pro-rector (RF006, D04). */
     @Transactional
-    public InstitutionDetailsResponse addProRectorate(UUID institutionId, CreateProRectorateRequest request) {
+    public InstitutionDetailsResponse addProRectorate(UUID administratorId, UUID institutionId, CreateProRectorateRequest request) {
         Institution institution = findInstitution(institutionId);
         ProRectorate proRectorate = institution.addProRectorate(request.name(), request.proRectorName(), today());
         institutions.flush();
 
         ProRectorateAppointment appointment = proRectorate.currentAppointment().orElseThrow();
-        publish(OperationType.CREATE, PRO_RECTORATE, proRectorate.getId(), Map.of(), values(institution, proRectorate));
-        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
+        publish(administratorId, OperationType.CREATE, PRO_RECTORATE, proRectorate.getId(), Map.of(), values(institution, proRectorate));
+        publish(administratorId, OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
                 values(proRectorate, appointment));
         return details(institution);
     }
 
     /** Renames a pro-rectorate (RF007). */
     @Transactional
-    public InstitutionDetailsResponse renameProRectorate(UUID institutionId, UUID proRectorateId,
+    public InstitutionDetailsResponse renameProRectorate(UUID administratorId, UUID institutionId, UUID proRectorateId,
                                                          RenameProRectorateRequest request) {
         Institution institution = findInstitution(institutionId);
         Map<String, String> before = values(institution, institution.proRectorate(proRectorateId));
         ProRectorate proRectorate = institution.renameProRectorate(proRectorateId, request.name());
-        publish(OperationType.UPDATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
+        publish(administratorId, OperationType.UPDATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
         return details(institution);
     }
 
@@ -195,7 +195,7 @@ public class InstitutionService {
      * Inactive IES and inactive pro-rectorates do not receive new appointments (RN008).
      */
     @Transactional
-    public InstitutionDetailsResponse appointProRector(UUID institutionId, UUID proRectorateId,
+    public InstitutionDetailsResponse appointProRector(UUID administratorId, UUID institutionId, UUID proRectorateId,
                                                        AppointProRectorRequest request) {
         Institution institution = findInstitution(institutionId);
         institution.requireActiveForNewLinks();
@@ -211,21 +211,21 @@ public class InstitutionService {
         ProRectorateAppointment appointment = proRectorate.appointProRector(request.name(), today());
         institutions.flush();
 
-        previous.ifPresent(ended -> publish(OperationType.UPDATE, PRO_RECTORATE_APPOINTMENT, ended.getId(),
+        previous.ifPresent(ended -> publish(administratorId, OperationType.UPDATE, PRO_RECTORATE_APPOINTMENT, ended.getId(),
                 previousBefore, values(proRectorate, ended)));
-        publish(OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
+        publish(administratorId, OperationType.CREATE, PRO_RECTORATE_APPOINTMENT, appointment.getId(), Map.of(),
                 values(proRectorate, appointment));
         return details(institution);
     }
 
     /** Deactivates a pro-rectorate (D07). Its appointment history is kept. */
     @Transactional
-    public InstitutionDetailsResponse deactivateProRectorate(UUID institutionId, UUID proRectorateId) {
+    public InstitutionDetailsResponse deactivateProRectorate(UUID administratorId, UUID institutionId, UUID proRectorateId) {
         Institution institution = findInstitution(institutionId);
         ProRectorate proRectorate = institution.proRectorate(proRectorateId);
         Map<String, String> before = values(institution, proRectorate);
         proRectorate.deactivate();
-        publish(OperationType.DEACTIVATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
+        publish(administratorId, OperationType.DEACTIVATE, PRO_RECTORATE, proRectorateId, before, values(institution, proRectorate));
         return details(institution);
     }
 
@@ -299,12 +299,12 @@ public class InstitutionService {
     /**
      * Publishes the audit event; the Audit module listens to it (AUD-01).
      *
-     * <p>The account responsible is still {@code null}: it will come from the logged-in user when
-     * authentication exists (IDA cards).
+     * <p>{@code administratorId} is the account of the logged-in administrator, read from the token by the
+     * controller (RF021, EST-12).
      */
-    private void publish(OperationType type, String entityType, UUID entityId,
+    private void publish(UUID administratorId, OperationType type, String entityType, UUID entityId,
                          Map<String, String> oldValues, Map<String, String> newValues) {
-        events.publishEvent(new AuditEvent(null, clock.instant(), type, entityType, entityId, oldValues, newValues));
+        events.publishEvent(new AuditEvent(administratorId, clock.instant(), type, entityType, entityId, oldValues, newValues));
     }
 
     private static Map<String, String> values(Institution institution) {
