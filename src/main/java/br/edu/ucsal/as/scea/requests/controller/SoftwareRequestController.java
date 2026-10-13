@@ -60,6 +60,17 @@ public class SoftwareRequestController {
         return service.listPending(UUID.fromString(token.getSubject()), page, size);
     }
 
+    @GetMapping("/approved")
+    @PreAuthorize(AccessProfiles.COLLABORATOR)
+    @Operation(summary = "Lista solicitações de software aprovadas dos laboratórios do CA do colaborador, "
+            + "que aguardam o registro da instalação")
+    public PageResponse<SoftwareRequestResponse> listApproved(
+            @AuthenticationPrincipal Jwt token,
+            @RequestParam(defaultValue = PageResponse.FIRST_PAGE) @Min(0) int page,
+            @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE) @Min(1) @Max(PageResponse.MAX_SIZE) int size) {
+        return service.listApproved(UUID.fromString(token.getSubject()), page, size);
+    }
+
     @PatchMapping("/{id}/approve")
     @PreAuthorize(AccessProfiles.COLLABORATOR)
     @Operation(summary = "Aprova uma solicitação Pendente de um laboratório do CA do colaborador")

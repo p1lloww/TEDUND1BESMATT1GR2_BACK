@@ -257,6 +257,32 @@ class SoftwareRequestServiceTest {
     }
 
     @Test
+    void listsApprovedRequestsOfTheCollaboratorsCenterWaitingForInstallation() {
+        SoftwareRequest request = existing(PROFESSOR);
+        request.approve(REVIEWER.professorId(), NOW);
+        when(spaces.findSpaceIdsOfCenter(LAB_CENTER)).thenReturn(List.of(LAB));
+        when(requests.findByStatusAndComputerLabIdIn(eq(SoftwareRequestStatus.APPROVED),
+                eq(List.of(LAB)), any())).thenReturn(new PageImpl<>(List.of(request), PageRequest.of(0, 20), 1));
+
+        var page = service.listApproved(REVIEWER_ACCOUNT, 0, 20);
+
+        assertThat(page.content()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(REQUEST_ID);
+            assertThat(item.requesterName()).isEqualTo("Ana Souza");
+            assertThat(item.status()).isEqualTo(SoftwareRequestStatus.APPROVED);
+        });
+        verify(requests, never()).findByStatusAndComputerLabIdIn(eq(SoftwareRequestStatus.PENDING), any(), any());
+    }
+
+    @Test
+    void approvedListIsEmptyWhenTheCenterHasNoSpaces() {
+        when(spaces.findSpaceIdsOfCenter(LAB_CENTER)).thenReturn(List.of());
+
+        assertThat(service.listApproved(REVIEWER_ACCOUNT, 0, 20).content()).isEmpty();
+        verify(requests, never()).findByStatusAndComputerLabIdIn(any(), any(), any());
+    }
+
+    @Test
     void collaboratorApprovesPendingRequestOfOwnCenterAndAuditsIt() {
         SoftwareRequest request = existing(PROFESSOR);
 
