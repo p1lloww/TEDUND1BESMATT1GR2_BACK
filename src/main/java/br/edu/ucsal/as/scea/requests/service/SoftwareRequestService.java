@@ -137,6 +137,20 @@ public class SoftwareRequestService {
     /** Pending software requests of the computer labs of the collaborator's CA (RF033, RN015). */
     @Transactional(readOnly = true)
     public PageResponse<SoftwareRequestResponse> listPending(UUID accountId, int page, int size) {
+        return listByStatus(accountId, SoftwareRequestStatus.PENDING, page, size);
+    }
+
+    /**
+     * Approved software requests of the computer labs of the collaborator's CA, still waiting for the
+     * installation to be registered (RF036, RN015, SOL-14).
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<SoftwareRequestResponse> listApproved(UUID accountId, int page, int size) {
+        return listByStatus(accountId, SoftwareRequestStatus.APPROVED, page, size);
+    }
+
+    private PageResponse<SoftwareRequestResponse> listByStatus(UUID accountId, SoftwareRequestStatus status,
+                                                               int page, int size) {
         UUID centerId = academic.findActiveAccountCenterId(accountId)
                 .orElseThrow(() -> new BusinessRuleException(NO_CENTER));
         List<UUID> spaceIds = spaces.findSpaceIdsOfCenter(centerId);
@@ -144,11 +158,10 @@ public class SoftwareRequestService {
         if (spaceIds.isEmpty()) {
             return PageResponse.of(Page.<SoftwareRequest>empty(pageable), request -> response(request, null));
         }
-        Page<SoftwareRequest> pending = requests.findByStatusAndComputerLabIdIn(
-                SoftwareRequestStatus.PENDING, spaceIds, pageable);
-        Map<UUID, ProfessorSummary> requesters = academic.findProfessors(pending.getContent().stream()
+        Page<SoftwareRequest> found = requests.findByStatusAndComputerLabIdIn(status, spaceIds, pageable);
+        Map<UUID, ProfessorSummary> requesters = academic.findProfessors(found.getContent().stream()
                 .map(SoftwareRequest::getRequesterProfessorId).collect(Collectors.toSet()));
-        return PageResponse.of(pending,
+        return PageResponse.of(found,
                 request -> response(request, requesters.get(request.getRequesterProfessorId())));
     }
 

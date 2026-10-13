@@ -178,8 +178,25 @@ class SoftwareRequestControllerTest {
     }
 
     @Test
+    void collaboratorListsApprovedRequestsWaitingForInstallation() throws Exception {
+        when(service.listApproved(ACCOUNT, 1, 10))
+                .thenReturn(new PageResponse<>(List.of(response(SoftwareRequestStatus.APPROVED)), 1, 10, 11, 2));
+
+        mvc.perform(get("/software-requests/approved").with(collaborator())
+                        .param("page", "1").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$.totalElements").value(11));
+
+        verify(service).listApproved(ACCOUNT, 1, 10);
+    }
+
+    @Test
     void collaboratorEndpointsRejectUserAndInvalidPageSize() throws Exception {
         mvc.perform(get("/software-requests/pending").with(user())).andExpect(status().isForbidden());
+        mvc.perform(get("/software-requests/approved").with(user())).andExpect(status().isForbidden());
+        mvc.perform(get("/software-requests/approved").with(collaborator()).param("size", "101"))
+                .andExpect(status().isBadRequest());
         mvc.perform(get("/software-requests/pending").with(collaborator()).param("size", "101"))
                 .andExpect(status().isBadRequest());
         mvc.perform(patch("/software-requests/{id}/approve", REQUEST_ID).with(user()))
