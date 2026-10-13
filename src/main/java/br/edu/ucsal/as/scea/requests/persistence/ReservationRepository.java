@@ -46,6 +46,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     List<Reservation> findBySpaceIdAndStatusAndUsageDateGreaterThanEqualOrderByUsageDateAscStartTimeAsc(
             UUID spaceId, ReservationStatus status, LocalDate usageDate);
 
+    /** Requests of the spaces with the status from a date on, or in a range of dates (ESP-06, RF038). */
+    List<Reservation> findBySpaceIdInAndStatusAndUsageDateGreaterThanEqualOrderByUsageDateAscStartTimeAsc(
+            Collection<UUID> spaceIds, ReservationStatus status, LocalDate usageDate);
+
+    List<Reservation> findBySpaceIdInAndStatusAndUsageDateBetweenOrderByUsageDateAscStartTimeAsc(
+            Collection<UUID> spaceIds, ReservationStatus status, LocalDate from, LocalDate to);
+
     /** Every request of the professor, of any status (RF042, SOL-04). */
     List<Reservation> findByRequesterProfessorId(UUID requesterProfessorId);
 }

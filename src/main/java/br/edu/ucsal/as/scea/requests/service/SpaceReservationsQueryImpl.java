@@ -1,5 +1,6 @@
 package br.edu.ucsal.as.scea.requests.service;
 
+import br.edu.ucsal.as.scea.requests.persistence.Reservation;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationRepository;
 import br.edu.ucsal.as.scea.requests.persistence.ReservationStatus;
 import br.edu.ucsal.as.scea.spaces.api.ReservedPeriod;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,8 +32,27 @@ public class SpaceReservationsQueryImpl implements SpaceReservationsQuery {
     public List<ReservedPeriod> futureApprovedReservations(UUID spaceId) {
         return reservations.findBySpaceIdAndStatusAndUsageDateGreaterThanEqualOrderByUsageDateAscStartTimeAsc(
                         spaceId, ReservationStatus.APPROVED, LocalDate.now(clock)).stream()
-                .map(reservation -> new ReservedPeriod(reservation.getId(), reservation.getUsageDate(),
-                        reservation.getStartTime(), reservation.getEndTime(), reservation.getRequesterProfessorId()))
+                .map(SpaceReservationsQueryImpl::period)
                 .toList();
+    }
+
+    /** Only APPROVED ones block a period: FINISHED ones already released it (RN020, D01). */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReservedPeriod> reservedPeriods(Collection<UUID> spaceIds, LocalDate from, LocalDate to) {
+        if (spaceIds.isEmpty()) {
+            return List.of();
+        }
+        List<Reservation> approved = to == null
+                ? reservations.findBySpaceIdInAndStatusAndUsageDateGreaterThanEqualOrderByUsageDateAscStartTimeAsc(
+                        spaceIds, ReservationStatus.APPROVED, from)
+                : reservations.findBySpaceIdInAndStatusAndUsageDateBetweenOrderByUsageDateAscStartTimeAsc(
+                        spaceIds, ReservationStatus.APPROVED, from, to);
+        return approved.stream().map(SpaceReservationsQueryImpl::period).toList();
+    }
+
+    private static ReservedPeriod period(Reservation reservation) {
+        return new ReservedPeriod(reservation.getId(), reservation.getSpaceId(), reservation.getUsageDate(),
+                reservation.getStartTime(), reservation.getEndTime(), reservation.getRequesterProfessorId());
     }
 }

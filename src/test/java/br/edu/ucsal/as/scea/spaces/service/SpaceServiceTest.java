@@ -256,7 +256,7 @@ class SpaceServiceTest {
     void affectedReservationOfUnknownRequesterComesWithoutTheName() {
         Space lab = existingSpace("LAB-01");
         when(reservations.futureApprovedReservations(lab.getId())).thenReturn(List.of(new ReservedPeriod(
-                UUID.randomUUID(), TODAY, LocalTime.of(7, 0), LocalTime.of(9, 30), UUID.randomUUID())));
+                UUID.randomUUID(), lab.getId(), TODAY, LocalTime.of(7, 0), LocalTime.of(9, 30), UUID.randomUUID())));
 
         DeactivationResponse response = service.deactivate(collaborator, lab.getId(), "Manutenção", false);
 
@@ -454,8 +454,8 @@ class SpaceServiceTest {
 
     /** An approved reservation two days from now, asked by the professor with the given name. */
     private ReservedPeriod affectedReservation(Space space, UUID professor, String professorName) {
-        ReservedPeriod period = new ReservedPeriod(UUID.randomUUID(), TODAY.plusDays(2), LocalTime.of(7, 0),
-                LocalTime.of(9, 30), professor);
+        ReservedPeriod period = new ReservedPeriod(UUID.randomUUID(), space.getId(), TODAY.plusDays(2),
+                LocalTime.of(7, 0), LocalTime.of(9, 30), professor);
         when(reservations.futureApprovedReservations(space.getId())).thenReturn(List.of(period));
         when(academic.findProfessors(List.of(professor))).thenReturn(Map.of(professor,
                 new ProfessorSummary(professor, professorName, CENTER, "Centro de Exatas", UUID.randomUUID())));

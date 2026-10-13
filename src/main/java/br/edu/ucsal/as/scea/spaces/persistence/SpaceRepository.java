@@ -19,6 +19,9 @@ public interface SpaceRepository extends JpaRepository<Space, UUID> {
 
     List<Space> findByAcademicCenterIdOrderByAcronymAsc(UUID academicCenterId);
 
+    /** Spaces with the status ordered by acronym, e.g. the active ones the user consults (ESP-06). */
+    List<Space> findByStatusOrderByAcronymAsc(SpaceStatus status);
+
     /** Ids of every space of the CA, active or not (SOL-04). */
     @Query("select s.id from Space s where s.academicCenterId = :academicCenterId")
     List<UUID> findIdsByAcademicCenterId(UUID academicCenterId);

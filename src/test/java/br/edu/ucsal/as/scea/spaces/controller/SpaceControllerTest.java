@@ -175,7 +175,7 @@ class SpaceControllerTest {
                 .andExpect(jsonPath("$.deactivated").value(false))
                 .andExpect(jsonPath("$.space.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.affectedReservations[0].usageDate").value("2026-10-14"))
-                .andExpect(jsonPath("$.affectedReservations[0].startTime").value("07:00:00"))
+                .andExpect(jsonPath("$.affectedReservations[0].startTime").value("07:00"))
                 .andExpect(jsonPath("$.affectedReservations[0].requesterName").value("Ana Souza"));
         mvc.perform(patch("/spaces/{id}/deactivate", ID).with(collaborator()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\": \"Manutenção\", \"confirmed\": false}"))

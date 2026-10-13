@@ -10,6 +10,6 @@ import java.util.UUID;
  *
  * @param requesterProfessorId author of the reservation, a professor of the academic module
  */
-public record ReservedPeriod(UUID reservationId, LocalDate usageDate, LocalTime startTime, LocalTime endTime,
-                             UUID requesterProfessorId) {
+public record ReservedPeriod(UUID reservationId, UUID spaceId, LocalDate usageDate, LocalTime startTime,
+                             LocalTime endTime, UUID requesterProfessorId) {
 }
