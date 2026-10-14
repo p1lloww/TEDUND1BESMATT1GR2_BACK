@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 13/10/2026 (Documento de Distribuição de Tarefas gerado, DOC-12)
+Última atualização: 13/10/2026 (funções macro por integrante para o formulário, DOC-13)
 
 ---
 
@@ -410,6 +410,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada.
 
 ## Histórico de mudanças
+- **13/10/2026 — Funções macro por integrante (DOC-13):** `docs/FUNCOES_MACRO_FORMULARIO.md` traz o texto do formulário para cada integrante, derivado dos 79 cards concluídos até a data, com os cards que sustentam cada frase e as contagens por módulo, camada e entregável (D17). Usa os mesmos dados do Documento de Distribuição de Tarefas. Nenhuma decisão nova.
 - **13/10/2026 — Documento de Distribuição de Tarefas gerado (DOC-12):** `docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf`, com 8 páginas e cerca de 0,5 MB (limite: 10 MB), gerado a partir do GitHub Project como prevê a D32: método, equipe, cronologia por dia, resumo por integrante e cards por responsável, sem a coluna Sugestão. Retrato de 13/10/2026, com 78 cards concluídos de 84; é gerado de novo antes do envio (DOC-14), quando os cards restantes fecharem. Nenhuma decisão nova.
 - **13/10/2026 — Modelo C4 exportado em PDF e formato dos artefatos 2 e 3 conferido (DOC-10):** `docs/c4/C4_SCEA.pdf` reúne os níveis 1 a 3 em 5 páginas (capa e uma página por diagrama, em vetor), com cerca de 1 MB (limite: 10 MB). O artefato 2 são os 5 PNG dos Diagramas de Classes (DOC-01 a DOC-05), dentro do limite de 10 arquivos. O nível 3 deixou de ser chamado de "arquitetura-alvo": depois do DOC-09 ele descreve o código. Nenhuma decisão nova.
 - **13/10/2026 — Documento de Requisitos v1.2 conferido e exportado em PDF (DOC-11):** relido contra as decisões D01 a D41, sem mudança no texto dos requisitos; os 109 IDs (50 RF, 29 RNF e 30 RN) existem no documento, e todo ID citado nos cards e neste arquivo existe nele. Ajustes só de forma no `.md` (título e um resto da extração do .docx). Itens 3.1, 10.1 e 12.1 do cenário conferidos.
