@@ -20,5 +20,5 @@ Qualquer navegador baseado no Chromium serve. Abrir o HTML e usar "Imprimir → 
 ## O que precisa andar junto
 
 - Os valores de cor, espaço e raio do livro são os de `src/styles/_tokens.scss`, no repositório do front. Mudou um token lá, atualize o livro aqui.
-- As capturas de `img/` vêm do front: do guia de estilo (`/guia-de-estilo`, só em desenvolvimento) e das telas de login. Se um componente mudar de aparência, refaça a captura correspondente.
+- As capturas de `img/` vêm do front: do guia de estilo (`/style-guide`, só em desenvolvimento) e das telas de login. Se um componente mudar de aparência, refaça a captura correspondente.
 - As fontes do livro ficam em `fonts/` e são cópias das que o front serve em `public/fonts`.

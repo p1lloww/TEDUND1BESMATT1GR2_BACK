@@ -11,7 +11,7 @@ class EmailMessageTest {
     @Test
     void toStringLeavesTheBodyOut() {
         EmailMessage message = new EmailMessage("joao@ucsal.br", "Convite para o SCEA",
-                "Defina sua senha: http://localhost:4200/definir-senha?token=abc123");
+                "Defina sua senha: http://localhost:4200/set-password?token=abc123");
 
         assertTrue(message.toString().contains("joao@ucsal.br"));
         assertFalse(message.toString().contains("abc123"));

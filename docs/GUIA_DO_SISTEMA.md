@@ -163,7 +163,7 @@ Por que não chamar a classe concreta direto:
    e grava o hash de um token de convite (48 h, uso único)
 6. academic publica um AuditEvent (inclusão de docente)
 7. Commit da transação
-8. identity envia o e-mail "Defina sua senha: https://.../definir-senha?token=..."
+8. identity envia o e-mail "Defina sua senha: https://.../set-password?token=..."
 9. Resposta ao Angular: docente cadastrado, convite enviado
 10. Ana abre o link → Angular → POST /auth/password (token + nova senha)
     → identity confere o token (existe? expirou? já usado?), grava o BCrypt

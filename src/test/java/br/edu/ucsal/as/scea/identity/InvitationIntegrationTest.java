@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InvitationIntegrationTest {
 
     private static final String PASSWORD = "Senha-Do-Convite-123";
-    private static final Pattern LINK = Pattern.compile("/definir-senha\\?token=([A-Za-z0-9_-]+)");
+    private static final Pattern LINK = Pattern.compile("/set-password\\?token=([A-Za-z0-9_-]+)");
 
     @Autowired
     private MockMvc mvc;
