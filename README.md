@@ -72,6 +72,7 @@ navegador ──https://localhost─▶ proxy (Nginx, TLS)
 - **Portas:** só o proxy publica as do sistema (80 e 443). O back-end e o banco não têm porta: `localhost:8080` e `localhost:5432` recusam a conexão.
 - **Swagger:** desligado neste modo (perfil `prod`).
 - **Restrições de acesso** (QUA-02; RNF011, RNF012, RNF013): com o sistema no ar, `scripts/verify-access.sh` confere o HTTPS, o CORS, o token e as portas, e sai com erro se algo estiver aberto. Resultados e limites conhecidos em [Verificação das restrições de acesso](docs/VERIFICACAO_ACESSO.md).
+- **Fluxo principal e tempos de resposta** (QUA-01; RNF024): com o sistema no ar, `scripts/verify-main-flow.sh` percorre estrutura, espaço, reserva, aprovação e liberação com os três perfis e mede os tempos; precisa de `jq` e grava dados de teste, que inativa no fim. Resultados e limites conhecidos em [Teste ponta a ponta](docs/TESTE_PONTA_A_PONTA.md).
 - **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md) na subida.
 
 ### Variáveis do `.env`

@@ -409,6 +409,18 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RF023, RF024, RN010, RNF006; D08, D15, D16. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D42 — RNF024: o que são "condições normais de uso" na medição dos tempos
+- **Origem:** QUA-01, em 13/10/2026. O RNF024 pede resposta em até 3 segundos em 95% das requisições de consulta e cadastro "em condições normais de uso", sem dizer quantos usuários, que volume de dados nem onde se mede.
+- **Decisão (13/10/2026, Robson):**
+  - **Um usuário por vez:** as requisições são feitas em sequência, sem acessos simultâneos. Não é teste de carga.
+  - **Amostras:** 30 repetições de cada consulta; cada cadastro da estrutura uma vez por execução, e o pedido e o cancelamento de reserva 10 vezes cada.
+  - **Onde se mede:** no modo entrega (D22, D23), pelo endereço público, com o tempo total visto por quem chama (TLS e proxy incluídos), no mesmo computador do sistema.
+  - **Base:** os dados do próprio roteiro somados aos que já estiverem no banco. Volumes grandes não são medidos.
+  - **Critério:** o percentil 95 das consultas, o dos cadastros e alterações e o de todas as requisições da execução ficam em até 3 segundos. O login entra só no total: não é consulta nem cadastro.
+- **Consequência no código:** `scripts/verify-main-flow.sh`, que percorre o fluxo principal com os três perfis e mede os tempos; nenhuma mudança no sistema. Resultado e limites em `docs/TESTE_PONTA_A_PONTA.md`.
+- **Documento:** RNF024. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## D43 — Rotas do front em inglês e fim da entrada "Identidade"
 - **Origem:** QUA-01, teste manual de 14/10/2026. As rotas do front estavam mistas: o módulo em inglês (`/academic`, `/requests`) e as telas em português (`/academic/docentes/novo`, `/requests/reservas/:id/editar`, `/definir-senha`). O menu "Identidade" abria um componente vazio do esqueleto do GES-07: o que o administrador faz sobre contas (perfis, convite, redefinição de senha) ficou na página do docente (EST-08), e o back não tem rota que liste contas.
 - **Decisão (14/10/2026, Robson):**
@@ -422,6 +434,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 
 ## Histórico de mudanças
 - **14/10/2026 — D43 nova:** rotas do front em inglês, com `/definir-senha` e `/esqueci-senha` redirecionando para `/set-password` e `/forgot-password`; o link do e-mail usa `/set-password`; a entrada "Identidade" sai do menu (QUA-06).
+- **13/10/2026 — D42 nova:** na medição do RNF024, "condições normais de uso" é um usuário por vez, no modo entrega, com 30 amostras de cada consulta e a base do roteiro; não é teste de carga (QUA-01).
 - **13/10/2026 — Funções macro por integrante (DOC-13):** `docs/FUNCOES_MACRO_FORMULARIO.md` traz o texto do formulário para cada integrante, derivado dos 79 cards concluídos até a data, com os cards que sustentam cada frase e as contagens por módulo, camada e entregável (D17). Usa os mesmos dados do Documento de Distribuição de Tarefas. Nenhuma decisão nova.
 - **13/10/2026 — Documento de Distribuição de Tarefas gerado (DOC-12):** `docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf`, com 8 páginas e cerca de 0,5 MB (limite: 10 MB), gerado a partir do GitHub Project como prevê a D32: método, equipe, cronologia por dia, resumo por integrante e cards por responsável, sem a coluna Sugestão. Retrato de 13/10/2026, com 78 cards concluídos de 84; é gerado de novo antes do envio (DOC-14), quando os cards restantes fecharem. Nenhuma decisão nova.
 - **13/10/2026 — Modelo C4 exportado em PDF e formato dos artefatos 2 e 3 conferido (DOC-10):** `docs/c4/C4_SCEA.pdf` reúne os níveis 1 a 3 em 5 páginas (capa e uma página por diagrama, em vetor), com cerca de 1 MB (limite: 10 MB). O artefato 2 são os 5 PNG dos Diagramas de Classes (DOC-01 a DOC-05), dentro do limite de 10 arquivos. O nível 3 deixou de ser chamado de "arquitetura-alvo": depois do DOC-09 ele descreve o código. Nenhuma decisão nova.
