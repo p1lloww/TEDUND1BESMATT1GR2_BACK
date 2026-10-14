@@ -421,7 +421,19 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** RNF024. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D43 — Rotas do front em inglês e fim da entrada "Identidade"
+- **Origem:** QUA-01, teste manual de 14/10/2026. As rotas do front estavam mistas: o módulo em inglês (`/academic`, `/requests`) e as telas em português (`/academic/docentes/novo`, `/requests/reservas/:id/editar`, `/definir-senha`). O menu "Identidade" abria um componente vazio do esqueleto do GES-07: o que o administrador faz sobre contas (perfis, convite, redefinição de senha) ficou na página do docente (EST-08), e o back não tem rota que liste contas.
+- **Decisão (14/10/2026, Robson):**
+  - **Tudo em inglês:** todos os caminhos de rota do front, como o código (D20). Os textos da tela seguem em pt-BR. Exemplos: `/academic/professors/new`, `/requests/reservations/:id/edit`, `/requests/reservation-review`, `/set-password`, `/forgot-password`, `/style-guide`.
+  - **Endereços antigos:** `/definir-senha` e `/esqueci-senha` redirecionam para os novos, mantendo o `token`, para os convites já enviados continuarem valendo. As demais rotas antigas não têm redirecionamento.
+  - **Link do e-mail:** o back passa a montar `SCEA_FRONT_URL/set-password?token=...` no convite e na redefinição.
+  - **Sem "Identidade" no menu:** `/identity` redireciona para `/academic/professors`. A pasta `identity` do front continua com o login, as telas de senha, o acesso negado e o serviço de contas.
+- **Consequência no código:** rotas, `routerLink` e testes do front (QUA-06, FRONT); `PasswordLinkMailer.PASSWORD_PATH` e os testes do e-mail no back.
+- **Documento:** D20, D25. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **14/10/2026 — D43 nova:** rotas do front em inglês, com `/definir-senha` e `/esqueci-senha` redirecionando para `/set-password` e `/forgot-password`; o link do e-mail usa `/set-password`; a entrada "Identidade" sai do menu (QUA-06).
 - **13/10/2026 — D42 nova:** na medição do RNF024, "condições normais de uso" é um usuário por vez, no modo entrega, com 30 amostras de cada consulta e a base do roteiro; não é teste de carga (QUA-01).
 - **13/10/2026 — Funções macro por integrante (DOC-13):** `docs/FUNCOES_MACRO_FORMULARIO.md` traz o texto do formulário para cada integrante, derivado dos 79 cards concluídos até a data, com os cards que sustentam cada frase e as contagens por módulo, camada e entregável (D17). Usa os mesmos dados do Documento de Distribuição de Tarefas. Nenhuma decisão nova.
 - **13/10/2026 — Documento de Distribuição de Tarefas gerado (DOC-12):** `docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf`, com 8 páginas e cerca de 0,5 MB (limite: 10 MB), gerado a partir do GitHub Project como prevê a D32: método, equipe, cronologia por dia, resumo por integrante e cards por responsável, sem a coluna Sugestão. Retrato de 13/10/2026, com 78 cards concluídos de 84; é gerado de novo antes do envio (DOC-14), quando os cards restantes fecharem. Nenhuma decisão nova.

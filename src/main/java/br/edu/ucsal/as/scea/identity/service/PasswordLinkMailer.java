@@ -32,7 +32,7 @@ import java.util.Map;
 @Component
 class PasswordLinkMailer {
 
-    static final String PASSWORD_PATH = "/definir-senha?token=";
+    static final String PASSWORD_PATH = "/set-password?token=";
 
     private final EmailSender emailSender;
     private final ApplicationEventPublisher events;

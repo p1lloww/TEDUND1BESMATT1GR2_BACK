@@ -29,7 +29,7 @@ class SmtpEmailSenderTest {
     private static final String TOKEN = "f3a9c1-token-secreto";
     private static final EmailMessage INVITE = new EmailMessage("joao@ucsal.br",
             "Convite para o SCEA",
-            "Olá, João. Defina sua senha: http://localhost:4200/definir-senha?token=" + TOKEN);
+            "Olá, João. Defina sua senha: http://localhost:4200/set-password?token=" + TOKEN);
 
     private JavaMailSender mailSender;
     private SmtpEmailSender sender;
@@ -77,7 +77,7 @@ class SmtpEmailSenderTest {
         assertTrue(output.getAll().contains("E-mail not sent to joao@ucsal.br"));
         assertTrue(output.getAll().contains("Connection refused"));
         assertFalse(output.getAll().contains(TOKEN));
-        assertFalse(output.getAll().contains("definir-senha"));
+        assertFalse(output.getAll().contains("set-password"));
     }
 
     @Test

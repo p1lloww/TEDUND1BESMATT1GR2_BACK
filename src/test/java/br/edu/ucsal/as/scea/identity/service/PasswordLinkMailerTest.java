@@ -56,7 +56,7 @@ class PasswordLinkMailerTest {
         assertThat(message.getValue().to()).isEqualTo("ana@ucsal.br");
         assertThat(message.getValue().subject()).contains("Convite");
         assertThat(message.getValue().body())
-                .contains("https://scea.ucsal.br/definir-senha?token=" + TOKEN)
+                .contains("https://scea.ucsal.br/set-password?token=" + TOKEN)
                 .contains("48 horas");
 
         AuditEvent audit = audit();
@@ -131,7 +131,7 @@ class PasswordLinkMailerTest {
         ArgumentCaptor<EmailMessage> message = ArgumentCaptor.forClass(EmailMessage.class);
         verify(emailSender).send(message.capture());
         assertThat(message.getValue().subject()).contains("redefinição");
-        assertThat(message.getValue().body()).contains("1 hora").contains("definir-senha?token=" + TOKEN);
+        assertThat(message.getValue().body()).contains("1 hora").contains("set-password?token=" + TOKEN);
     }
 
     private AuditEvent audit() {
