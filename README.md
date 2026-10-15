@@ -22,6 +22,7 @@ Leia antes de codar:
 - [Matriz de rastreabilidade](docs/DOC-09-MATRIZ-RASTREABILIDADE.md): cada RF, RNF e RN ligado às classes, ao componente do C4 e ao diagrama de classes.
 - [Guia do Sistema](docs/GUIA_DO_SISTEMA.md): o sistema explicado para quem vai programar nele (módulos, camadas, chamada × evento, glossário PT → EN).
 - [Dados de demonstração](docs/DADOS_DE_DEMONSTRACAO.md): seed do cenário (perfil `demo`) e o que fica para o cadastro ao vivo.
+- [Roteiro da apresentação](docs/ROTEIRO_APRESENTACAO.md): preparação, contas de exemplo por perfil, cadastro ao vivo e ordem da demonstração.
 
 ## Como executar o sistema
 
@@ -74,6 +75,7 @@ navegador ──https://localhost─▶ proxy (Nginx, TLS)
 - **Restrições de acesso** (QUA-02; RNF011, RNF012, RNF013): com o sistema no ar, `scripts/verify-access.sh` confere o HTTPS, o CORS, o token e as portas, e sai com erro se algo estiver aberto. Resultados e limites conhecidos em [Verificação das restrições de acesso](docs/VERIFICACAO_ACESSO.md).
 - **Fluxo principal e tempos de resposta** (QUA-01; RNF024): com o sistema no ar, `scripts/verify-main-flow.sh` percorre estrutura, espaço, reserva, aprovação e liberação com os três perfis e mede os tempos; precisa de `jq` e grava dados de teste, que inativa no fim. Resultados e limites conhecidos em [Teste ponta a ponta](docs/TESTE_PONTA_A_PONTA.md).
 - **Dados do cenário:** `SCEA_PROFILES=prod,demo` no `.env` roda o [seed de demonstração](docs/DADOS_DE_DEMONSTRACAO.md) na subida.
+- **Apresentação** (QUA-04, D44): com o seed carregado, `scripts/prepare-demo.sh` cria pela API uma conta de cada perfil, os espaços e solicitações para a análise ao vivo. Preparação, contas e ordem da demonstração em [Roteiro da apresentação](docs/ROTEIRO_APRESENTACAO.md).
 
 ### Variáveis do `.env`
 
