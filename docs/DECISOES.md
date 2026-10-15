@@ -4,7 +4,7 @@ Registro das ambiguidades do cenário e da decisão do grupo para cada uma. As d
 
 Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a antiga: marque como **substituída** e aponte a nova (ver "Histórico de mudanças" no fim).
 
-Última atualização: 13/10/2026 (funções macro por integrante para o formulário, DOC-13)
+Última atualização: 15/10/2026 (artefato 4 e funções macro gerados de novo para o envio, DOC-14)
 
 ---
 
@@ -446,6 +446,7 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Situação:** fechada.
 
 ## Histórico de mudanças
+- **15/10/2026 — Artefatos prontos para o envio (DOC-14):** o Documento de Distribuição de Tarefas (`docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf`, 8 páginas, cerca de 0,5 MB) e o `docs/FUNCOES_MACRO_FORMULARIO.md` foram gerados de novo a partir do GitHub Project, com 83 cards concluídos de 84 (só o DOC-14 aberto). Os 5 integrantes conferiram e aprovaram o próprio parágrafo das funções macro. Nenhuma decisão nova.
 - **15/10/2026 — D44 nova:** contas de exemplo da apresentação criadas pelo `scripts/prepare-demo.sh`, com a senha definida pelo link do convite; cadastro ao vivo reduzido a PUC-Rio → CTC → Ciência da Computação, com CHUM se houver tempo (QUA-04).
 - **14/10/2026 — D43 nova:** rotas do front em inglês, com `/definir-senha` e `/esqueci-senha` redirecionando para `/set-password` e `/forgot-password`; o link do e-mail usa `/set-password`; a entrada "Identidade" sai do menu (QUA-06).
 - **13/10/2026 — D42 nova:** na medição do RNF024, "condições normais de uso" é um usuário por vez, no modo entrega, com 30 amostras de cada consulta e a base do roteiro; não é teste de carga (QUA-01).
