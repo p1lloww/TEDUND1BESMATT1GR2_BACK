@@ -432,7 +432,21 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** D20, D25. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D44 — Contas de exemplo da apresentação criadas por script, pelo fluxo do convite
+- **Origem:** QUA-04, em 15/10/2026. A apresentação precisa de uma conta pronta de cada perfil, mas o seed do cenário (EST-06) cria só IES, CAs e cursos. A conta do docente nasce sem senha e só ganha senha pelo link do convite (D25).
+- **Opções avaliadas:** (1) estender o `DemoDataSeeder` com docentes e contas já com senha, o que exigiria gravar a senha por fora do convite e contornaria a D25; (2) um script que, com o sistema no ar, cadastra pela API e define cada senha pelo link do convite lido na caixa do Mailpit.
+- **Decisão (15/10/2026, Robson):** opção 2.
+  - **`scripts/prepare-demo.sh`:** com o sistema no modo entrega e o seed carregado, cadastra os docentes de exemplo no CCET (um Colaborador, que também é Usuário, e um só Usuário), define as senhas pelo convite, cria os espaços do colaborador e deixa solicitações pendentes para a análise ao vivo.
+  - **Idempotente:** o que já existe é reaproveitado e nada é duplicado.
+  - **Senha comum de demonstração:** fictícia, configurável por variável de ambiente e escrita no roteiro.
+  - **Cadastro ao vivo reduzido:** o obrigatório é PUC-Rio → CTC → Ciência da Computação (IES → CA → curso); CHUM entra se houver tempo; PUC-SP, CCSA, CTCH e Engenharia de Controle e Automação ficam listados no roteiro como do cenário, não cadastrados. O enunciado pede "algumas" IES e CAs ao vivo (D06).
+- **Motivo:** as regras, a auditoria e o convite valem como num uso real; o seed continua só com a estrutura e sem senhas.
+- **Consequência no código:** `scripts/prepare-demo.sh` e `docs/ROTEIRO_APRESENTACAO.md`; nenhuma mudança no sistema.
+- **Documento:** D06, D25. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **15/10/2026 — D44 nova:** contas de exemplo da apresentação criadas pelo `scripts/prepare-demo.sh`, com a senha definida pelo link do convite; cadastro ao vivo reduzido a PUC-Rio → CTC → Ciência da Computação, com CHUM se houver tempo (QUA-04).
 - **14/10/2026 — D43 nova:** rotas do front em inglês, com `/definir-senha` e `/esqueci-senha` redirecionando para `/set-password` e `/forgot-password`; o link do e-mail usa `/set-password`; a entrada "Identidade" sai do menu (QUA-06).
 - **13/10/2026 — D42 nova:** na medição do RNF024, "condições normais de uso" é um usuário por vez, no modo entrega, com 30 amostras de cada consulta e a base do roteiro; não é teste de carga (QUA-01).
 - **13/10/2026 — Funções macro por integrante (DOC-13):** `docs/FUNCOES_MACRO_FORMULARIO.md` traz o texto do formulário para cada integrante, derivado dos 79 cards concluídos até a data, com os cards que sustentam cada frase e as contagens por módulo, camada e entregável (D17). Usa os mesmos dados do Documento de Distribuição de Tarefas. Nenhuma decisão nova.
