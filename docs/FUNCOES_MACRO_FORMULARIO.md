@@ -2,14 +2,14 @@
 
 Texto para o campo do formulário de entrega que descreve o que cada integrante fez. Segue a D17: as funções não foram definidas antes; saem dos cards que cada um **entregou** no GitHub Project, por módulo, camada e entregável. Por isso batem com o [Documento de Distribuição de Tarefas](Distribuicao_de_Tarefas_SCEA_GR2.pdf) (artefato 4).
 
-- **Fonte:** GitHub Project "SCEA - TED GR2", em 13/10/2026: 79 cards concluídos de 84.
+- **Fonte:** GitHub Project "SCEA - TED GR2", em 15/10/2026: 83 cards concluídos de 84. O que falta é o DOC-14, o próprio envio do formulário.
 - **Responsável de cada card:** quem entregou, que é o autor da PR que fechou o card (D17).
 - **Como ler:** o parágrafo de cada integrante é o texto para o formulário. A lista abaixo dele mostra os cards que sustentam cada frase.
 - **Revisão de código:** não é card, então não entra nas contagens. Vem do histórico de revisões das pull requests nos dois repositórios.
 
 | Integrante | Papel | Cards | Onde se concentrou |
 |---|---|---:|---|
-| Robson Santos | Scrum Master | 32 | Infraestrutura e banco de dados, back-end (Identidade e Acesso, docentes, relatórios e espaços), telas dos módulos, documentos de entrega e revisão das PRs do time |
+| Robson Santos | Scrum Master | 36 | Infraestrutura e banco de dados, back-end (Identidade e Acesso, docentes, relatórios e espaços), telas dos módulos, testes ponta a ponta e apresentação, documentos de entrega e revisão das PRs do time |
 | Edson Abdon | Desenvolvedor | 16 | Back-end de Solicitações e de Estrutura Acadêmica |
 | Matheus Pombo | Desenvolvedor | 14 | Diagramas de Classes, base do front-end e solicitações de software |
 | Caique Souza | Desenvolvedor | 9 | Back-end de Espaços, banco de dados e testes do núcleo de reservas |
@@ -17,18 +17,19 @@ Texto para o campo do formulário de entrega que descreve o que cada integrante 
 
 ## Robson Santos (Scrum Master)
 
-> Scrum Master e revisor: organizou o backlog e o GitHub Project, acompanhou a distribuição diária dos cards e revisou e aprovou as pull requests dos outros integrantes antes do merge. Montou a infraestrutura do projeto (repositórios, banco de dados PostgreSQL no Docker Compose em rede interna e com credencial própria, HTTPS por proxy reverso, envio de e-mail e os pipelines de PR do back e do front) e o esqueleto do monolito modular. No back-end, fez a base de Identidade e Acesso (contas e perfis, login com JWT e convite por e-mail), o cadastro de docentes, os relatórios do administrador e as consultas e a inativação de espaços. No front-end, fez as telas de Espaços, de IES e Centro Acadêmico, dos relatórios, de solicitação de software, do colaborador e dos logs de auditoria. Na documentação, fez o Diagrama de Classes de Identidade, o C4 níveis 1 e 2, a matriz de rastreabilidade e a exportação dos artefatos em PDF.
+> Scrum Master e revisor: organizou o backlog e o GitHub Project, acompanhou a distribuição diária dos cards e revisou e aprovou as pull requests dos outros integrantes antes do merge. Montou a infraestrutura do projeto (repositórios, banco de dados PostgreSQL no Docker Compose em rede interna e com credencial própria, HTTPS por proxy reverso, envio de e-mail e os pipelines de PR do back e do front) e o esqueleto do monolito modular. No back-end, fez a base de Identidade e Acesso (contas e perfis, login com JWT e convite por e-mail), o cadastro de docentes, os relatórios do administrador e as consultas e a inativação de espaços. No front-end, fez as telas de Espaços, de IES e Centro Acadêmico, dos relatórios, de solicitação de software, do colaborador e dos logs de auditoria. Na documentação, fez o Diagrama de Classes de Identidade, o C4 níveis 1 e 2, a matriz de rastreabilidade, a exportação dos artefatos em PDF e o texto deste formulário. Na qualidade, fez o teste ponta a ponta do fluxo principal com a medição de desempenho, a revisão final de usabilidade (telas no celular, mensagens e confirmações) e os dados e o roteiro da apresentação.
 
 - **Gestão e infraestrutura:** GES-01, GES-02, GES-03, GES-09, GES-10, QUA-07, QUA-08, QUA-02.
 - **Banco de dados:** GES-04 (PostgreSQL no Docker Compose, em rede interna, sem porta exposta e com credencial dedicada ao back-end).
 - **Back-end:** IDA-01, IDA-02, IDA-07 (Identidade e Acesso); EST-04, EST-09 (Estrutura Acadêmica); ESP-05, ESP-06, ESP-09 (Espaços).
 - **Front-end:** ESP-07, ESP-08 (Espaços); EST-07, EST-10 (Estrutura Acadêmica); SOL-14, SOL-15, SOL-16 (Solicitações); AUD-04 (Auditoria).
-- **Documentação:** DOC-02 (Diagrama de Classes); DOC-07, DOC-10 (C4); DOC-09, DOC-11 (Requisitos); DOC-12 (Distribuição de Tarefas); QUA-05 (README de execução).
-- **Revisão de código:** revisou e aprovou 42 das 47 pull requests dos outros integrantes mergeadas até 13/10/2026 (37 de 41 no BACK e 5 de 6 no FRONT). A revisão não é um card: aparece no histórico de cada PR.
+- **Documentação:** DOC-02 (Diagrama de Classes); DOC-07, DOC-10 (C4); DOC-09, DOC-11 (Requisitos); DOC-12 (Distribuição de Tarefas); DOC-13 (Formulário); QUA-05 (README de execução).
+- **Qualidade:** QUA-01 (teste ponta a ponta e desempenho), QUA-06 (revisão final de usabilidade), QUA-04 (dados e roteiro da apresentação).
+- **Revisão de código:** revisou e aprovou 42 das 47 pull requests dos outros integrantes mergeadas até 15/10/2026 (37 de 41 no BACK e 5 de 6 no FRONT). A revisão não é um card: aparece no histórico de cada PR.
 
 | Módulos | Camadas | Entregáveis |
 |---|---|---|
-| Transversal (15), Espaços (5), Estrutura Acadêmica (4), Identidade e Acesso (4), Solicitações (3), Auditoria (1) | Back (9), Front (8), Documentação (7), Infra (7), Qualidade (1) | Sistema (25), C4 (2), Distribuição de Tarefas (2), Requisitos (2), Diagrama de Classes (1) |
+| Transversal (19), Espaços (5), Estrutura Acadêmica (4), Identidade e Acesso (4), Solicitações (3), Auditoria (1) | Back (9), Front (8), Documentação (8), Infra (7), Qualidade (4) | Sistema (28), C4 (2), Distribuição de Tarefas (2), Requisitos (2), Diagrama de Classes (1), Formulário (1) |
 
 ## Edson Abdon
 
@@ -83,16 +84,16 @@ Texto para o campo do formulário de entrega que descreve o que cada integrante 
 
 ## Conferência de cada integrante
 
-Cada integrante confere a própria parte antes do envio do formulário (DOC-14).
+Cada integrante conferiu a própria parte antes do envio do formulário (DOC-14) e concordou com o parágrafo que o descreve, sem pedir mudança.
 
 | Integrante | Conferido |
 |---|---|
-| Robson Santos | pendente |
-| Edson Abdon | pendente |
-| Matheus Pombo | pendente |
-| Caique Souza | pendente |
-| Carlos Henrique | pendente |
+| Robson Santos | concordou (15/10/2026) |
+| Edson Abdon | concordou (15/10/2026) |
+| Matheus Pombo | concordou (15/10/2026) |
+| Caique Souza | concordou (15/10/2026) |
+| Carlos Henrique | concordou (15/10/2026) |
 
 ## Como gerar as contagens de novo
 
-`python3 scripts/funcoes_macro.py` (fora dos repositórios, com o Scrum Master) lista os cards concluídos de cada integrante com as contagens por módulo, camada e entregável. Ele lê os mesmos dados do Documento de Distribuição de Tarefas. Se algum card fechar depois de 13/10/2026, as contagens e o parágrafo do responsável são atualizados junto com o PDF do artefato 4.
+`python3 scripts/funcoes_macro.py` (fora dos repositórios, com o Scrum Master) lista os cards concluídos de cada integrante com as contagens por módulo, camada e entregável. Ele lê os mesmos dados do Documento de Distribuição de Tarefas. Se algum card fechar depois de 15/10/2026, as contagens e o parágrafo do responsável são atualizados junto com o PDF do artefato 4.
