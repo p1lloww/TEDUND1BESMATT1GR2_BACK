@@ -46,7 +46,72 @@ Os perfis se acumulam: o coordenador tem **Usuário + Colaborador** (D04).
 
 Analogia: o **RH** registra o funcionário; a **portaria** faz o crachá. A portaria não guarda a ficha do RH, só o número do funcionário.
 
-## 3. Os módulos (D16)
+## 3. Objetivos da arquitetura
+
+Os objetivos da arquitetura são os **atributos de qualidade** que o SCEA precisa atingir. Eles orientam as decisões estruturais e servem de critério para escolher entre alternativas: diante de duas soluções, fica a que atende melhor a esses objetivos. As funções do sistema (os RF) podem ser entregues por quase qualquer arquitetura; o que levou a esta são as qualidades abaixo.
+
+Três conceitos que não se confundem:
+
+| | O que é | Quem define | Exemplo no SCEA |
+|---|---|---|---|
+| **Objetivo** | Qualidade que o sistema precisa ter | Vem dos requisitos e do contexto | Poder ser quebrado em microsserviços na 2ª unidade |
+| **Restrição** | Limite imposto de fora, que não se discute | Professor ou cliente | Front em Angular, back em Java/Spring, banco PostgreSQL (RNF018–RNF023) |
+| **Decisão** | Escolha da equipe entre alternativas, para atingir um objetivo dentro das restrições | Equipe, registrada em [DECISOES.md](DECISOES.md) | Monolito modular com módulos donos dos seus dados (D16) |
+
+Nem todo requisito não funcional é um objetivo da arquitetura. Os de tecnologia (RNF018–RNF023) são restrições, e os de apresentação (por exemplo, datas em dd/mm/aaaa, RNF005) são requisitos de tela que não mudam a estrutura do sistema.
+
+### 3.1 Manutenibilidade e evolução
+
+- **Por quê:** na 2ª unidade cada módulo deve poder virar um microsserviço (D16). Quatro devs trabalham em paralelo, e cada um precisa mexer num módulo sem quebrar os outros.
+- **Decisões:** monolito modular, com cada módulo dono dos seus dados e acessível só pela sua `api/` (D16, seções 4 a 7). Camadas controle, serviço e persistência (RNF027). Dependência invertida quando um módulo precisa de quem depende dele: `spaces` declara `SpaceReservationsQuery` e `requests` implementa. Migrations separadas por módulo.
+- **Como verificar:** o `ModuleBoundariesTest` (ArchUnit, QUA-03) falha o build se um módulo importar o interior de outro ou se surgir um ciclo. O pipeline (QUA-07) roda os testes em todo PR.
+
+**Camadas, e não Clean Architecture, dentro do módulo (D45).** Monolito modular e Clean Architecture respondem a perguntas diferentes e podem andar juntos:
+
+| | Monolito modular | Clean Architecture |
+|---|---|---|
+| Pergunta | Como dividir o sistema em pedaços de negócio? | Como organizar o interior de cada pedaço? |
+| Corte | Vertical: Espaços, Solicitações, Identidade... | Em anéis: domínio, casos de uso, adaptadores |
+| Regra | Um módulo só usa outro pela `api/` | Dentro do módulo, as dependências apontam para o domínio, que não conhece framework nem banco |
+
+O SCEA adota a primeira e, dentro de cada módulo, as **camadas** do RNF027 (controle → serviço → persistência). Por isso as entidades são **entidades JPA**: a mesma classe guarda a regra de negócio e o mapeamento para a tabela. Em `Space`, por exemplo, `deactivate(reason)` (RF029) convive com `@Entity`, `@Table` e `@Column`. Na Clean Architecture seriam duas classes, um `Space` de domínio sem anotações e uma entidade JPA na borda, ligadas por um mapeador.
+
+Motivos:
+
+- O objetivo é a separação **entre** módulos, para a quebra em microsserviços. O `ModuleBoundariesTest` já garante essa separação, e a Clean Architecture não a reforça.
+- Isolar o domínio do Spring e do PostgreSQL não é objetivo: os dois são restrições do projeto (RNF019, RNF020) e não vão ser trocados.
+- O custo: cada entidade viraria duas classes e um mapeador, e cada repositório, uma interface no domínio e uma implementação na borda. Isso dobra o código de persistência de uma equipe de quatro com prazo curto.
+- A regra continua testável sem banco, porque fica na entidade: `SpaceTest` testa `deactivate` sem subir o Spring.
+
+A inversão de dependência continua sendo usada onde ela resolve um problema real, **entre módulos** (o `SpaceReservationsQuery` acima).
+
+### 3.2 Segurança
+
+- **Por quê:** é o maior grupo de não funcionais (RNF007–RNF017). O sistema guarda dados pessoais de docentes (LGPD, RNF017), e aprovar ou reprovar um pedido é uma ação que só o perfil certo pode fazer.
+- **Decisões:**
+  - **Controle de acesso:** Spring Security com JWT, senha com BCrypt e perfis no PostgreSQL (RNF007–RNF009). Perfil exigido em cada endpoint com `@PreAuthorize`, independentemente do que o front mostra (RNF010). Token expira em 1 hora (RNF014).
+  - **Isolamento:** o back só aceita a origem do front (CORS) e requisições com token (RNF011). O banco fica numa rede interna, sem porta publicada, e o back usa uma credencial dedicada (RNF012). Tudo passa pelo proxy Nginx com HTTPS (RNF013, D23).
+  - **Proteção das entradas:** validação e sanitização no back e consultas parametrizadas (RNF015).
+  - **Rastreabilidade:** toda operação gera um log de auditoria, que a aplicação não consegue alterar nem apagar; a migration retira `UPDATE`, `DELETE` e `TRUNCATE` da tabela (RNF016).
+- **Como verificar:** `ControllerAuthorizationTest` falha se uma rota nova ficar sem perfil; `scripts/verify-access.sh` (QUA-02) confere HTTPS, CORS, token e portas com o sistema no ar; `AuditLogImmutabilityTest` confere que o módulo de auditoria não tem rota de escrita, que o repositório só insere e lê e que o log não tem setter.
+
+### 3.3 Integridade e consistência dos dados
+
+- **Por quê:** o valor do sistema está em não haver duas reservas aprovadas para o mesmo espaço no mesmo horário (RN019). Um erro aqui leva dois professores ao mesmo laboratório, que é exatamente o problema que o cliente quer resolver.
+- **Decisões:** toda regra de negócio fica no back (RNF022). A aprovação roda numa transação com duas travas: a da solicitação (`SELECT ... FOR UPDATE`) e a do par espaço e data (`pg_advisory_xact_lock`) (RNF025, D36). Chaves estrangeiras e restrições no banco (RNF026). Nada é apagado: cadastros são inativados (D07), e a inativação não age em cascata (D28).
+- **Como verificar:** `ReservationApprovalConcurrencyTest` dispara duas aprovações simultâneas de pedidos que se sobrepõem: a segunda espera a primeira e é recusada. Editar ou cancelar durante a aprovação também espera e é recusado; `ReservationOverlapIntegrationTest` cobre as sobreposições parciais.
+
+### 3.4 Desempenho
+
+- **Por quê:** consultas e cadastros devem responder em até 3 segundos em 95% das requisições, em condições normais de uso (RNF024).
+- **Decisões:** "condições normais" é um usuário por vez no modo entrega, sem teste de carga (D42). Consultas paginadas e buscas por índice (por exemplo, `lower(login)`).
+- **Como verificar:** `scripts/verify-main-flow.sh` (QUA-01) mede 30 amostras de cada consulta e reprova se o percentil 95 passar do limite. Resultado em [Teste ponta a ponta](TESTE_PONTA_A_PONTA.md).
+
+### 3.5 O que ficou de fora de propósito
+
+**Disponibilidade e escalabilidade** não são objetivos desta entrega. Nenhum requisito pede, e o uso esperado é pequeno e sem picos: poucas instituições e poucos usuários ao mesmo tempo. Por isso o sistema roda numa instância só, no Docker Compose, sem redundância. Se virar requisito, a separação em módulos (3.1) é o que permite escalar só a parte que precisar.
+
+## 4. Os módulos (D16)
 
 O back-end é um **monolito modular**: uma única aplicação, dividida em módulos com fronteiras claras, para que na 2ª unidade cada módulo possa virar um microsserviço. Cada módulo é **dono** dos seus dados: só ele grava e altera esses dados; os outros pedem pela API pública.
 
@@ -65,7 +130,7 @@ Pontos que costumam confundir:
 - **Relatórios** ficam no módulo dono dos dados: os do administrador em `academic`, os do colaborador e do usuário em `requests`.
 - O **`shared`** não é um módulo de negócio. Não depende de nenhum módulo e não tem regra de negócio.
 
-## 4. Dependências entre módulos
+## 5. Dependências entre módulos
 
 Uma seta de **ator → módulo** quer dizer "usa pela tela". Uma seta de **módulo → módulo** quer dizer "o código importa classes do outro". Só estas dependências de código são permitidas:
 
@@ -84,7 +149,7 @@ Quando um módulo precisa de algo de quem depende dele, a dependência é **inve
 
 O card QUA-03 transforma essas regras em teste automatizado.
 
-## 5. As camadas de um módulo (RNF027)
+## 6. As camadas de um módulo (RNF027)
 
 Todo módulo tem a mesma estrutura:
 
@@ -107,7 +172,7 @@ O Angular **não chama uma classe**: ele manda `POST /professors` e o Spring ent
 
 **Regra de ouro:** de fora de um módulo, só se importa o pacote `api` dele. `controller`, `service` e `persistence` são internos.
 
-## 6. Interface na `api`, implementação no `service`
+## 7. Interface na `api`, implementação no `service`
 
 A API pública de um módulo é uma **interface**: ela diz *o que* o módulo oferece, sem mostrar *como* faz. A implementação fica escondida no `service`.
 
@@ -139,7 +204,7 @@ Por que não chamar a classe concreta direto:
 
 **O mínimo necessário cruza a fronteira.** `createForProfessor` recebe só o **id do docente** (a ligação, D15) e o **e-mail** (vira o login e recebe o convite). O nome não entra (é dado da Estrutura, e a Identidade não precisa dele), nem o perfil (todo docente começa como Usuário, D04). Volta só o **id da conta**: a senha nunca sai do módulo Identidade (D25).
 
-## 7. Chamada direta × evento
+## 8. Chamada direta × evento
 
 | Situação | Mecanismo | Exemplo no SCEA |
 |---|---|---|
@@ -152,7 +217,7 @@ Por que não chamar a classe concreta direto:
 
 **Ganho extra:** para acrescentar um comportamento novo (por exemplo, mandar e-mail quando a conta é criada), basta criar um novo ouvinte do evento, **sem alterar** o módulo que publica (princípio Aberto/Fechado).
 
-## 8. Fluxo completo: cadastro de docente
+## 9. Fluxo completo: cadastro de docente
 
 ```
 1. Admin preenche "Novo docente" no Angular
@@ -172,7 +237,7 @@ Por que não chamar a classe concreta direto:
 
 Os passos 3 a 6 acontecem **na mesma transação**: se a conta não puder ser criada (por exemplo, e-mail já usado), o docente também não é gravado. O e-mail (passo 8) só sai **depois do commit** (`@TransactionalEventListener(phase = AFTER_COMMIT)`): assim nunca chega convite de um cadastro que foi desfeito, e uma falha no envio não desfaz o cadastro, porque o administrador pode reenviar o convite (RN029).
 
-## 9. Glossário PT → EN (D20)
+## 10. Glossário PT → EN (D20)
 
 O código é escrito em inglês; os requisitos, a documentação e as mensagens ao usuário, em português.
 

@@ -445,7 +445,17 @@ Toda decisão nova entra aqui com a data. Se uma decisão mudar, não apague a a
 - **Documento:** D06, D25. Documento de Requisitos sem mudança de texto.
 - **Situação:** fechada.
 
+## D45 — Camadas dentro do módulo, e não Clean Architecture
+- **Origem:** preparação da apresentação, em 17/10/2026, ao escrever os objetivos da arquitetura no `GUIA_DO_SISTEMA.md` (seção 3). A escolha existia desde o esqueleto do monolito (GES-03, 05/10/2026), mas não estava registrada.
+- **Opções avaliadas:** (1) Clean Architecture dentro de cada módulo, com domínio sem framework, casos de uso e adaptadores, e entidade de domínio separada da entidade JPA; (2) as camadas do RNF027 (controle, serviço e persistência), com a regra de negócio na própria entidade JPA.
+- **Decisão (17/10/2026, Robson, registrando a escolha do GES-03):** opção 2.
+- **Motivo:** o objetivo é a separação entre módulos (D16), já garantida pelo `ModuleBoundariesTest` (QUA-03), e a Clean Architecture organiza o interior do módulo, sem reforçar essa separação. Isolar o domínio do Spring e do PostgreSQL não é objetivo, porque os dois são restrições (RNF019, RNF020). A opção 1 dobraria o código de persistência (entidade de domínio, entidade JPA, mapeador, interface e implementação do repositório) para uma equipe de quatro com prazo até 16/10/2026. A regra na entidade continua testável sem banco.
+- **Consequência no código:** nenhuma mudança. As entidades ficam em `persistence/`, com as anotações JPA e os métodos de regra (por exemplo, `Space.deactivate`). A inversão de dependência é usada entre módulos (D18).
+- **Documento:** RNF027, D16, D18. Documento de Requisitos sem mudança de texto.
+- **Situação:** fechada.
+
 ## Histórico de mudanças
+- **17/10/2026 — D45 nova:** camadas do RNF027 dentro de cada módulo, e não Clean Architecture; registra a escolha feita no GES-03. Seção 3 do `GUIA_DO_SISTEMA.md`, "Objetivos da arquitetura", criada.
 - **15/10/2026 — Artefatos prontos para o envio (DOC-14):** o Documento de Distribuição de Tarefas (`docs/Distribuicao_de_Tarefas_SCEA_GR2.pdf`, 8 páginas, cerca de 0,5 MB) e o `docs/FUNCOES_MACRO_FORMULARIO.md` foram gerados de novo a partir do GitHub Project, com 83 cards concluídos de 84 (só o DOC-14 aberto). Os 5 integrantes conferiram e aprovaram o próprio parágrafo das funções macro. Nenhuma decisão nova.
 - **15/10/2026 — D44 nova:** contas de exemplo da apresentação criadas pelo `scripts/prepare-demo.sh`, com a senha definida pelo link do convite; cadastro ao vivo reduzido a PUC-Rio → CTC → Ciência da Computação, com CHUM se houver tempo (QUA-04).
 - **14/10/2026 — D43 nova:** rotas do front em inglês, com `/definir-senha` e `/esqueci-senha` redirecionando para `/set-password` e `/forgot-password`; o link do e-mail usa `/set-password`; a entrada "Identidade" sai do menu (QUA-06).
